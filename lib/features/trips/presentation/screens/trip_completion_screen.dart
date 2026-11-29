@@ -17,8 +17,31 @@ class TripCompletionScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    if (isDriverView) {
+      return AppScaffold(
+        title: 'Trip completion',
+        body: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            const Icon(Icons.info_outline, size: 48),
+            const SizedBox(height: AppSpacing.lg),
+            Text(
+              'Trip completion and cash receipt could not be verified.',
+              style: Theme.of(context).textTheme.titleLarge,
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: AppSpacing.lg),
+            AppButton(
+              label: 'Return to Driver home',
+              onPressed: () => context.go('/driver/home'),
+            ),
+          ],
+        ),
+      );
+    }
+
     final trip = ref.watch(activeTripControllerProvider);
-    if (!isDriverView && trip == null) {
+    if (trip == null) {
       return AppScaffold(
         title: 'Trip completed',
         body: Column(
@@ -45,43 +68,41 @@ class TripCompletionScreen extends ConsumerWidget {
                 radius: 42, child: Icon(Icons.check_rounded, size: 40)),
             const SizedBox(height: AppSpacing.lg),
             Text(
-                isDriverView
-                    ? 'Ride finished successfully'
-                    : 'Thanks for riding with RideX',
-                style: Theme.of(context).textTheme.headlineLarge,
-                textAlign: TextAlign.center),
+              'Thanks for riding with RideX',
+              style: Theme.of(context).textTheme.headlineLarge,
+              textAlign: TextAlign.center,
+            ),
             const SizedBox(height: AppSpacing.sm),
-            Text(formatMoney(isDriverView ? 1.99 : trip!.finalFare),
-                style: Theme.of(context).textTheme.displaySmall),
-            if (!isDriverView) ...[
-              const SizedBox(height: AppSpacing.lg),
-              FareSummaryCard(
-                total: trip!.finalFare,
-                title: 'Final fare',
-                note: 'Payment: Cash',
-              ),
-              const SizedBox(height: AppSpacing.md),
-              Card(
-                child: Padding(
-                  padding: const EdgeInsets.all(AppSpacing.md),
-                  child: RouteTimeline(
-                    pickup: RouteTimelineStop(
-                      title: trip.booking.pickup?.address ?? 'Pickup',
-                    ),
-                    destination: RouteTimelineStop(
-                      title: trip.booking.destination?.address ?? 'Destination',
-                    ),
+            Text(
+              formatMoney(trip.finalFare),
+              style: Theme.of(context).textTheme.displaySmall,
+            ),
+            const SizedBox(height: AppSpacing.lg),
+            FareSummaryCard(
+              total: trip.finalFare,
+              title: 'Final fare',
+              note: 'Payment: Cash',
+            ),
+            const SizedBox(height: AppSpacing.md),
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(AppSpacing.md),
+                child: RouteTimeline(
+                  pickup: RouteTimelineStop(
+                    title: trip.booking.pickup?.address ?? 'Pickup',
+                  ),
+                  destination: RouteTimelineStop(
+                    title: trip.booking.destination?.address ?? 'Destination',
                   ),
                 ),
               ),
-              const SizedBox(height: AppSpacing.md),
-              DriverInfoCard(driver: trip.driver),
-            ],
+            ),
+            const SizedBox(height: AppSpacing.md),
+            DriverInfoCard(driver: trip.driver),
             const SizedBox(height: AppSpacing.xl),
             AppButton(
-              label: isDriverView ? 'Open trip history' : 'Rate driver',
-              onPressed: () =>
-                  context.go(isDriverView ? '/history' : '/rider/rating'),
+              label: 'Rate driver',
+              onPressed: () => context.go('/rider/rating'),
             ),
             const SizedBox(height: AppSpacing.lg),
           ],
