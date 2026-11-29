@@ -1,5 +1,27 @@
 # RideX Current Status
 
+## P8 Driver canonical History integration — 2026-11-29
+
+Implementation branch `feature/p8-driver-canonical-history` starts from the
+verified `fix/p8-acceptance-flutter-const-scaffold` HEAD
+`ee0c3cd08f4348c9b954349e592185cbe75538cb`. Driver History now has a dedicated
+read-only Flutter contract, session-pinned Supabase repository, bounded
+`(created_at DESC, trip_id DESC)` keyset paging, and exact Trip/TripStop details.
+The implementation reuses the existing `trips_participant_select` and
+`trip_stops_participant_select` policies (`008:857-864`), which bind reads to
+`auth.uid()`, the assigned Driver, and the non-blocked account. No migration or
+Driver Payment/Receipt permission was added. The Rider-only A04 RPCs remain
+inaccessible to the Driver.
+
+Driver History routes now use the canonical reader; exact hidden/foreign/`P0002`
+results stay unavailable without revealing whether a Trip exists. The source
+projection omits fares, rider identifiers, payment/receipt data and passenger
+notes. Added SQL RLS assertions in `p7_d05_realtime_rls.test.sql`, repository
+offline tests and Driver History navigation/detail/empty-state widget tests.
+Execution is pending: Flutter, Dart, Deno, Docker, PostgreSQL and Supabase CLI
+are unavailable in this workspace; GitHub CLI has no authenticated session.
+Do not treat the new tests as passed until CI runs on this branch.
+
 ## P8-C06 final Driver verification and integration package - 2026-11-19
 
 Branch `feature/p8-c06-driver-final-integration` stacks on approved C05 `27cfad6`,

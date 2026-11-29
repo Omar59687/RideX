@@ -8,6 +8,7 @@ import 'package:ridex/core/providers/session_providers.dart';
 import 'package:ridex/core/widgets/ride_x_bottom_navigation.dart';
 import 'package:ridex/features/history/data/rider_history_summary_repository.dart';
 import 'package:ridex/features/history/presentation/providers/rider_history_summary_provider.dart';
+import 'package:ridex/features/history/presentation/screens/driver_canonical_history_screens.dart';
 import 'package:ridex/features/rider_payments/presentation/providers/rider_checkout_controller_provider.dart';
 import 'package:ridex/features/rider_payments/presentation/widgets/rider_checkout_panel.dart';
 
@@ -22,9 +23,7 @@ class RoleAwareHistoryRoute extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final role = ref.watch(sessionControllerProvider).role;
     if (role == RideRole.rider) return const RiderCanonicalHistoryScreen();
-    if (role == RideRole.driver) {
-      return const _DriverHistoryUnavailableScreen();
-    }
+    if (role == RideRole.driver) return const DriverCanonicalHistoryScreen();
     return const Scaffold(
       body: Center(
         child: Text('Trip history is unavailable for this account.'),
@@ -44,36 +43,12 @@ class RoleAwareTripDetailsRoute extends ConsumerWidget {
       return RiderCanonicalHistoryDetailScreen(tripId: tripId);
     }
     if (role == RideRole.driver) {
-      return Scaffold(
-        appBar: AppBar(title: const Text('Trip details')),
-        body: const Center(
-          child: Text('Trip details could not be verified for this account.'),
-        ),
-      );
+      return DriverCanonicalTripDetailsScreen(tripId: tripId);
     }
     return const Scaffold(
       body: Center(child: Text('Trip access could not be verified.')),
     );
   }
-}
-
-class _DriverHistoryUnavailableScreen extends StatelessWidget {
-  const _DriverHistoryUnavailableScreen();
-
-  @override
-  Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: const Text('Trip history')),
-        body: const Center(
-          child: Padding(
-            padding: EdgeInsets.all(24),
-            child: Text(
-              'Driver trip history is unavailable until it can be verified '
-              'from an authorized account.',
-              textAlign: TextAlign.center,
-            ),
-          ),
-        ),
-      );
 }
 
 class RiderCanonicalHistoryScreen extends ConsumerStatefulWidget {

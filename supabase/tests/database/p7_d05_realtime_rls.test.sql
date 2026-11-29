@@ -1,7 +1,7 @@
 begin;
 
 create extension if not exists pgtap with schema extensions;
-select plan(9);
+select plan(20);
 
 -- Synthetic actors and Trips only. The enclosing transaction is rolled back.
 insert into auth.users (
@@ -93,6 +93,31 @@ insert into public.trips (
   ('d0540000-0000-0000-0000-000000000012', 'd0520000-0000-0000-0000-000000000012', 'd0530000-0000-0000-0000-000000000012', 'd0500000-0000-0000-0000-000000000002', 'd0500000-0000-0000-0000-000000000012', 'd0510000-0000-0000-0000-000000000012', 'accepted', 'cash', '{"latitude":31.95,"longitude":35.93}', '{"latitude":31.96,"longitude":35.94}', 1000, 300, 1000, 1000, null),
   ('d0540000-0000-0000-0000-000000000013', 'd0520000-0000-0000-0000-000000000013', 'd0530000-0000-0000-0000-000000000013', 'd0500000-0000-0000-0000-000000000003', 'd0500000-0000-0000-0000-000000000013', 'd0510000-0000-0000-0000-000000000013', 'inProgress', 'cash', '{"latitude":31.95,"longitude":35.93}', '{"latitude":31.96,"longitude":35.94}', 1000, 300, 1000, 1000, null);
 
+insert into public.trip_stops (id, trip_id, sequence, location, label, rider_note)
+values (
+  'd0550000-0000-0000-0000-000000000011',
+  'd0540000-0000-0000-0000-000000000011',
+  1,
+  '{"latitude":31.955,"longitude":35.935,"label":"Stored stop"}',
+  'Stored stop',
+  'Passenger-only note'
+);
+
+insert into public.payments (
+  id, booking_request_id, trip_id, rider_id, method, fare_quote_id,
+  authorized_amount_fils, final_amount_fils, cash_status
+) values (
+  'd0550000-0000-0000-0000-000000000012',
+  'd0520000-0000-0000-0000-000000000011',
+  'd0540000-0000-0000-0000-000000000011',
+  'd0500000-0000-0000-0000-000000000001',
+  'cash',
+  'd0530000-0000-0000-0000-000000000011',
+  1000,
+  1000,
+  'cashSelected'
+);
+
 insert into public.trip_status_events (trip_id, sequence, from_status, to_status, actor_user_id)
 values
   ('d0540000-0000-0000-0000-000000000011', 1, 'inProgress', 'completed', 'd0500000-0000-0000-0000-000000000011'),
@@ -111,8 +136,22 @@ insert into public.driver_locations (
 set local role authenticated;
 select set_config('request.jwt.claim.sub', 'd0500000-0000-0000-0000-000000000011', true);
 select set_config('request.jwt.claim.role', 'authenticated', true);
+select is((select count(*)::integer from public.trips where driver_id = 'd0500000-0000-0000-0000-000000000011'), 1, 'assigned Driver can list only its own Trip');
+select is((select count(*)::integer from public.trips where id = 'd0540000-0000-0000-0000-000000000011' and driver_id = 'd0500000-0000-0000-0000-000000000011'), 1, 'assigned Driver can read exact own Trip');
+select is((select count(*)::integer from public.trip_stops where trip_id = 'd0540000-0000-0000-0000-000000000011'), 1, 'assigned Driver can read its TripStop detail');
+select is((select count(*)::integer from public.user_trip_history_v1()), 0, 'Driver cannot use Rider history RPC');
+select is((select count(*)::integer from public.user_trip_financial_read_v1('d0540000-0000-0000-0000-000000000011')), 0, 'Driver cannot use Rider financial read RPC');
 select is((select count(*)::integer from public.trip_status_events where trip_id = 'd0540000-0000-0000-0000-000000000011'), 1, 'assigned Driver can read its Trip status event');
 select is((select count(*)::integer from public.driver_locations where trip_id = 'd0540000-0000-0000-0000-000000000011'), 1, 'assigned Driver can read its Trip location row');
+reset role;
+
+-- Rider-only financial controls ensure the Driver checks below exercise an
+-- existing Payment link instead of an empty-fixture path.
+set local role authenticated;
+select set_config('request.jwt.claim.sub', 'd0500000-0000-0000-0000-000000000001', true);
+select set_config('request.jwt.claim.role', 'authenticated', true);
+select is((select count(*)::integer from public.user_trip_history_v1()), 1, 'owning Rider can read the existing history RPC');
+select is((select count(*)::integer from public.user_trip_financial_read_v1('d0540000-0000-0000-0000-000000000011')), 1, 'owning Rider can read the existing financial RPC');
 reset role;
 
 -- Blocked callers cannot read their assigned Trip's event or location rows.
@@ -127,6 +166,8 @@ reset role;
 set local role authenticated;
 select set_config('request.jwt.claim.sub', 'd0500000-0000-0000-0000-000000000012', true);
 select set_config('request.jwt.claim.role', 'authenticated', true);
+select is((select count(*)::integer from public.trips where id = 'd0540000-0000-0000-0000-000000000011'), 0, 'unrelated Driver cannot read another Driver Trip');
+select is((select count(*)::integer from public.trip_stops where trip_id = 'd0540000-0000-0000-0000-000000000011'), 0, 'unrelated Driver cannot read another Driver TripStops');
 select is((select count(*)::integer from public.trip_status_events where trip_id = 'd0540000-0000-0000-0000-000000000011'), 0, 'unrelated Driver cannot read another Driver Trip events');
 select is((select count(*)::integer from public.driver_locations where trip_id = 'd0540000-0000-0000-0000-000000000011'), 0, 'unrelated Driver cannot read another Driver Trip locations');
 reset role;
@@ -135,6 +176,8 @@ reset role;
 set local role authenticated;
 select set_config('request.jwt.claim.sub', 'd0500000-0000-0000-0000-000000000013', true);
 select set_config('request.jwt.claim.role', 'authenticated', true);
+select is((select count(*)::integer from public.trips where id = 'd0540000-0000-0000-0000-000000000013'), 0, 'blocked Driver cannot read its assigned Trip');
+select is((select count(*)::integer from public.trip_stops where trip_id = 'd0540000-0000-0000-0000-000000000013'), 0, 'blocked Driver cannot read TripStop details');
 select is((select count(*)::integer from public.trip_status_events where trip_id = 'd0540000-0000-0000-0000-000000000013'), 0, 'blocked Driver cannot read assigned Trip status events');
 select is((select count(*)::integer from public.driver_locations where trip_id = 'd0540000-0000-0000-0000-000000000013'), 0, 'blocked Driver cannot read own location rows');
 reset role;
