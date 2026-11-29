@@ -44,9 +44,9 @@ class RoleAwareTripDetailsRoute extends ConsumerWidget {
       return RiderCanonicalHistoryDetailScreen(tripId: tripId);
     }
     if (role == RideRole.driver) {
-      return const Scaffold(
-        appBar: AppBar(title: Text('Trip details')),
-        body: Center(
+      return Scaffold(
+        appBar: AppBar(title: const Text('Trip details')),
+        body: const Center(
           child: Text('Trip details could not be verified for this account.'),
         ),
       );
