@@ -204,8 +204,10 @@ begin
   where booking.id = booking_id and quote.booking_request_id = booking.id;
   insert into public.trip_status_events (trip_id, sequence, to_status, actor_user_id)
   values (trip_id, 1, 'accepted', 'c7000000-0000-0000-0000-000000000002');
+  -- Offer insertion reserves the Driver; an onTrip row must clear that reservation.
   update public.driver_availability
-  set state = 'onTrip', active_trip_id = trip_id
+  set state = 'onTrip', reserved_booking_request_id = null,
+      active_trip_id = trip_id
   where driver_id = 'c7000000-0000-0000-0000-000000000002';
   perform public.backend_create_payment(trip_id);
   return trip_id;
