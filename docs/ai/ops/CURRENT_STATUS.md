@@ -1,5 +1,62 @@
 # RideX Current Status
 
+## Phase 8 isolated Staging — initial hosted read-only preflight (2026-11-30)
+
+**Target exclusively:** `RideX-Phase8-Staging`, Supabase ref
+`jhomdckzclgsxzubwpfq` (`ap-south-1`). Owner-approved separate $0/month
+project. Confirmed `ACTIVE_HEALTHY`, PostgreSQL 17.12, empty public schema,
+zero applied migrations and no `supabase_migrations.schema_migrations` table.
+`auth.sessions` exists with the checked session fields; extensions
+`pgcrypto`, `pg_cron`, `pg_net`, `pgtap` are available. New-project
+security and health advisor results were empty before RideX migrations.
+All these are read-only checks, **not** proof of application compatibility.
+
+**Protected original:** `ykasivejjchupswqyxpm` remains `INACTIVE`.
+No original project, production data, GitHub `main`, Card gate,
+Stripe dispatch or hosted database schema was changed during this preflight.
+
+**Source input:** `fix/p8-driver-history-contract-regression` at
+`496cc2dbc397a1920affec0403135ebd75a80f0f`. There are exactly
+46 SQL files under `supabase/migrations`; the ordered chain has passed a
+prior disposable Cloud Validation database job, but the latest Flutter-only
+regression commit has no passing CI on that precise SHA. Before hosted push,
+verify exact source SHA, immutable migration content and the Cloud Validation
+results, and review SQL activation defaults (Card gate seeded disabled; Cash
+runtime flag default OFF). This document is NOT migration/deploy acceptance.
+
+### Version-preserving hosted migration procedure — staging only
+
+**Never replay the SQL through separate ad hoc management-tool migrations**:
+that would assign new remote migration version IDs different from the source
+filenames, breaking future `db push` reconciliation. Never invent timestamps,
+repair hosted history or replay the R06-X2 historical recovery operator.
+Use a trusted authenticated Supabase CLI v3 environment that has checked the
+following syntax with `supabase db push --help`. Do not check credentials,
+database passwords, private keys or auth tokens into Git.
+
+From a clean checkout of the exact reviewed source commit, with a Supabase
+CLI session authenticated as the approved owner:
+
+```powershell
+$Target = 'jhomdckzclgsxzubwpfq'
+if ($Target -ne 'jhomdckzclgsxzubwpfq') { throw 'Unexpected Supabase target' }
+git rev-parse HEAD
+supabase --version
+supabase db push --help
+supabase db push --dry-run --remote=$Target
+```
+
+**Stop** unless the dry run reports only the expected 46 original migrations,
+no other schema or seed operations, and the target is explicitly the staging
+ref above. Review each migration's dependencies and security implications,
+including current Supabase platform version differences, before proceeding.
+Do not add `--include-seed`, do not set any Card/provider/webhook activation,
+and do not run `db reset --remote`. A separately reviewed interactive
+`supabase db push --remote=$Target` (without `--yes`) preserves normal
+migration history. Verify the resulting history and run RLS, GoTrue, Realtime,
+Cash and fail-closed tests on staging, without inventing PASS evidence. The
+current chat has **not** run that command; staging is still empty.
+
 ## P8 Driver canonical History integration — 2026-11-29
 
 Implementation branch `feature/p8-driver-canonical-history` starts from the
