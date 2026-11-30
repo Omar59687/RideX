@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ridex/core/models/app_user.dart';
+import 'package:ridex/core/models/driver_approval_status.dart';
 import 'package:ridex/core/models/ride_role.dart';
 import 'package:ridex/core/providers/session_providers.dart';
 import 'package:ridex/core/repositories/supabase_driver_trip_history_repository.dart';
@@ -124,6 +125,7 @@ void main() {
     name: 'Synthetic Driver',
     email: 'driver@example.invalid',
     role: RideRole.driver,
+    driverApprovalStatus: DriverApprovalStatus.approved,
   ));
 
   setUp(() async {
