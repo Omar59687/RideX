@@ -31,13 +31,13 @@ try {
     Write-Host "Approved isolated staging target: $Target"
     Write-Host "Source commit: $((& git rev-parse HEAD).Trim())"
     Write-Host 'Checking Supabase CLI version and db push flags...'
-    & supabase --version
+    & npx --yes supabase@3.4.0 --version
     if ($LASTEXITCODE -ne 0) { throw 'Supabase CLI is unavailable.' }
-    & supabase db push --help | Out-Null
+    & npx --yes supabase@3.4.0 db push --help | Out-Null
     if ($LASTEXITCODE -ne 0) { throw 'Supabase CLI db push command is unavailable.' }
 
     Write-Host 'STAGING DRY RUN: no migrations are applied.'
-    & supabase db push --dry-run "--remote=$Target"
+    & npx --yes supabase@3.4.0 db push --dry-run "--remote=$Target" --skip-vault
     if ($LASTEXITCODE -ne 0) { throw 'Staging dry run failed. No apply attempted.' }
 
     if (-not $Apply) {
@@ -49,7 +49,7 @@ try {
     $expected = "APPLY 46 TO $Target"
     $typed = Read-Host "Type exactly [$expected] after independently reviewing dry run"
     if ($typed -cne $expected) { throw 'Confirmation does not match. No migrations applied.' }
-    & supabase db push "--remote=$Target"
+    & npx --yes supabase@3.4.0 db push "--remote=$Target" --skip-vault
     if ($LASTEXITCODE -ne 0) { throw 'Staging db push failed. Review partial migration history before retrying.' }
     Write-Host 'Staging migration command completed; verify remote migration history and RLS tests before use.'
 }
