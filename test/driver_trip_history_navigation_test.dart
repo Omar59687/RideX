@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:ridex/core/models/app_user.dart';
+import 'package:ridex/core/models/driver_approval_status.dart';
 import 'package:ridex/core/models/driver_trip_completion.dart';
 import 'package:ridex/core/models/ride_role.dart';
 import 'package:ridex/core/providers/session_providers.dart';
@@ -20,6 +21,7 @@ class _DriverSession extends SessionController {
         name: 'Synthetic Driver',
         email: 'driver@example.invalid',
         role: RideRole.driver,
+        driverApprovalStatus: DriverApprovalStatus.approved,
       ));
 }
 
