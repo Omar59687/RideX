@@ -162,7 +162,10 @@ void main() {
         request.$2.path.endsWith('/trips') &&
         !request.$2.queryParameters.containsKey('id'));
     expect(listRequest.$2.queryParameters['driver_id'], 'eq.$_driver');
-    expect(listRequest.$2.queryParameters['order'], 'created_at.desc,id.desc');
+    expect(
+      listRequest.$2.queryParameters['order'],
+      'created_at.desc.nullslast,id.desc.nullslast',
+    );
     expect(listRequest.$2.queryParameters['limit'], '2');
     expect(listRequest.$2.queryParameters['select'], isNot(contains('payment')));
     expect(listRequest.$2.queryParameters['select'], isNot(contains('rider_id')));
@@ -247,9 +250,17 @@ void main() {
     expect(await repository().readExactTrip(_trip1), isNull);
   });
 
-  test('P0002 exact-read response remains hidden and unavailable', () async {
+  test('P0002 exact-read response is fail-closed, never a visible Trip',
+      () async {
     backend.exactP0002 = true;
-    await expectLater(repository().readExactTrip(_trip1), completion(isNull));
+    await expectLater(
+      repository().readExactTrip(_trip1),
+      throwsA(isA<DriverTripHistoryException>().having(
+        (error) => error.failure,
+        'failure',
+        DriverTripHistoryFailure.unavailable,
+      )),
+    );
   });
 
   test('exact read rejects another Driver Trip even if returned', () async {
