@@ -117,7 +117,7 @@ void main() {
 
     expect(
       find.text(
-        'Driver trip history is unavailable until it can be verified from an authorized account.',
+        'Trip history could not be verified.',
       ),
       findsOneWidget,
     );
