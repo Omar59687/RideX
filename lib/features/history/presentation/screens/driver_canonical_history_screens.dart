@@ -5,6 +5,7 @@ import 'package:ridex/core/models/driver_trip_completion.dart';
 import 'package:ridex/core/models/ride_role.dart';
 import 'package:ridex/core/providers/session_providers.dart';
 import 'package:ridex/features/history/data/driver_trip_history_contract.dart';
+import 'package:ridex/features/history/history_page_size.dart';
 import 'package:ridex/features/history/presentation/providers/driver_trip_history_provider.dart';
 
 class DriverCanonicalHistoryScreen extends ConsumerStatefulWidget {
@@ -69,7 +70,10 @@ class _DriverCanonicalHistoryScreenState
       _failed = false;
     });
     try {
-      final page = await repository.readPage(cursor: cursor);
+      final page = await repository.readPage(
+        limit: canonicalHistoryPageSize,
+        cursor: cursor,
+      );
       if (!mounted ||
           generation != _generation ||
           !identical(ref.read(sessionControllerProvider), owner)) {

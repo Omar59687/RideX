@@ -9,6 +9,7 @@ import 'package:ridex/core/providers/session_providers.dart';
 import 'package:ridex/core/repositories/rider_canonical_trip_detail_repository.dart';
 import 'package:ridex/core/widgets/ride_x_bottom_navigation.dart';
 import 'package:ridex/features/history/data/rider_history_summary_repository.dart';
+import 'package:ridex/features/history/history_page_size.dart';
 import 'package:ridex/features/history/presentation/providers/rider_history_summary_provider.dart';
 import 'package:ridex/features/history/presentation/providers/rider_canonical_trip_detail_providers.dart';
 import 'package:ridex/features/history/presentation/screens/driver_canonical_history_screens.dart';
@@ -116,7 +117,10 @@ class _RiderCanonicalHistoryScreenState
       _failed = false;
     });
     try {
-      final page = await repository.readPage(cursor: cursor);
+      final page = await repository.readPage(
+        limit: canonicalHistoryPageSize,
+        cursor: cursor,
+      );
       if (!mounted ||
           generation != _generation ||
           !identical(ref.read(sessionControllerProvider), owner)) {
