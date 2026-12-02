@@ -1,6 +1,6 @@
 ﻿# Phase 8 Two-Phone Cash E2E Progress
 
-Date: 2026-12-02. Integration source HEAD: `0f47139eb58b00f0a3bbc1fd1f926398664e4408` (`origin/integration/p8-final-engineering-20261123`). Worktree: `C:\Users\asusm\AppData\Local\Temp\ridex-p8-e2e` (detached). Phase 8: **NOT ACCEPTED**; partial device smoke only.
+Date: 2026-12-02. Cash-only graduation scope: **COMPLETED** by team approval and squash merge of PR #169. Integration branch merge commit: `994da315c7ba25902d8b8ce47321d9437f3aada5`. This does not accept commercial A06 readiness.
 
 | Check | Result | Evidence |
 |---|---|---|
