@@ -36,6 +36,11 @@ final class SupabaseDriverCompletionSource
   bool _disposed = false;
   DriverCashContextFailure? lastFailure;
 
+  /// The route can borrow the controller's verified client capability while
+  /// this exact owner and SDK session are still current.
+  VerifiedSupabaseDriverAccess? get verifiedAccess =>
+      isCurrent ? _access : null;
+
   bool get isCurrent =>
       !_disposed &&
       _session != null &&

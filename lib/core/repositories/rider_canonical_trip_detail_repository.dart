@@ -30,8 +30,8 @@ final class RiderCanonicalTripDetail {
   }
 }
 
-/// One latest completed Cash Trip, not a replacement history/matching system.
-/// No caller-supplied Trip/Payment identifiers are accepted by [loadLatest].
+/// Completed Cash details through participant RLS. A Trip ID is a locator;
+/// Payment and Receipt evidence is obtained independently from the backend.
 final class RiderCanonicalTripDetailRepository {
   RiderCanonicalTripDetailRepository(
       {required this.client,
@@ -105,18 +105,28 @@ final class RiderCanonicalTripDetailRepository {
     return row;
   }
 
-  Future<RiderCanonicalTripDetail?> loadLatest() async {
+  Future<RiderCanonicalTripDetail?> loadLatest() => _load(null);
+
+  Future<RiderCanonicalTripDetail?> loadExact(String tripId) async {
+    if (!_uuid.hasMatch(tripId)) return null;
+    return _load(tripId);
+  }
+
+  Future<RiderCanonicalTripDetail?> _load(String? requestedTripId) async {
     try {
       await _profile();
       // Existing trips_participant_select RLS is the authority. Additional
       // filters bound the query; response ownership is checked independently.
-      final rows = await _read(() => client
+      final query = client
           .from('trips')
           .select(
               'id,booking_request_id,rider_id,status,version,payment_method')
           .eq('rider_id', riderId)
           .eq('status', 'completed')
-          .eq('payment_method', 'cash')
+          .eq('payment_method', 'cash');
+      final scoped =
+          requestedTripId == null ? query : query.eq('id', requestedTripId);
+      final rows = await _read(() => scoped
           .order('created_at', ascending: false)
           .order('id', ascending: true)
           .limit(1));
@@ -124,6 +134,9 @@ final class RiderCanonicalTripDetailRepository {
       if (rows.length != 1) _fail(RiderTripDetailFailure.invalidResponse);
       final trip = _trip(rows.single);
       final tripId = trip['id'] as String;
+      if (requestedTripId != null && tripId != requestedTripId) {
+        _fail(RiderTripDetailFailure.invalidResponse);
+      }
       final dynamic linked = await _read(() => client.rpc(
           'user_trip_payment_summary',
           params: {'target_trip_id': tripId}));

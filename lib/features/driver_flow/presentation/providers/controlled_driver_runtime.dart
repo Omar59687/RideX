@@ -10,6 +10,7 @@ import 'package:ridex/core/models/ride_role.dart';
 import 'package:ridex/core/models/session_status.dart';
 import 'package:ridex/core/repositories/driver_eligibility_repository.dart';
 import 'package:ridex/core/providers/repositories_providers.dart';
+import 'package:ridex/core/providers/driver_tracking_providers.dart';
 import 'package:ridex/core/providers/session_providers.dart';
 import 'package:ridex/core/services/supabase/supabase_client_provider.dart';
 import '../../data/canonical_driver_offer_discovery_port.dart';
@@ -139,6 +140,11 @@ final controlledDriverRuntimeProvider =
           !kReleaseMode && ref.read(controlledDriverCommandsEnabledProvider),
       journal: ref.read(driverOfferCommandJournalProvider),
       clock: inputs.clock,
+      onVerifiedAssignment: () {
+        unawaited(ref
+            .read(driverTrackingControllerProvider.notifier)
+            .synchronizeCanonicalState());
+      },
       sessionCurrent: () =>
           identical(ref.read(sessionControllerProvider), session));
   ref.listen(
@@ -163,6 +169,7 @@ final class ControlledDriverRuntime {
     DriverOfferCommandJournal? journal,
     DateTime Function()? clock,
     bool Function()? sessionCurrent,
+    VoidCallback? onVerifiedAssignment,
   }) : _inputs = inputs {
     _session = ValueNotifier(session);
     _port = _ApprovedPort(
@@ -189,6 +196,15 @@ final class ControlledDriverRuntime {
       enabled: true,
       clock: clock,
     );
+    if (onVerifiedAssignment != null) {
+      String? lastTripId;
+      controller.addListener(() {
+        final tripId = controller.view.trip?.id;
+        if (_stopped || tripId == null || tripId == lastTripId) return;
+        lastTripId = tripId;
+        onVerifiedAssignment();
+      });
+    }
     try {
       _auth = inputs.authEvents.listen((_) => observeAuthority(),
           onError: (Object _, StackTrace __) => invalidate(),

@@ -100,8 +100,8 @@ class Backend {
         ];
       } else if (path.endsWith('/trips')) {
         tripReads++;
+        queries.add(request.uri.queryParameters);
         if (!request.uri.queryParameters.containsKey('id')) {
-          queries.add(request.uri.queryParameters);
           expect(request.uri.queryParameters['rider_id'], 'eq.$rider');
           expect(request.uri.queryParameters['status'], 'eq.completed');
           expect(request.uri.queryParameters['payment_method'], 'eq.cash');
@@ -213,6 +213,17 @@ void main() {
     b.noTrip = true;
     expect(await b.repository().loadLatest(), isNull);
     expect(b.requests.every((r) => r.$1 == 'GET'), isTrue);
+  });
+  test('exact completed Cash detail verifies and pins its Trip ID', () async {
+    final result = (await b.repository().loadExact(trip))!;
+    expect(result.tripId, trip);
+    expect(result.amountDisplay, 'JOD 16.00');
+    expect(result.receipt, RiderReceiptEvidence.issued);
+    expect(b.queries.any((query) => query['id'] == 'eq.$trip'), isTrue);
+    await expectLater(
+      b.repository().loadExact(foreign),
+      throwsA(isA<RiderTripDetailException>()),
+    );
   });
   for (final scenario in [
     'foreign Trip',

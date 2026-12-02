@@ -6,10 +6,13 @@ import 'package:ridex/core/services/diagnostics/app_error_reporter.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 class SupabaseDriverTrackingConnection implements DriverTrackingConnection {
-  SupabaseDriverTrackingConnection(this._client, this._errorReporter);
+  SupabaseDriverTrackingConnection(this._client, this._errorReporter,
+      {String topic = 'ridex:driver-tracking'})
+      : _topic = topic;
 
   final SupabaseClient _client;
   final AppErrorReporter _errorReporter;
+  final String _topic;
   final _statuses = StreamController<DriverTrackingConnectionEvent>.broadcast();
   RealtimeChannel? _channel;
   int _generation = 0;
@@ -22,7 +25,7 @@ class SupabaseDriverTrackingConnection implements DriverTrackingConnection {
     if (_channel != null) return _generation;
     try {
       final generation = ++_generation;
-      final channel = _client.channel('ridex:driver-tracking');
+      final channel = _client.channel(_topic);
       _channel = channel;
       channel.subscribe((status, error) {
         if (_channel != channel) return;
