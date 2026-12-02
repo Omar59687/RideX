@@ -37,7 +37,14 @@ final riderCanonicalTripDetailRepositoryProvider =
 });
 
 final riderCanonicalTripDetailProvider =
-    FutureProvider.autoDispose<RiderCanonicalTripDetail?>((ref) async {
+    FutureProvider.autoDispose<RiderCanonicalTripDetail?>(
+        (ref) => _watchCashDetailRepository(ref)?.loadLatest());
+
+final riderExactCanonicalCashTripProvider = FutureProvider.autoDispose
+    .family<RiderCanonicalTripDetail?, String>(
+        (ref, tripId) => _watchCashDetailRepository(ref)?.loadExact(tripId));
+
+RiderCanonicalTripDetailRepository? _watchCashDetailRepository(Ref ref) {
   // Auth events invalidate already displayed snapshots as well as in-flight
   // reads. No new auth/epoch owner is introduced.
   final client = ref.watch(supabaseClientProvider);
@@ -51,6 +58,5 @@ final riderCanonicalTripDetailProvider =
     ref.invalidateSelf();
   });
   ref.onDispose(() => subscription?.cancel());
-  final repository = ref.watch(riderCanonicalTripDetailRepositoryProvider);
-  return repository?.loadLatest();
-});
+  return ref.watch(riderCanonicalTripDetailRepositoryProvider);
+}

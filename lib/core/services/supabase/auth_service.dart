@@ -198,6 +198,9 @@ final class SupabaseDriverAuthorityBinding
   final DriverAuthorityLifecycleReader _lifecycle;
   bool _disposed = false;
 
+  bool belongsTo(VerifiedSupabaseDriverAccess access) =>
+      !_disposed && identical(_access, access) && _trustedClient != null;
+
   // Never use the retained SDK object without rechecking its capability.
   SupabaseClient? get _trustedClient {
     if (_disposed) return null;

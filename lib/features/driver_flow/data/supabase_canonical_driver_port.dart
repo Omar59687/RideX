@@ -1,4 +1,5 @@
 import 'package:ridex/core/models/driver_authority.dart';
+import 'package:ridex/core/models/driver_trip_completion.dart';
 import 'package:ridex/core/services/supabase/auth_service.dart';
 import 'package:ridex/core/services/supabase/supabase_initialization_provenance.dart';
 import 'canonical_driver_repository.dart';
@@ -10,10 +11,9 @@ import 'canonical_driver_offer_discovery_port.dart';
 final class SupabaseCanonicalDriverPort
     implements CanonicalDriverPort, CanonicalDriverOfferDiscoveryPort {
   SupabaseCanonicalDriverPort._(
-    this._access,
-    this._binding,
-    this._clientIdentity,
-  );
+      this._access, this._binding, this._clientIdentity,
+      {required bool ownsBinding})
+      : _ownsBinding = ownsBinding;
 
   factory SupabaseCanonicalDriverPort.create({
     required VerifiedSupabaseDriverAccess access,
@@ -25,12 +25,30 @@ final class SupabaseCanonicalDriverPort
       access,
       auth.driverBinding(access),
       client,
+      ownsBinding: true,
+    );
+  }
+
+  factory SupabaseCanonicalDriverPort.borrow({
+    required VerifiedSupabaseDriverAccess access,
+    required SupabaseDriverAuthorityBinding binding,
+  }) {
+    final client = access.client;
+    if (client == null || !binding.belongsTo(access)) {
+      throw StateError('Driver access is unavailable.');
+    }
+    return SupabaseCanonicalDriverPort._(
+      access,
+      binding,
+      client,
+      ownsBinding: false,
     );
   }
 
   final VerifiedSupabaseDriverAccess _access;
   final SupabaseDriverAuthorityBinding _binding;
   final Object _clientIdentity;
+  final bool _ownsBinding;
   bool _disposed = false;
 
   @override
@@ -42,7 +60,7 @@ final class SupabaseCanonicalDriverPort
 
   Future<void> dispose() async {
     _disposed = true;
-    await _binding.dispose();
+    if (_ownsBinding) await _binding.dispose();
   }
 
   void _check(DriverAuthorityOwner owner, Object? session) {
@@ -157,6 +175,24 @@ final class SupabaseCanonicalDriverPort
         'expected_offer_version': version,
         'idempotency_key': key,
       });
+
+  /// Only intermediate Cash Trip actions are exposed here. Completion keeps
+  /// using the separate coordinator and its durable command journal.
+  Future<void> advanceCashTrip(CanonicalDriverTrip trip,
+      DriverTripLifecycleStatus next, String key) async {
+    if (trip.driverId != currentOwner.driverId ||
+        (next != DriverTripLifecycleStatus.driverArriving &&
+            next != DriverTripLifecycleStatus.driverArrived &&
+            next != DriverTripLifecycleStatus.inProgress)) {
+      throw StateError('Unsupported Driver trip action.');
+    }
+    await _command('driver_transition_trip', {
+      'target_id': trip.id,
+      'requested_status': next.backendValue,
+      'expected_version': trip.version,
+      'idempotency_key': key,
+    });
+  }
 
   Future<Object?> _command(String name, Map<String, Object?> params) async {
     final owner = currentOwner;
