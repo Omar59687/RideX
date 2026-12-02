@@ -7,6 +7,8 @@ import 'package:ridex/core/models/session_status.dart';
 import 'package:ridex/core/providers/driver_cash_completion_providers.dart';
 import 'package:ridex/core/providers/session_providers.dart';
 import 'package:ridex/features/driver_flow/presentation/providers/controlled_driver_runtime.dart';
+import 'package:ridex/features/driver_flow/presentation/providers/driver_completion_interaction_provider.dart';
+import 'package:ridex/features/driver_flow/presentation/providers/staging_driver_trip_runtime.dart';
 
 /// Owner-reviewed build inputs, never route/JWT/user metadata. Configuring these
 /// is an operator action AFTER approval; source contains no approved deployment.
@@ -68,6 +70,10 @@ List<Override> stagingCashCompletionOverrides({
       ? target
       : null;
   return [
+    stagingDriverTripTargetProvider.overrideWithValue(allowedTarget),
+    driverCompletionInteractionGateProvider.overrideWith(
+      (ref) => ref.watch(stagingDriverTripRuntimeProvider)?.completion,
+    ),
     driverCashRuntimeEnabledProvider.overrideWith((ref) {
       if (allowedTarget == null) return false;
       final session = ref.watch(sessionControllerProvider);

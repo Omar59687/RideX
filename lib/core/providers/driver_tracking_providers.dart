@@ -774,6 +774,7 @@ class DriverTrackingController
 
         final fix = pending.fix;
         final sequence = _nextSequence++;
+        final attemptedTripId = _activeTripId;
         try {
           final saved =
               await ref.read(driverLocationRepositoryProvider).publish(
@@ -781,7 +782,7 @@ class DriverTrackingController
                       point: fix.point,
                       sequence: sequence,
                       recordedAt: fix.recordedAt,
-                      tripId: _activeTripId,
+                      tripId: attemptedTripId,
                       headingDegrees: fix.headingDegrees,
                       speedMetersPerSecond: fix.speedMetersPerSecond,
                     ),
@@ -804,6 +805,15 @@ class DriverTrackingController
               operation: 'publishing driver location',
               fallback: DriverLocationFailure.networkFailure,
             );
+            // Assignment can win the server lock before the offer screen
+            // publishes the verified Trip. Re-read canonical availability
+            // and start a fresh stream. Never replay the GPS sample.
+            if (failure == DriverLocationFailure.ineligible &&
+                attemptedTripId == null &&
+                await _refreshGpsAfterAssignment(generation)) {
+              continue;
+            }
+            if (!_isCurrent(generation)) continue;
             _setUnavailable(failure);
             await _cancelSubscription(generation);
             if (failure == DriverLocationFailure.staleSequence) {
@@ -814,6 +824,32 @@ class DriverTrackingController
       }
     } finally {
       _publishDrainScheduled = false;
+    }
+  }
+
+  Future<bool> _refreshGpsAfterAssignment(int generation) async {
+    if (!_trackingRequested || _backgrounded) return false;
+    try {
+      final availability =
+          await ref.read(driverLocationRepositoryProvider).fetchAvailability();
+      if (!_isCurrent(generation) ||
+          !_trackingRequested ||
+          _backgrounded ||
+          _configurationSyncFuture != null ||
+          availability?.state != DriverAvailabilityState.onTrip ||
+          availability?.activeTripId == null) {
+        return false;
+      }
+      await _replaceGpsSubscription(
+        DriverGpsTrackingConfig.forAvailability(
+            DriverAvailabilityState.onTrip)!,
+        availability!.activeTripId,
+      );
+      return true;
+    } on Object catch (error, stackTrace) {
+      _reportUnexpected(
+          'checking Driver Trip after GPS rejection', error, stackTrace);
+      return false;
     }
   }
 

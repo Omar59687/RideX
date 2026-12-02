@@ -986,6 +986,37 @@ void main() {
     expect(gps.cancelCount, 1);
   });
 
+  test('assignment rejection switches to a fresh Trip GPS stream', () async {
+    final controller =
+        container.read(driverTrackingControllerProvider.notifier);
+    await controller.start();
+    repository.availability = const DriverAvailability(
+      state: DriverAvailabilityState.onTrip,
+      activeTripId: 'trip-1',
+    );
+    repository.publishError =
+        const DriverLocationException(DriverLocationFailure.ineligible);
+    final rejected = _fix(startTime.add(const Duration(seconds: 1)));
+    gps.add(rejected);
+    await repository.waitForAttempts(1);
+    await flush(5);
+
+    expect(gps.configurations, [
+      DriverGpsTrackingConfig.available,
+      DriverGpsTrackingConfig.activeTrip,
+    ]);
+    expect(gps.maxActiveSubscriptions, 1);
+    expect(repository.published, isEmpty);
+
+    repository.publishError = null;
+    final latest = _fix(startTime.add(const Duration(seconds: 22)));
+    gps.add(latest);
+    await repository.waitForPublishes(1);
+    expect(repository.publishAttempts, 2);
+    expect(repository.published.single.tripId, 'trip-1');
+    expect(repository.published.single.recordedAt, latest.recordedAt);
+  });
+
   test('stale sequence rejection refetches canonical sequence', () async {
     final publishGate = Completer<void>();
     repository.publishGate = publishGate.future;
