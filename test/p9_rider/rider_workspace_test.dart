@@ -156,7 +156,17 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.widget<Text>(find.byKey(const Key('p9-profile-name'))).data,
         'Alice Updated');
+    await tester.scrollUntilVisible(
+      find.byKey(const Key('p9-subject')),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
     await tester.enterText(find.byKey(const Key('p9-subject')), 'Question');
+    await tester.scrollUntilVisible(
+      find.byKey(const Key('p9-message')),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
     await tester.enterText(find.byKey(const Key('p9-message')), 'Please help.');
     await tester.scrollUntilVisible(
       find.text('Create local help request'),
@@ -193,7 +203,7 @@ void main() {
       child: const MaterialApp(home: RiderProfileHelpScreen()),
     ));
     await tester.pumpAndSettle();
-    expect(find.text('resolved'), findsOneWidget);
+    expect(find.textContaining('resolved\n'), findsOneWidget);
     await tester.tap(find.byKey(const Key('p9-help-local-seed')));
     await tester.pumpAndSettle();
     expect(find.textContaining('Resolved locally'), findsOneWidget);

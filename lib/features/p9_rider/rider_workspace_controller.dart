@@ -23,7 +23,6 @@ final riderWorkspaceProvider =
   final controller = RiderWorkspaceController(
     ref.watch(riderProfileHelpRepositoryProvider),
   );
-  ref.onDispose(controller.dispose);
   controller.switchSession(ref.read(riderWorkspaceSessionProvider));
   ref.listen<String?>(
     riderWorkspaceSessionProvider,
