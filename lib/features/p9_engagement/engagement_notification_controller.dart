@@ -1,0 +1,295 @@
+import 'package:flutter/foundation.dart';
+
+import 'engagement_notification_contract.dart';
+import 'engagement_notification_pagination.dart';
+
+enum NotificationViewStatus {
+  initial,
+  loading,
+  ready,
+  error,
+  sessionExpired,
+}
+
+class EngagementNotificationController extends ChangeNotifier {
+  EngagementNotificationController({
+    required EngagementNotificationRepository repository,
+    required EngagementRole role,
+  })  : _repository = repository,
+        _role = role;
+
+  final EngagementNotificationRepository _repository;
+  final EngagementRole _role;
+
+  NotificationViewStatus status = NotificationViewStatus.initial;
+  List<EngagementNotification> notifications = const [];
+  EngagementFailure? failure;
+
+  String? nextCursor;
+  bool isLoadingMore = false;
+  bool loadMoreFailed = false;
+
+  bool _disposed = false;
+  bool _busy = false;
+  int _generation = 0;
+
+  EngagementRole get role => _role;
+
+  int get unreadCount =>
+      notifications.where((notification) => !notification.isRead).length;
+
+  bool get isBusy => _busy;
+
+  bool get hasMore => nextCursor != null;
+
+  void _notify() {
+    if (!_disposed) notifyListeners();
+  }
+
+  bool _isCurrent(int generation) => !_disposed && generation == _generation;
+
+  void _handleFailure(EngagementFailure error) {
+    failure = error;
+
+    if (error == EngagementFailure.sessionExpired ||
+        error == EngagementFailure.unauthorized) {
+      notifications = const [];
+      nextCursor = null;
+      status = NotificationViewStatus.sessionExpired;
+    }
+  }
+
+  Future<void> load() async {
+    if (_disposed || _busy) return;
+
+    final generation = ++_generation;
+    _busy = true;
+    status = NotificationViewStatus.loading;
+    failure = null;
+    loadMoreFailed = false;
+    nextCursor = null;
+    notifications = const [];
+    _notify();
+
+    try {
+      if (_repository is PagedEngagementNotificationRepository) {
+        final page = await _repository.listPage(role: _role, pageSize: 10);
+
+        if (!_isCurrent(generation)) return;
+
+        notifications = List.unmodifiable(page.items);
+        nextCursor = page.nextCursor;
+      } else {
+        final result = await _repository.listNotifications(_role);
+
+        if (!_isCurrent(generation)) return;
+
+        notifications = List.unmodifiable(result);
+      }
+
+      status = NotificationViewStatus.ready;
+    } on EngagementException catch (error) {
+      if (!_isCurrent(generation)) return;
+
+      _handleFailure(error.failure);
+
+      if (status != NotificationViewStatus.sessionExpired) {
+        status = NotificationViewStatus.error;
+      }
+    } catch (_) {
+      if (!_isCurrent(generation)) return;
+
+      failure = EngagementFailure.unavailable;
+      status = NotificationViewStatus.error;
+    } finally {
+      if (_isCurrent(generation)) {
+        _busy = false;
+        _notify();
+      }
+    }
+  }
+
+  Future<void> retry() => load();
+
+  Future<void> loadMore() async {
+    if (_disposed ||
+        _busy ||
+        status != NotificationViewStatus.ready ||
+        !hasMore ||
+        _repository is! PagedEngagementNotificationRepository) {
+      return;
+    }
+
+    final generation = ++_generation;
+    final cursor = nextCursor;
+
+    _busy = true;
+    isLoadingMore = true;
+    loadMoreFailed = false;
+    failure = null;
+    _notify();
+
+    try {
+      final page = await _repository.listPage(
+        role: _role,
+        cursor: cursor,
+        pageSize: 10,
+      );
+
+      if (!_isCurrent(generation)) return;
+
+      final existingIds = notifications.map((item) => item.id).toSet();
+
+      final newItems = page.items.where(
+        (item) => existingIds.add(item.id),
+      );
+
+      notifications = List.unmodifiable([
+        ...notifications,
+        ...newItems,
+      ]);
+
+      // A backend must advance its cursor. Never loop indefinitely.
+      if (page.nextCursor == cursor) {
+        nextCursor = null;
+        failure = EngagementFailure.unavailable;
+        loadMoreFailed = true;
+      } else {
+        nextCursor = page.nextCursor;
+      }
+    } on EngagementException catch (error) {
+      if (!_isCurrent(generation)) return;
+
+      _handleFailure(error.failure);
+
+      if (status == NotificationViewStatus.ready) {
+        loadMoreFailed = true;
+      }
+    } catch (_) {
+      if (!_isCurrent(generation)) return;
+
+      failure = EngagementFailure.unavailable;
+      loadMoreFailed = true;
+    } finally {
+      if (_isCurrent(generation)) {
+        isLoadingMore = false;
+        _busy = false;
+        _notify();
+      }
+    }
+  }
+
+  Future<void> markRead(String id) async {
+    if (_disposed || _busy || status != NotificationViewStatus.ready) {
+      return;
+    }
+
+    final index = notifications.indexWhere(
+      (item) => item.id == id,
+    );
+
+    if (index == -1) return;
+
+    final generation = ++_generation;
+    _busy = true;
+    _notify();
+
+    try {
+      await _repository.markRead(_role, id);
+      if (!_isCurrent(generation)) return;
+
+      final updated = [...notifications];
+      updated[index] = updated[index].copyWith(isRead: true);
+
+      notifications = List.unmodifiable(updated);
+      failure = null;
+    } on EngagementException catch (error) {
+      if (!_isCurrent(generation)) return;
+      _handleFailure(error.failure);
+    } catch (_) {
+      if (!_isCurrent(generation)) return;
+      failure = EngagementFailure.unavailable;
+    } finally {
+      if (_isCurrent(generation)) {
+        _busy = false;
+        _notify();
+      }
+    }
+  }
+
+  Future<void> markAllRead() async {
+    if (_disposed || _busy || status != NotificationViewStatus.ready) {
+      return;
+    }
+
+    final generation = ++_generation;
+    _busy = true;
+    _notify();
+
+    try {
+      await _repository.markAllRead(_role);
+      if (!_isCurrent(generation)) return;
+
+      notifications = List.unmodifiable(
+        notifications.map((item) => item.copyWith(isRead: true)),
+      );
+
+      failure = null;
+    } on EngagementException catch (error) {
+      if (!_isCurrent(generation)) return;
+      _handleFailure(error.failure);
+    } catch (_) {
+      if (!_isCurrent(generation)) return;
+      failure = EngagementFailure.unavailable;
+    } finally {
+      if (_isCurrent(generation)) {
+        _busy = false;
+        _notify();
+      }
+    }
+  }
+
+  Future<EngagementNotification?> fetchDetail(String id) async {
+    if (_disposed ||
+        _busy ||
+        status != NotificationViewStatus.ready ||
+        !notifications.any((item) => item.id == id)) {
+      return null;
+    }
+
+    final generation = ++_generation;
+    _busy = true;
+    failure = null;
+    _notify();
+
+    try {
+      final detail = await _repository.getNotification(_role, id);
+
+      if (!_isCurrent(generation)) return null;
+
+      return detail;
+    } on EngagementException catch (error) {
+      if (!_isCurrent(generation)) return null;
+
+      _handleFailure(error.failure);
+      return null;
+    } catch (_) {
+      if (!_isCurrent(generation)) return null;
+
+      failure = EngagementFailure.unavailable;
+      return null;
+    } finally {
+      if (_isCurrent(generation)) {
+        _busy = false;
+        _notify();
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    ++_generation;
+    super.dispose();
+  }
+}
