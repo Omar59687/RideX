@@ -47,6 +47,9 @@ void main() {
     final repo = FakeRiderProfileHelpRepository(riders: [alice, bob]);
     final a = RiderWorkspaceController(repo)..switchSession('alice');
     await a.load();
+    final emptyPage = await repo.readHelp('alice');
+    expect(emptyPage, isA<RiderSuccess<RiderHelpPage>>());
+    expect((emptyPage as RiderSuccess<RiderHelpPage>).value.items, isEmpty);
     expect(await a.createHelp(const RiderHelpDraft(subject: '', message: 'x')),
         false);
     expect(

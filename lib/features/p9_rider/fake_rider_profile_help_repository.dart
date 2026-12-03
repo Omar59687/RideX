@@ -68,7 +68,10 @@ final class FakeRiderProfileHelpRepository implements RiderProfileHelpRepository
     if (limit < 1 || limit > 100) {
       return const RiderFailure(RiderFeatureFailure.validation);
     }
-    final all = [...(_requests[riderId] ?? const [])]..sort(_newestFirst);
+    final storedRequests =
+        _requests[riderId] ?? const <RiderHelpRequest>[];
+    final all = List<RiderHelpRequest>.of(storedRequests)
+      ..sort(_newestFirst);
     final remaining = cursor == null
         ? all
         : all.where((request) {
@@ -76,8 +79,11 @@ final class FakeRiderProfileHelpRepository implements RiderProfileHelpRepository
             return date < 0 ||
                 (date == 0 && request.id.compareTo(cursor.id) < 0);
           }).toList();
-    return RiderSuccess(RiderHelpPage(
-      items: remaining.take(limit).toList(growable: false),
+    return RiderSuccess<RiderHelpPage>(RiderHelpPage(
+      items: List<RiderHelpRequest>.of(
+        remaining.take(limit),
+        growable: false,
+      ),
       limit: limit,
     ));
   }
