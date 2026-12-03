@@ -12,23 +12,29 @@ import 'package:ridex/features/p9_driver_admin/driver_admin_screen.dart';
 import 'package:ridex/features/p9_driver_admin/fake_driver_admin_repository.dart';
 
 const admin = AppUser(
-  id: 'admin', name: 'Administrator',
-  email: 'admin@example.invalid', role: RideRole.admin);
+    id: 'admin',
+    name: 'Administrator',
+    email: 'admin@example.invalid',
+    role: RideRole.admin);
 const driver = AppUser(
-  id: 'driver', name: 'Driver One',
-  email: 'driver@example.invalid', role: RideRole.driver,
-  driverApprovalStatus: DriverApprovalStatus.pending);
+    id: 'driver',
+    name: 'Driver One',
+    email: 'driver@example.invalid',
+    role: RideRole.driver,
+    driverApprovalStatus: DriverApprovalStatus.pending);
 
 DriverAdminTripView trip(String id) => DriverAdminTripView(
-  id: id, riderId: 'rider', driverId: driver.id,
-  status: DriverTripLifecycleStatus.completed,
-  createdAt: DateTime.utc(2026, 12, 3),
-  updatedAt: DateTime.utc(2026, 12, 3),
-  version: 4,
-);
+      id: id,
+      riderId: 'rider',
+      driverId: driver.id,
+      status: DriverTripLifecycleStatus.completed,
+      createdAt: DateTime.utc(2026, 12, 3),
+      updatedAt: DateTime.utc(2026, 12, 3),
+      version: 4,
+    );
 
-Future<void> pumpWorkspace(WidgetTester tester,
-    FakeDriverAdminRepository repo, String? session) async {
+Future<void> pumpWorkspace(WidgetTester tester, FakeDriverAdminRepository repo,
+    String? session) async {
   await tester.pumpWidget(ProviderScope(
     overrides: [
       driverAdminRepositoryProvider.overrideWithValue(repo),
@@ -42,8 +48,8 @@ Future<void> pumpWorkspace(WidgetTester tester,
 void main() {
   testWidgets('M01 missing vehicle data never displays an invented rating',
       (tester) async {
-    await pumpWorkspace(tester,
-        FakeDriverAdminRepository(actors: [driver]), driver.id);
+    await pumpWorkspace(
+        tester, FakeDriverAdminRepository(actors: [driver]), driver.id);
     expect(find.byKey(const Key('p9-m-driver-name')), findsOneWidget);
     expect(find.text('Driver One'), findsOneWidget);
     expect(find.text('Pending'), findsOneWidget);
@@ -61,8 +67,7 @@ void main() {
     expect(find.textContaining('Version 1'), findsOneWidget);
     await tester.tap(find.text('Approve (local)'));
     await tester.pumpAndSettle();
-    expect(find.text('No applications in this local session.'),
-        findsOneWidget);
+    expect(find.text('No applications in this local session.'), findsOneWidget);
     expect(find.byKey(const Key('p9-m-action-message')), findsOneWidget);
     expect(find.text('Approve (local)'), findsNothing);
   });
@@ -80,8 +85,7 @@ void main() {
     );
     await tester.tap(find.text('Confirm rejection'));
     await tester.pumpAndSettle();
-    expect(find.text('No applications in this local session.'),
-        findsOneWidget);
+    expect(find.text('No applications in this local session.'), findsOneWidget);
     await tester.tap(find.byKey(const Key('p9-m-application-filter')));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Rejected').last);
@@ -120,18 +124,20 @@ void main() {
 
   testWidgets('M03 Trip detail exposes backend-only fields, no fake Cash',
       (tester) async {
-    final repo = FakeDriverAdminRepository(
-        actors: [driver], trips: [trip('trip-1')]);
+    final repo =
+        FakeDriverAdminRepository(actors: [driver], trips: [trip('trip-1')]);
     await pumpWorkspace(tester, repo, driver.id);
     await tester.scrollUntilVisible(
       find.byKey(const Key('p9-m-trip-trip-1')),
-      200, scrollable: find.byType(Scrollable).first,
+      200,
+      scrollable: find.byType(Scrollable).first,
     );
     await tester.tap(find.byKey(const Key('p9-m-trip-trip-1')));
     await tester.pumpAndSettle();
     await tester.scrollUntilVisible(
       find.text('Cash information unavailable in Trip response.'),
-      200, scrollable: find.byType(Scrollable).first,
+      200,
+      scrollable: find.byType(Scrollable).first,
     );
     expect(find.byKey(const Key('p9-m-trip-detail')), findsOneWidget);
     expect(find.text('Version: 4'), findsOneWidget);
@@ -145,20 +151,23 @@ void main() {
       (tester) async {
     final repo = FakeDriverAdminRepository(
       actors: [admin],
-      cashPayments: [DriverAdminCashView(
-        paymentId: 'secret-payment-id',
-        bookingRequestId: 'secret-booking-id',
-        tripId: null,
-        finalAmountFils: 4200,
-        currency: 'JOD',
-        status: CashPaymentStatus.cashSelected,
-        version: 1,
-      )],
+      cashPayments: [
+        DriverAdminCashView(
+          paymentId: 'secret-payment-id',
+          bookingRequestId: 'secret-booking-id',
+          tripId: null,
+          finalAmountFils: 4200,
+          currency: 'JOD',
+          status: CashPaymentStatus.cashSelected,
+          version: 1,
+        )
+      ],
     );
     await pumpWorkspace(tester, repo, admin.id);
     await tester.scrollUntilVisible(
       find.text('JOD 4.20'),
-      200, scrollable: find.byType(Scrollable).first,
+      200,
+      scrollable: find.byType(Scrollable).first,
     );
     expect(find.text('Selected (unpaid)'), findsOneWidget);
     expect(find.text('JOD 4.20'), findsOneWidget);
@@ -169,11 +178,12 @@ void main() {
 
   testWidgets('M03 no verified Cash never fabricates an amount',
       (tester) async {
-    await pumpWorkspace(tester,
-        FakeDriverAdminRepository(actors: [admin]), admin.id);
+    await pumpWorkspace(
+        tester, FakeDriverAdminRepository(actors: [admin]), admin.id);
     await tester.scrollUntilVisible(
       find.text('Cash information unavailable.'),
-      200, scrollable: find.byType(Scrollable).first,
+      200,
+      scrollable: find.byType(Scrollable).first,
     );
     expect(find.text('Cash information unavailable.'), findsOneWidget);
     expect(find.text('JOD 0.00'), findsNothing);
@@ -181,8 +191,8 @@ void main() {
 
   testWidgets('unauthorized does not leak driver/Admin information',
       (tester) async {
-    await pumpWorkspace(tester,
-        FakeDriverAdminRepository(actors: [admin, driver]), 'stranger');
+    await pumpWorkspace(
+        tester, FakeDriverAdminRepository(actors: [admin, driver]), 'stranger');
     expect(find.text('Access denied or session expired. Sign in again.'),
         findsOneWidget);
     expect(find.text('Driver One'), findsNothing);
@@ -200,7 +210,8 @@ void main() {
     await tester.pumpAndSettle();
     await tester.scrollUntilVisible(
       find.text('No authorized Trips in this local session.'),
-      200, scrollable: find.byType(Scrollable).first,
+      200,
+      scrollable: find.byType(Scrollable).first,
     );
     expect(find.text('No authorized Trips in this local session.'),
         findsOneWidget);

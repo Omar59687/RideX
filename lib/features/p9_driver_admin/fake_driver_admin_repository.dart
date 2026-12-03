@@ -12,9 +12,9 @@ final class FakeDriverAdminRepository implements DriverAdminRepository {
     Iterable<DriverAdminTripView> trips = const [],
     Iterable<DriverAdminCashView> cashPayments = const [],
     Map<String, DateTime> applicationCreatedAt = const {},
-  }) : _vehicles = Map.of(vehicles),
-       _trips = {for (final trip in trips) trip.id: trip},
-       _cashPayments = List.unmodifiable(cashPayments) {
+  })  : _vehicles = Map.of(vehicles),
+        _trips = {for (final trip in trips) trip.id: trip},
+        _cashPayments = List.unmodifiable(cashPayments) {
     final source = actors.toList();
     for (var i = 0; i < source.length; i++) {
       final actor = source[i];
@@ -47,7 +47,8 @@ final class FakeDriverAdminRepository implements DriverAdminRepository {
     final injected = actorFailures[id];
     if (injected != null) return DriverAdminDenied<T>(injected);
     final actor = _actors[id];
-    if (actor == null || !isAllowedDriverAdminActor(actor, id) ||
+    if (actor == null ||
+        !isAllowedDriverAdminActor(actor, id) ||
         (requiredRole != null && actor.role != requiredRole)) {
       return const DriverAdminDenied(DriverAdminFailure.unauthorized);
     }
@@ -64,12 +65,14 @@ final class FakeDriverAdminRepository implements DriverAdminRepository {
     if (limit < 1 || limit > 20) {
       return const DriverAdminDenied(DriverAdminFailure.validation);
     }
-    final filtered = cursor == null ? sorted : sorted.where((value) {
-      final created = createdAt(value);
-      return created.isBefore(cursor.createdAt) ||
-          (created.isAtSameMomentAs(cursor.createdAt) &&
-              identity(value).compareTo(cursor.id) < 0);
-    }).toList();
+    final filtered = cursor == null
+        ? sorted
+        : sorted.where((value) {
+            final created = createdAt(value);
+            return created.isBefore(cursor.createdAt) ||
+                (created.isAtSameMomentAs(cursor.createdAt) &&
+                    identity(value).compareTo(cursor.id) < 0);
+          }).toList();
     final count = filtered.length < limit ? filtered.length : limit;
     final rows = filtered.take(count).toList(growable: false);
     final last = rows.isEmpty ? null : rows.last;
@@ -82,7 +85,10 @@ final class FakeDriverAdminRepository implements DriverAdminRepository {
   }
 
   int _compareByCreatedAt(
-    DateTime aDate, String aId, DateTime bDate, String bId,
+    DateTime aDate,
+    String aId,
+    DateTime bDate,
+    String bId,
   ) {
     final date = bDate.compareTo(aDate);
     return date != 0 ? date : bId.compareTo(aId);
@@ -97,8 +103,8 @@ final class FakeDriverAdminRepository implements DriverAdminRepository {
   @override
   Future<DriverAdminResult<DriverProfileView>> readDriverProfile(
       String driverId) async {
-    final denied = _authorize<DriverProfileView>(driverId,
-        requiredRole: RideRole.driver);
+    final denied =
+        _authorize<DriverProfileView>(driverId, requiredRole: RideRole.driver);
     if (denied != null) return denied;
     return DriverAdminSuccess(DriverProfileView(
       driver: _actors[driverId]!,
@@ -114,12 +120,12 @@ final class FakeDriverAdminRepository implements DriverAdminRepository {
     required int limit,
     DriverAdminCursor? cursor,
   }) async {
-    final denied = _authorize<DriverAdminPage<DriverApplicationView>>(
-        adminId, requiredRole: RideRole.admin);
+    final denied = _authorize<DriverAdminPage<DriverApplicationView>>(adminId,
+        requiredRole: RideRole.admin);
     if (denied != null) return denied;
     final list = _applications.values.where((a) => a.status == status).toList()
       ..sort((a, b) => _compareByCreatedAt(
-        a.createdAt, a.driver.id, b.createdAt, b.driver.id));
+          a.createdAt, a.driver.id, b.createdAt, b.driver.id));
     return _page(list, limit, cursor, (a) => a.createdAt, (a) => a.driver.id);
   }
 
@@ -131,14 +137,15 @@ final class FakeDriverAdminRepository implements DriverAdminRepository {
     DriverApprovalStatus decision, {
     String? rejectionReason,
   }) async {
-    final denied = _authorize<DriverApplicationView>(
-        adminId, requiredRole: RideRole.admin);
+    final denied = _authorize<DriverApplicationView>(adminId,
+        requiredRole: RideRole.admin);
     if (denied != null) return denied;
     if (nextDecisionFailure case final failure?) {
       nextDecisionFailure = null;
       return DriverAdminDenied(failure);
     }
-    if (expectedVersion < 1 || decision == DriverApprovalStatus.pending ||
+    if (expectedVersion < 1 ||
+        decision == DriverApprovalStatus.pending ||
         (decision == DriverApprovalStatus.rejected &&
             validateRejectionReason(rejectionReason) != null) ||
         (decision == DriverApprovalStatus.approved &&
@@ -171,7 +178,8 @@ final class FakeDriverAdminRepository implements DriverAdminRepository {
       createdAt: old.createdAt,
       updatedAt: old.updatedAt.add(const Duration(microseconds: 1)),
       rejectionReason: decision == DriverApprovalStatus.rejected
-          ? rejectionReason!.trim() : null,
+          ? rejectionReason!.trim()
+          : null,
     );
     _applications[driverId] = updated;
     _actors[driverId] = updatedUser;
@@ -187,10 +195,11 @@ final class FakeDriverAdminRepository implements DriverAdminRepository {
     final denied = _authorize<DriverAdminPage<DriverAdminTripView>>(actorId);
     if (denied != null) return denied;
     final actor = _actors[actorId]!;
-    final visible = _trips.values.where(
-        (t) => actor.role == RideRole.admin || t.driverId == actorId).toList()
-      ..sort((a, b) => _compareByCreatedAt(
-          a.createdAt, a.id, b.createdAt, b.id));
+    final visible = _trips.values
+        .where((t) => actor.role == RideRole.admin || t.driverId == actorId)
+        .toList()
+      ..sort(
+          (a, b) => _compareByCreatedAt(a.createdAt, a.id, b.createdAt, b.id));
     return _page(visible, limit, cursor, (t) => t.createdAt, (t) => t.id);
   }
 
@@ -213,8 +222,8 @@ final class FakeDriverAdminRepository implements DriverAdminRepository {
   @override
   Future<DriverAdminResult<List<DriverAdminCashView>>> readCashPayments(
       String adminId) async {
-    final denied = _authorize<List<DriverAdminCashView>>(
-        adminId, requiredRole: RideRole.admin);
+    final denied = _authorize<List<DriverAdminCashView>>(adminId,
+        requiredRole: RideRole.admin);
     if (denied != null) return denied;
     return DriverAdminSuccess(List.unmodifiable(_cashPayments.take(50)));
   }

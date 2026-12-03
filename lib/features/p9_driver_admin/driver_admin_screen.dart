@@ -18,8 +18,8 @@ class DriverAdminWorkspaceScreen extends ConsumerWidget {
       appBar: AppBar(title: const Text('Driver & Admin workspace')),
       body: SafeArea(
         child: switch (state.phase) {
-          DriverAdminPhase.signedOut => const Center(
-              child: Text('Sign in to access this workspace.')),
+          DriverAdminPhase.signedOut =>
+            const Center(child: Text('Sign in to access this workspace.')),
           DriverAdminPhase.expired => const Center(
               child: Text('Access denied or session expired. Sign in again.')),
           DriverAdminPhase.loading => const Center(
@@ -28,14 +28,14 @@ class DriverAdminWorkspaceScreen extends ConsumerWidget {
               child: Column(mainAxisSize: MainAxisSize.min, children: [
                 const Text('Workspace unavailable.'),
                 TextButton(
-                    onPressed: controller.load,
-                    child: const Text('Retry')),
+                    onPressed: controller.load, child: const Text('Retry')),
               ]),
             ),
           DriverAdminPhase.ready => ListView(
               padding: const EdgeInsets.all(16),
               children: [
-                Text('Offline preview only — no changes are saved to the server.',
+                Text(
+                    'Offline preview only — no changes are saved to the server.',
                     style: Theme.of(context).textTheme.bodySmall),
                 const SizedBox(height: 16),
                 if (state.isAdmin)
@@ -55,7 +55,8 @@ class DriverAdminWorkspaceScreen extends ConsumerWidget {
                       subtitle: Text(trip.status.name),
                       trailing: const Icon(Icons.chevron_right),
                       onTap: state.isBusy
-                          ? null : () => controller.openTrip(trip.id),
+                          ? null
+                          : () => controller.openTrip(trip.id),
                     ),
                   ),
                 if (state.nextTripCursor != null)
@@ -81,7 +82,8 @@ class DriverAdminWorkspaceScreen extends ConsumerWidget {
                     ),
                 ],
                 if (state.actionError case final error?)
-                  Text(error, key: const Key('p9-m-action-error'),
+                  Text(error,
+                      key: const Key('p9-m-action-error'),
                       style: TextStyle(
                           color: Theme.of(context).colorScheme.error)),
                 if (state.actionMessage case final message?)
@@ -114,7 +116,8 @@ class DriverAdminWorkspaceScreen extends ConsumerWidget {
           ),
           ListTile(
             title: const Text('Approval status'),
-            subtitle: Text(driver?.driverApprovalStatus?.label ?? 'Unavailable'),
+            subtitle:
+                Text(driver?.driverApprovalStatus?.label ?? 'Unavailable'),
           ),
         ]),
       ),
@@ -139,10 +142,8 @@ class DriverAdminWorkspaceScreen extends ConsumerWidget {
     ];
   }
 
-  List<Widget> _adminContent(
-      DriverAdminController state,
-      DriverAdminController controller,
-      BuildContext context) {
+  List<Widget> _adminContent(DriverAdminController state,
+      DriverAdminController controller, BuildContext context) {
     return [
       Text('Admin dashboard', style: Theme.of(context).textTheme.titleLarge),
       Text('Applications in loaded page: ${state.applications.length}'),
@@ -156,11 +157,13 @@ class DriverAdminWorkspaceScreen extends ConsumerWidget {
           for (final status in DriverApprovalStatus.values)
             DropdownMenuItem(value: status, child: Text(status.label)),
         ],
-        onChanged: state.isBusy ? null : (status) {
-          if (status != null) {
-            controller.setApplicationStatus(status);
-          }
-        },
+        onChanged: state.isBusy
+            ? null
+            : (status) {
+                if (status != null) {
+                  controller.setApplicationStatus(status);
+                }
+              },
       ),
       if (state.applications.isEmpty)
         const Text('No applications in this local session.'),
@@ -179,15 +182,17 @@ class DriverAdminWorkspaceScreen extends ConsumerWidget {
               Text('Rejection reason: ${application.rejectionReason}'),
             Row(children: [
               TextButton(
-                onPressed: state.isBusy ? null : () =>
-                    controller.reviewDriver(
-                      application.driver.id, DriverApprovalStatus.approved),
+                onPressed: state.isBusy
+                    ? null
+                    : () => controller.reviewDriver(
+                        application.driver.id, DriverApprovalStatus.approved),
                 child: const Text('Approve (local)'),
               ),
               TextButton(
-                onPressed: state.isBusy ? null : () =>
-                    _showRejectDialog(context, controller,
-                        application.driver.id),
+                onPressed: state.isBusy
+                    ? null
+                    : () => _showRejectDialog(
+                        context, controller, application.driver.id),
                 child: const Text('Reject (local)'),
               ),
             ]),
@@ -257,7 +262,10 @@ class DriverAdminWorkspaceScreen extends ConsumerWidget {
         ),
       );
     } finally {
-      reason.dispose();
+      // showDialog completes as soon as the route is popped, before its exit
+      // transition has finished rebuilding the TextField. Dispose after that
+      // frame so the transition cannot attach a listener to a disposed value.
+      WidgetsBinding.instance.addPostFrameCallback((_) => reason.dispose());
     }
   }
 }
@@ -281,8 +289,10 @@ class _TripDetail extends StatelessWidget {
             Text('Version: ${trip.version}'),
             Text('Created: ${trip.createdAt.toIso8601String()}'),
             Text('Updated: ${trip.updatedAt.toIso8601String()}'),
-            Text('Completed: ${trip.completedAt?.toIso8601String() ?? 'Unavailable'}'),
-            Text('Terminated: ${trip.terminatedAt?.toIso8601String() ?? 'Unavailable'}'),
+            Text(
+                'Completed: ${trip.completedAt?.toIso8601String() ?? 'Unavailable'}'),
+            Text(
+                'Terminated: ${trip.terminatedAt?.toIso8601String() ?? 'Unavailable'}'),
             const SizedBox(height: 12),
             Text('Cash (read-only)',
                 style: Theme.of(context).textTheme.titleMedium),

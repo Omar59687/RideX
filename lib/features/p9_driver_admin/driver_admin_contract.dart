@@ -52,8 +52,11 @@ final class DriverApplicationView {
     required this.version,
     this.rejectionReason,
   }) {
-    if (version < 1 || !createdAt.isUtc || !updatedAt.isUtc ||
-        updatedAt.isBefore(createdAt) || driver.role != RideRole.driver) {
+    if (version < 1 ||
+        !createdAt.isUtc ||
+        !updatedAt.isUtc ||
+        updatedAt.isBefore(createdAt) ||
+        driver.role != RideRole.driver) {
       throw ArgumentError('Invalid canonical Driver application metadata.');
     }
   }
@@ -80,9 +83,12 @@ final class DriverAdminTripView {
     this.completedAt,
     this.terminatedAt,
   }) {
-    if (id.isEmpty || driverId.isEmpty ||
-        (riderId != null && riderId!.trim().isEmpty) || version < 1 ||
-        !createdAt.isUtc || !updatedAt.isUtc ||
+    if (id.isEmpty ||
+        driverId.isEmpty ||
+        (riderId != null && riderId!.trim().isEmpty) ||
+        version < 1 ||
+        !createdAt.isUtc ||
+        !updatedAt.isUtc ||
         updatedAt.isBefore(createdAt) ||
         (completedAt != null && !completedAt!.isUtc) ||
         (terminatedAt != null && !terminatedAt!.isUtc)) {
@@ -156,7 +162,8 @@ final class DriverAdminPage<T> {
 /// admin_recent_cash_payments() (Admin only, max 50, read-only).
 abstract interface class DriverAdminRepository {
   Future<DriverAdminResult<AppUser>> readActor(String actorId);
-  Future<DriverAdminResult<DriverProfileView>> readDriverProfile(String driverId);
+  Future<DriverAdminResult<DriverProfileView>> readDriverProfile(
+      String driverId);
   Future<DriverAdminResult<DriverAdminPage<DriverApplicationView>>>
       readApplications(
     String adminId, {
