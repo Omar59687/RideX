@@ -12,6 +12,15 @@ values
   ('00000000-0000-0000-0000-000000000000', 'c1000000-0000-0000-0000-000000000020', 'authenticated', 'authenticated', 'support-admin@example.com', '', now(), '{"provider":"email","providers":["email"]}', '{"display_name":"Support Admin"}', now(), now(), '', '', '', ''),
   ('00000000-0000-0000-0000-000000000000', 'c1000000-0000-0000-0000-000000000021', 'authenticated', 'authenticated', 'support-other-admin@example.com', '', now(), '{"provider":"email","providers":["email"]}', '{"display_name":"Other Admin"}', now(), now(), '', '', '', ''),
   ('00000000-0000-0000-0000-000000000000', 'c1000000-0000-0000-0000-000000000030', 'authenticated', 'authenticated', 'support-blocked@example.com', '', now(), '{"provider":"email","providers":["email"]}', '{"display_name":"Blocked Rider"}', now(), now(), '', '', '', '');
+create table auth.sessions(id uuid primary key, user_id uuid not null, not_after timestamptz);
+insert into auth.sessions(id,user_id) values
+ ('c1000000-0000-0000-0000-000000000101','c1000000-0000-0000-0000-000000000001'),
+ ('c1000000-0000-0000-0000-000000000102','c1000000-0000-0000-0000-000000000002'),
+ ('c1000000-0000-0000-0000-000000000111','c1000000-0000-0000-0000-000000000011'),
+ ('c1000000-0000-0000-0000-000000000112','c1000000-0000-0000-0000-000000000012'),
+ ('c1000000-0000-0000-0000-000000000120','c1000000-0000-0000-0000-000000000020'),
+ ('c1000000-0000-0000-0000-000000000121','c1000000-0000-0000-0000-000000000021'),
+ ('c1000000-0000-0000-0000-000000000130','c1000000-0000-0000-0000-000000000030');
 update public.users set role = 'driver' where id in ('c1000000-0000-0000-0000-000000000011', 'c1000000-0000-0000-0000-000000000012');
 update public.users set role = 'admin' where id in ('c1000000-0000-0000-0000-000000000020', 'c1000000-0000-0000-0000-000000000021');
 update public.users set is_blocked = true where id = 'c1000000-0000-0000-0000-000000000030';
@@ -91,6 +100,7 @@ reset role;
 set local role authenticated;
 select set_config('request.jwt.claim.sub', 'c1000000-0000-0000-0000-000000000001', true);
 select set_config('request.jwt.claim.role', 'authenticated', true);
+select set_config('request.jwt.claims', '{"sub":"c1000000-0000-0000-0000-000000000001","role":"authenticated","session_id":"c1000000-0000-0000-0000-000000000101","exp":4102444800}', true);
 select is((select count(*) from public.notifications), 1::bigint, 'recipient reads own notification');
 select throws_ok($$select public.backend_create_notification(auth.uid(), 'test', 'Title', 'Body')$$, '42501', null, 'notification creation is backend-only');
 select lives_ok($$select public.user_mark_notification_read((select id from public.notifications))$$, 'recipient marks notification read');
@@ -101,12 +111,14 @@ reset role;
 set local role authenticated;
 select set_config('request.jwt.claim.sub', 'c1000000-0000-0000-0000-000000000002', true);
 select set_config('request.jwt.claim.role', 'authenticated', true);
+select set_config('request.jwt.claims', '{"sub":"c1000000-0000-0000-0000-000000000002","role":"authenticated","session_id":"c1000000-0000-0000-0000-000000000102","exp":4102444800}', true);
 select is((select count(*) from public.notifications), 0::bigint, 'notification cross-user reads are isolated');
-select throws_ok($$select public.user_mark_notification_read((select id from public.notifications limit 1))$$, '42501', 'Notification does not belong to this user.', 'cross-user mark-read is denied');
+select throws_ok($$select public.user_mark_notification_read((select id from public.notifications limit 1))$$, '42501', 'Notification is unavailable to this user.', 'cross-user mark-read is denied');
 reset role;
 set local role authenticated;
 select set_config('request.jwt.claim.sub', 'c1000000-0000-0000-0000-000000000020', true);
 select set_config('request.jwt.claim.role', 'authenticated', true);
+select set_config('request.jwt.claims', '{"sub":"c1000000-0000-0000-0000-000000000020","role":"authenticated","session_id":"c1000000-0000-0000-0000-000000000120","exp":4102444800}', true);
 select is((select count(*) from public.notifications), 1::bigint, 'Admin has restricted notification visibility');
 reset role;
 
@@ -149,8 +161,9 @@ select is((select count(*) from public.audit_records where action in ('help_requ
 set local role authenticated;
 select set_config('request.jwt.claim.sub', 'c1000000-0000-0000-0000-000000000030', true);
 select set_config('request.jwt.claim.role', 'authenticated', true);
+select set_config('request.jwt.claims', '{"sub":"c1000000-0000-0000-0000-000000000030","role":"authenticated","session_id":"c1000000-0000-0000-0000-000000000130","exp":4102444800}', true);
 select throws_ok($$select public.user_create_help_request('other', 'Blocked', 'No access.', 'normal')$$, '42501', 'Only a non-blocked Rider or Driver can create help requests.', 'blocked user is denied HelpRequest access');
-select throws_ok($$select public.user_mark_notification_read('c1300000-0000-0000-0000-000000000001')$$, '42501', 'Only a non-blocked authenticated user can read notifications.', 'blocked user is denied notification access');
+select throws_ok($$select public.user_mark_notification_read('c1300000-0000-0000-0000-000000000001')$$, '42501', 'Active authenticated session required.', 'blocked user is denied notification access');
 reset role;
 set local role anon;
 select throws_ok($$select public.rider_create_rating('c1200000-0000-0000-0000-000000000004', 5::smallint, null, '[]'::jsonb)$$, '42501', null, 'anonymous Rating creation is denied');
