@@ -4,6 +4,8 @@ create extension if not exists pgtap with schema extensions;
 
 select plan(29);
 
+create table auth.sessions(id uuid primary key, user_id uuid not null, not_after timestamptz);
+
 insert into auth.users (
   instance_id,
   id,
@@ -91,6 +93,11 @@ values
     ''
   );
 
+insert into auth.sessions(id,user_id) values
+ ('10000000-0000-4000-8000-000000000101','10000000-0000-0000-0000-000000000001'),
+ ('10000000-0000-4000-8000-000000000103','10000000-0000-0000-0000-000000000003'),
+ ('10000000-0000-4000-8000-000000000104','10000000-0000-0000-0000-000000000004');
+
 update public.users
 set role = 'admin'
 where id in (
@@ -135,6 +142,7 @@ select set_config(
   true
 );
 select set_config('request.jwt.claim.role', 'authenticated', true);
+select set_config('request.jwt.claims', '{"sub":"10000000-0000-0000-0000-000000000001","role":"authenticated","session_id":"10000000-0000-4000-8000-000000000101","exp":4102444800}', true);
 
 select throws_ok(
   $$select public.admin_promote_user_to_driver('10000000-0000-0000-0000-000000000002')$$,
@@ -163,6 +171,7 @@ select set_config(
   true
 );
 select set_config('request.jwt.claim.role', 'authenticated', true);
+select set_config('request.jwt.claims', '{"sub":"10000000-0000-0000-0000-000000000003","role":"authenticated","session_id":"10000000-0000-4000-8000-000000000103","exp":4102444800}', true);
 
 select lives_ok(
   $$select public.admin_promote_user_to_driver('10000000-0000-0000-0000-000000000002')$$,
@@ -193,6 +202,7 @@ select is(
 );
 
 set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"10000000-0000-0000-0000-000000000003","role":"authenticated","session_id":"10000000-0000-4000-8000-000000000103","exp":4102444800}', true);
 
 select lives_ok(
   $$select public.admin_approve_driver('10000000-0000-0000-0000-000000000002')$$,
@@ -219,6 +229,7 @@ select is(
 );
 
 set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"10000000-0000-0000-0000-000000000003","role":"authenticated","session_id":"10000000-0000-4000-8000-000000000103","exp":4102444800}', true);
 
 select lives_ok(
   $$select public.admin_reject_driver(
@@ -264,11 +275,12 @@ select set_config(
   true
 );
 select set_config('request.jwt.claim.role', 'authenticated', true);
+select set_config('request.jwt.claims', '{"sub":"10000000-0000-0000-0000-000000000004","role":"authenticated","session_id":"10000000-0000-4000-8000-000000000104","exp":4102444800}', true);
 
 select throws_ok(
   $$select public.admin_approve_driver('10000000-0000-0000-0000-000000000002')$$,
   '42501',
-  'Only a non-blocked Admin can manage Drivers.',
+  'Active authenticated session required.',
   'a blocked Admin cannot approve a Driver'
 );
 
@@ -338,6 +350,7 @@ select set_config(
   true
 );
 select set_config('request.jwt.claim.role', 'authenticated', true);
+select set_config('request.jwt.claims', '{"sub":"10000000-0000-0000-0000-000000000003","role":"authenticated","session_id":"10000000-0000-4000-8000-000000000103","exp":4102444800}', true);
 
 select throws_ok(
   $$select public.admin_reject_driver(

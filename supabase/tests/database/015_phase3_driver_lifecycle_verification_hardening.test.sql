@@ -2,6 +2,7 @@ begin;
 
 create extension if not exists pgtap with schema extensions;
 select no_plan();
+create table auth.sessions(id uuid primary key, user_id uuid not null, not_after timestamptz);
 
 insert into auth.users (instance_id, id, aud, role, email, encrypted_password, email_confirmed_at, raw_app_meta_data, raw_user_meta_data, created_at, updated_at, confirmation_token, email_change, email_change_token_new, recovery_token)
 values
@@ -15,10 +16,12 @@ delete from public.rider_profiles where user_id in ('a5000000-0000-0000-0000-000
 insert into public.driver_profiles (user_id, approval_status, rejection_reason, is_online, is_available)
 values ('a5000000-0000-0000-0000-000000000002', 'approved', null, false, false), ('a5000000-0000-0000-0000-000000000003', 'approved', null, false, false);
 delete from public.driver_availability where driver_id = 'a5000000-0000-0000-0000-000000000002';
+insert into auth.sessions(id,user_id) values ('a5000000-0000-4000-8000-000000000004','a5000000-0000-0000-0000-000000000004');
 
 set local role authenticated;
 select set_config('request.jwt.claim.sub', 'a5000000-0000-0000-0000-000000000004', true);
 select set_config('request.jwt.claim.role', 'authenticated', true);
+select set_config('request.jwt.claims', '{"sub":"a5000000-0000-0000-0000-000000000004","role":"authenticated","session_id":"a5000000-0000-4000-8000-000000000004","exp":4102444800}', true);
 select lives_ok($$select public.admin_approve_driver('a5000000-0000-0000-0000-000000000002')$$, 'approval recreates a missing availability row');
 select is((select state::text from public.driver_availability where driver_id = 'a5000000-0000-0000-0000-000000000002'), 'offline', 'reconciled availability is offline');
 reset role;
