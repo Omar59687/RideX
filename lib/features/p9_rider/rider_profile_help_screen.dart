@@ -18,7 +18,8 @@ class RiderProfileHelpScreen extends ConsumerStatefulWidget {
       _RiderProfileHelpScreenState();
 }
 
-class _RiderProfileHelpScreenState extends ConsumerState<RiderProfileHelpScreen> {
+class _RiderProfileHelpScreenState
+    extends ConsumerState<RiderProfileHelpScreen> {
   final _name = TextEditingController();
   final _subject = TextEditingController();
   final _message = TextEditingController();
@@ -57,7 +58,8 @@ class _RiderProfileHelpScreenState extends ConsumerState<RiderProfileHelpScreen>
           RiderWorkspacePhase.error => Center(
               child: Column(mainAxisSize: MainAxisSize.min, children: [
                 const Text('Profile and help are unavailable.'),
-                TextButton(onPressed: controller.load, child: const Text('Retry')),
+                TextButton(
+                    onPressed: controller.load, child: const Text('Retry')),
               ]),
             ),
           RiderWorkspacePhase.ready => ListView(
@@ -72,7 +74,8 @@ class _RiderProfileHelpScreenState extends ConsumerState<RiderProfileHelpScreen>
                   child: const Text('Sign out'),
                 ),
                 const SizedBox(height: 20),
-                Text('Edit profile', style: Theme.of(context).textTheme.titleLarge),
+                Text('Edit profile',
+                    style: Theme.of(context).textTheme.titleLarge),
                 TextField(
                   key: const Key('p9-name'),
                   controller: _name,
@@ -82,11 +85,13 @@ class _RiderProfileHelpScreenState extends ConsumerState<RiderProfileHelpScreen>
                 ElevatedButton(
                   onPressed: state.isBusy
                       ? null
-                      : () => controller.editProfile(RiderProfileEdit(name: _name.text)),
+                      : () => controller
+                          .editProfile(RiderProfileEdit(name: _name.text)),
                   child: const Text('Save name'),
                 ),
                 const SizedBox(height: 20),
-                Text('Help requests', style: Theme.of(context).textTheme.titleLarge),
+                Text('Help requests',
+                    style: Theme.of(context).textTheme.titleLarge),
                 for (final request in state.requests)
                   ListTile(
                     key: Key('p9-help-${request.id}'),
@@ -95,10 +100,14 @@ class _RiderProfileHelpScreenState extends ConsumerState<RiderProfileHelpScreen>
                       '${request.status.name}\n'
                       '${request.delivery == RiderHelpDelivery.persisted ? 'Saved with support' : 'Local preview only — not sent to support'}',
                     ),
-                    onTap: state.isBusy ? null : () => controller.openHelp(request.id),
+                    onTap: state.isBusy
+                        ? null
+                        : () => controller.openHelp(request.id),
                   ),
                 if (state.helpPageError case final error?) ...[
-                  Text(error, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+                  Text(error,
+                      style: TextStyle(
+                          color: Theme.of(context).colorScheme.error)),
                   TextButton(
                     onPressed: state.isBusy ? null : controller.loadMoreHelp,
                     child: const Text('Retry loading more'),
@@ -108,11 +117,13 @@ class _RiderProfileHelpScreenState extends ConsumerState<RiderProfileHelpScreen>
                     state.isLoadingMore)
                   OutlinedButton(
                     key: const Key('p9-help-load-more'),
-                    onPressed: state.canLoadMore ? controller.loadMoreHelp : null,
+                    onPressed:
+                        state.canLoadMore ? controller.loadMoreHelp : null,
                     child: Text(state.isLoadingMore ? 'Loading…' : 'Load more'),
                   ),
                 if (state.phase == RiderWorkspacePhase.ready &&
-                    state.requests.isEmpty && !state.canLoadMore)
+                    state.requests.isEmpty &&
+                    !state.canLoadMore)
                   const Text('No help requests yet.'),
                 if (state.selectedRequest case final request?)
                   Card(
@@ -125,10 +136,11 @@ class _RiderProfileHelpScreenState extends ConsumerState<RiderProfileHelpScreen>
                     ),
                   ),
                 const SizedBox(height: 20),
-                Text('Request help', style: Theme.of(context).textTheme.titleLarge),
+                Text('Request help',
+                    style: Theme.of(context).textTheme.titleLarge),
                 DropdownButtonFormField<RiderHelpCategory>(
                   key: const Key('p9-help-category'),
-                  value: _category,
+                  initialValue: _category,
                   decoration: const InputDecoration(labelText: 'Category'),
                   items: RiderHelpCategory.values
                       .map((value) => DropdownMenuItem(
@@ -144,7 +156,7 @@ class _RiderProfileHelpScreenState extends ConsumerState<RiderProfileHelpScreen>
                 ),
                 DropdownButtonFormField<RiderHelpPriority>(
                   key: const Key('p9-help-priority'),
-                  value: _priority,
+                  initialValue: _priority,
                   decoration: const InputDecoration(labelText: 'Priority'),
                   items: RiderHelpPriority.values
                       .map((value) => DropdownMenuItem(
@@ -174,12 +186,14 @@ class _RiderProfileHelpScreenState extends ConsumerState<RiderProfileHelpScreen>
                 TextField(
                   key: const Key('p9-trip-id'),
                   controller: _tripId,
-                  decoration: const InputDecoration(labelText: 'Trip ID (optional)'),
+                  decoration:
+                      const InputDecoration(labelText: 'Trip ID (optional)'),
                 ),
                 TextField(
                   key: const Key('p9-payment-id'),
                   controller: _paymentId,
-                  decoration: const InputDecoration(labelText: 'Payment ID (optional)'),
+                  decoration:
+                      const InputDecoration(labelText: 'Payment ID (optional)'),
                 ),
                 ElevatedButton(
                   onPressed: state.isBusy
@@ -194,10 +208,13 @@ class _RiderProfileHelpScreenState extends ConsumerState<RiderProfileHelpScreen>
                           )),
                   child: const Text('Create local help request'),
                 ),
-                if (state.submissionState == RiderHelpSubmissionState.submitting)
+                if (state.submissionState ==
+                    RiderHelpSubmissionState.submitting)
                   const Text('Submitting this request…'),
-                if (state.submissionState == RiderHelpSubmissionState.uncertain ||
-                    state.submissionState == RiderHelpSubmissionState.conflict) ...[
+                if (state.submissionState ==
+                        RiderHelpSubmissionState.uncertain ||
+                    state.submissionState ==
+                        RiderHelpSubmissionState.conflict) ...[
                   const Text(
                     'This submission is not confirmed as saved with support. '
                     'Retry uses the same request and key.',
@@ -209,8 +226,11 @@ class _RiderProfileHelpScreenState extends ConsumerState<RiderProfileHelpScreen>
                   ),
                 ],
                 if (state.actionError case final error?)
-                  Text(error, style: TextStyle(color: Theme.of(context).colorScheme.error)),
-                const Text('Offline preview only. Local requests are not sent to support.'),
+                  Text(error,
+                      style: TextStyle(
+                          color: Theme.of(context).colorScheme.error)),
+                const Text(
+                    'Offline preview only. Local requests are not sent to support.'),
               ],
             ),
         },
