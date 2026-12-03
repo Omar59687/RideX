@@ -135,6 +135,13 @@ values
   ('00000000-0000-0000-0000-000000000000', 'd1000000-0000-0000-0000-000000000011', 'authenticated', 'authenticated', 'hardening-driver@example.com', '', now(), '{"provider":"email","providers":["email"]}', '{"display_name":"Hardening Driver"}', now(), now(), '', '', '', ''),
   ('00000000-0000-0000-0000-000000000000', 'd1000000-0000-0000-0000-000000000020', 'authenticated', 'authenticated', 'hardening-admin@example.com', '', now(), '{"provider":"email","providers":["email"]}', '{"display_name":"Hardening Admin"}', now(), now(), '', '', '', ''),
   ('00000000-0000-0000-0000-000000000000', 'd1000000-0000-0000-0000-000000000030', 'authenticated', 'authenticated', 'hardening-blocked@example.com', '', now(), '{"provider":"email","providers":["email"]}', '{"display_name":"Hardening Blocked"}', now(), now(), '', '', '', '');
+create table auth.sessions(id uuid primary key,user_id uuid not null,not_after timestamptz);
+insert into auth.sessions(id,user_id) values
+ ('d1000000-0000-0000-0000-000000000101','d1000000-0000-0000-0000-000000000001'),
+ ('d1000000-0000-0000-0000-000000000102','d1000000-0000-0000-0000-000000000002'),
+ ('d1000000-0000-0000-0000-000000000111','d1000000-0000-0000-0000-000000000011'),
+ ('d1000000-0000-0000-0000-000000000120','d1000000-0000-0000-0000-000000000020'),
+ ('d1000000-0000-0000-0000-000000000130','d1000000-0000-0000-0000-000000000030');
 update public.users set role = 'driver' where id = 'd1000000-0000-0000-0000-000000000011';
 update public.users set role = 'admin' where id = 'd1000000-0000-0000-0000-000000000020';
 update public.users set is_blocked = true where id = 'd1000000-0000-0000-0000-000000000030';
@@ -165,6 +172,7 @@ values ('d1200000-0000-0000-0000-000000000005', 'd1200000-0000-0000-0000-0000000
 set local role authenticated;
 select set_config('request.jwt.claim.sub', 'd1000000-0000-0000-0000-000000000001', true);
 select set_config('request.jwt.claim.role', 'authenticated', true);
+select set_config('request.jwt.claims','{"sub":"d1000000-0000-0000-0000-000000000001","role":"authenticated","session_id":"d1000000-0000-0000-0000-000000000101","exp":4102444800}',true);
 select lives_ok($$select public.rider_create_rating('d1200000-0000-0000-0000-000000000004', 5::smallint, 'Excellent', '["safe_driver"]'::jsonb)$$, 'first Rating succeeds');
 reset role;
 select is((select rating_average from public.driver_profiles where user_id = 'd1000000-0000-0000-0000-000000000011'), 5.00::numeric, 'first Rating initializes the trusted average');
@@ -172,13 +180,15 @@ select is((select rating_count from public.driver_profiles where user_id = 'd100
 set local role authenticated;
 select set_config('request.jwt.claim.sub', 'd1000000-0000-0000-0000-000000000001', true);
 select set_config('request.jwt.claim.role', 'authenticated', true);
-select lives_ok($$select public.rider_create_rating('d1200000-0000-0000-0000-000000000004', 5::smallint, ' Excellent ', '["safe_driver"]'::jsonb)$$, 'identical normalized Rating retry returns the existing row');
-select throws_ok($$select public.rider_create_rating('d1200000-0000-0000-0000-000000000004', 4::smallint, 'Excellent', '["safe_driver"]'::jsonb)$$, '55000', 'Rating retry does not match the existing Rating.', 'mismatched Rating retry fails closed');
+select set_config('request.jwt.claims','{"sub":"d1000000-0000-0000-0000-000000000001","role":"authenticated","session_id":"d1000000-0000-0000-0000-000000000101","exp":4102444800}',true);
+select throws_ok($$select public.rider_create_rating('d1200000-0000-0000-0000-000000000004', 5::smallint, ' Excellent ', '["safe_driver"]'::jsonb)$$, 'PT409', 'rating_duplicate', 'identical retry is rejected as duplicate');
+select throws_ok($$select public.rider_create_rating('d1200000-0000-0000-0000-000000000004', 4::smallint, 'Excellent', '["safe_driver"]'::jsonb)$$, 'PT409', 'rating_duplicate', 'different-score retry is rejected as duplicate');
 reset role;
 select is((select rating_count from public.driver_profiles where user_id = 'd1000000-0000-0000-0000-000000000011'), 1, 'Rating retries do not double-count');
 set local role authenticated;
 select set_config('request.jwt.claim.sub', 'd1000000-0000-0000-0000-000000000002', true);
 select set_config('request.jwt.claim.role', 'authenticated', true);
+select set_config('request.jwt.claims','{"sub":"d1000000-0000-0000-0000-000000000002","role":"authenticated","session_id":"d1000000-0000-0000-0000-000000000102","exp":4102444800}',true);
 select lives_ok($$select public.rider_create_rating('d1200000-0000-0000-0000-000000000014', 3::smallint, null, '[]'::jsonb)$$, 'second Rating succeeds');
 reset role;
 select is((select rating_average from public.driver_profiles where user_id = 'd1000000-0000-0000-0000-000000000011'), 4.00::numeric, 'multiple Ratings refresh the trusted average');
