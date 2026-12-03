@@ -3,8 +3,17 @@ import 'rider_profile_help_contract.dart';
 
 /// Offline-only data. No calls imply server persistence or delivery to support.
 final class FakeRiderProfileHelpRepository implements RiderProfileHelpRepository {
-  FakeRiderProfileHelpRepository({required Iterable<AppUser> riders})
-      : _profiles = {for (final user in riders) user.id: user};
+  FakeRiderProfileHelpRepository({
+    required Iterable<AppUser> riders,
+    Iterable<RiderHelpRequest> requests = const [],
+  }) : _profiles = {for (final user in riders) user.id: user} {
+    for (final request in requests) {
+      if (!_profiles.containsKey(request.riderId)) {
+        throw ArgumentError('Seeded help request has no Rider profile.');
+      }
+      _requests.putIfAbsent(request.riderId, () => []).add(request);
+    }
+  }
 
   final Map<String, AppUser> _profiles;
   final Map<String, List<RiderHelpRequest>> _requests = {};

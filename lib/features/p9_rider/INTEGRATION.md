@@ -18,7 +18,7 @@ Repository operations: `readProfile(riderId)`, `editProfile(riderId, edit)`,
 An adapter must verify the current Rider identity before and after awaits and
 enforce exact ownership at the backend. Email is display-only; verification,
 help request IDs, server statuses, pagination, profile write authorization and
-server persistence await an approved backend contract. The fake uses local IDs
+server persistence await an approved backend contract. The fake supports seeded statuses, uses local IDs
 and one in-memory list per Rider, without network or persistence. A completed
 fake help request is never represented as delivered to a real support team.
 

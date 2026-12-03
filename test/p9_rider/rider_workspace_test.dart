@@ -132,6 +132,28 @@ void main() {
     expect(find.text('Question'), findsWidgets);
   });
 
+  testWidgets('seeded request statuses and exact detail are visible to owner',
+      (tester) async {
+    final repo = FakeRiderProfileHelpRepository(riders: [alice, bob], requests: [
+      const RiderHelpRequest(
+        id: 'local-seed', riderId: 'alice', subject: 'Previous request',
+        message: 'Resolved locally', status: RiderHelpStatus.resolved,
+      ),
+    ]);
+    await tester.pumpWidget(ProviderScope(
+      overrides: [
+        riderWorkspaceSessionProvider.overrideWithValue('alice'),
+        riderProfileHelpRepositoryProvider.overrideWithValue(repo),
+      ],
+      child: const MaterialApp(home: RiderProfileHelpScreen()),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.text('resolved'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('p9-help-local-seed')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Resolved locally'), findsOneWidget);
+  });
+
   testWidgets('signed out and expired accounts never show Rider data', (tester) async {
     final repo = FakeRiderProfileHelpRepository(riders: [alice]);
     final session = StateProvider<String?>((ref) => 'alice');
