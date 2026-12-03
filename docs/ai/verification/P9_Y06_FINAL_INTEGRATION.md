@@ -8,14 +8,15 @@ shared routes, providers, migrations, or payment configuration were changed.
 
 | Source | Current status | Integration evidence |
 | --- | --- | --- |
-| Yousuf backend branch | `feature/p9-yousuf-backend` at `7cd64d3c021cf075c7f5d1ae37c4edcdb726845f` | This branch contains P9-Y01 through P9-Y05 adapters, migrations, tests, and contract docs. |
-| `origin/main` | `dfd5fbb5ddfbee0115f706f7fc534ee9bc0fe4d7` (`feat(p9-moath): add offline Driver and Admin workspace`) | Inspected only; not merged into Yousuf's branch. It includes Omar P9-O01–O03 merge `7730c424f43b57aff6709b9004fac718f55b1fd6` and Moath PR #173 head `0b9fc5a7474a8baf320e20326de056b21448893f`. |
+| Yousuf backend branch | `feature/p9-yousuf-backend`; integration merge `2b80271fe65ea1d17425d1f5d3ddfbef7ad18ea1` | Contains P9-Y01 through P9-Y05 plus the safely merged latest main. The stabilization commit will follow this source merge. |
+| `origin/main` | `dfd5fbb5ddfbee0115f706f7fc534ee9bc0fe4d7` (`feat(p9-moath): add offline Driver and Admin workspace`) | Fetched and merged with a normal merge after a clean status and a conflict-free `git merge-tree` preview. It includes Omar P9-O01–O03 merge `7730c424f43b57aff6709b9004fac718f55b1fd6` and Moath PR #173 head `0b9fc5a7474a8baf320e20326de056b21448893f`. |
 | Omar PR #172 | Merged; head `cb86294ec84ecb33c483bae300b9cd3759bfc93f` | Frontend contract is offline-only. It does not carry Help category/priority, Trip/Payment references, idempotency key, or pagination. |
 | Moath PR #173 | Merged; head `0b9fc5a7474a8baf320e20326de056b21448893f` | Focused PR comment reports `test/p9_driver_admin`: 17 passed and scoped analysis clean. Hosted workflow still has baseline failures (see below). UI remains offline-only. |
 | Sanad | No matching remote branch or Phase 9 PR found | Notifications/Ratings frontend integration contract unavailable; no APIs or UI were invented. |
 
-No rebase, merge, reset, or branch switch was performed. `origin/main` is one
-commit ahead of this branch; the working tree was clean before this report.
+The merge preserved all Yousuf commits and existing stashes. No rebase, reset,
+or branch switch was performed. The merged work is on the assigned Yousuf
+branch only; `main` was not changed.
 
 ## Backend contracts audited
 
@@ -59,6 +60,16 @@ success from local preview; then provide a route-level current-session
 composition. Yousuf can then wire Y01/Y04 adapters and re-run the focused route
 and session-isolation tests.
 
+Backend validation requires category `trip`, `payment`, `safety`, `account`, or
+`other`; priority `low`, `normal`, `high`, or `urgent`; subject length 1–160;
+message length 1–4000; and an adapter-supplied key of 1–128 characters. The key
+must be retained across uncertain retries. Optional Trip/Payment IDs must be
+authorized and compatible. The list request must expose `limit` (1–100) and
+the paired `(created_at,id)` cursor so it calls
+`user_list_help_requests(requested_limit,cursor_created_at,cursor_id)` without
+an unbounded read. The UI's subject/message-only draft cannot safely fill these
+fields.
+
 ### Moath Driver/Admin
 
 Moath's merged `DriverAdminRepository` requests offset pagination and a
@@ -87,6 +98,17 @@ are needed; update Cash UI types to consume the sanitized projection; bind the
 workspace to the live session; then rerun focused and full checks on the merged
 source.
 
+The smallest contract changes are: carry the application's canonical profile
+`version` and rejection reason in `DriverApplicationView`; pass that version
+and an optional rejection reason into `reviewApplication`; expose a cursor
+instead of `offset` for `readApplications` and `readTrips`; represent Admin
+Trip fields using the Y05 safe projection (`tripId`, rider/driver IDs, status,
+timestamps, version) and show route labels as unavailable until an authorized
+source is approved; and replace the broad `CashPayment` UI dependency with a
+sanitized Admin Cash view (`paymentId`, `tripId`, `bookingRequestId`,
+`finalAmountFils`, `currency`, canonical Cash `status`, `version`). Do not map
+`bookingRequestId` to an idempotency key or fabricate vehicle/route fields.
+
 ### Sanad Notifications/Ratings
 
 No Sanad branch or PR was found in GitHub branch and PR searches. Consequently
@@ -103,23 +125,28 @@ the adapter mapping against those exact interfaces.
 
 | Check | Result |
 | --- | --- |
-| Worktree and branch | PASS — assigned branch and clean before documentation. |
-| Backend adapter tests | PASS — `flutter test test/p9_backend`: 47 passed, 0 failed. |
-| Scoped Dart analysis | PASS — `dart analyze lib/features/p9_backend test/p9_backend`: no issues. |
-| Diff whitespace | PASS before this document was created; rerun before commit. |
+| Worktree and branch | PASS — clean before sync; `origin/main` merged normally into the assigned branch. Existing stashes preserved. |
+| Omar focused UI tests | PASS — `flutter test test/p9_rider`: 10 passed. |
+| Moath focused UI tests | PASS — `flutter test test/p9_driver_admin`: 17 passed on merged source. |
+| Backend adapter tests | PASS — `flutter test test/p9_backend`: 47 passed. |
+| Auth/session/route/Cash regression | PASS — selected auth, session revocation/epoch/route guards, Rider routing, Cash production, and Cash selection tests: 162 passed, 2 skipped. |
+| Scoped Dart analysis | PASS — Yousuf backend, Omar, and Moath feature/test paths: no issues. |
+| Yousuf Dart formatting | PASS — `lib/features/p9_backend` and `test/p9_backend` unchanged by dry-run formatter. |
+| Teammate UI formatting | NOT APPLIED — dry-run reports 10 existing Omar/Moath files would be reformatted. Those owned files were left untouched. |
 | Full local migration replay | PASS — 51 migrations applied in each of two isolated disposable replays; exact history, zero approvals. |
 | Y01–Y05 and relevant database regression | PASS with baseline — 490 assertions passed, 1 known failure, 0 new failures. P9-Y01 through Y05 contributed 186 passing assertions (26 + 30 + 45 + 51 + 34). Regression tests covered role boundaries, foundation security, notification/help/rating, lifecycle, safe exposure, and migration 027 payment reads. Real independent-session Admin decision concurrency completed with one versioned winner and one stale loser. |
 | Legacy database test 013 | Known baseline failure — RPC signature inventory assertion 11. No new Y06-owned DB failures. |
-| Full non-live Flutter suite | 3,191 passed, 6 skipped, 3 failed. Failures: `app_launch_smoke_test.dart` app launch from splash, and two existing architecture-boundary assertions (feature UI SDK import boundary and missing provider SDK allowlist entry for the existing Driver history repository). |
-| Omar route integration tests | NOT RUN — no production route/provider wiring exists on this branch. |
-| Moath focused UI tests locally | NOT RUN — merged files are only on `origin/main`, not this assigned branch. PR author reports 17 passing focused tests. |
+| App launch smoke | PASS in isolation and in the repeated full suite. Test, harness, app, onboarding, and splash source match `origin/main` byte-for-byte. The one prior full-suite failure did not recur; it is a transient/non-reproducible suite-run failure, not a main-vs-feature source regression. The triggering condition was not captured, so no more specific cause is asserted. |
+| Full non-live Flutter suite | 3,208 passed, 6 skipped, 3 failed on the merged pre-allowlist-fix run. It reported (1) the Y02–Y05 Supabase infrastructure files missing from the architecture allowlist, (2) the existing Rider payment reader missing from the feature infrastructure allowlist, and (3) the legacy Driver completion test compiling against undefined `DriverHandoffReadState`. After adding only the Y02–Y05 allowlist paths, the focused architecture test confirmed those paths are cleared, then still failed on (2) and on the existing Driver history repository missing from the SDK allowlist. |
+| Omar production route integration tests | NOT RUN — no production route/provider wiring exists. |
 | Sanad UI/adapter tests | NOT RUN — no published implementation found. |
 
-The current full-suite run's three Flutter failures are outside this
-documentation-only change. The two architecture-boundary failures were also
-reported in the previous Phase 9 CI baseline. The app-launch smoke failure was
-not in that three-failure baseline and needs a separate baseline comparison;
-it is therefore left **unclassified**, not silently counted as pre-existing.
+The architecture allowlist update is Yousuf-owned test infrastructure only;
+it classifies the existing concrete Y02–Y05 adapters as infrastructure, as
+Y01 already was. The remaining architecture failures refer to the separate
+Rider payment reader and legacy Driver history repository, both present on
+`origin/main`. The undefined `DriverHandoffReadState` compile error is also
+outside the Phase 9 backend/UI integration.
 
 The latest Moath PR workflow baseline reports 1 Deno failure caused by the
 `P8_HTTP_CONTAINER` environment permission, database failures in existing

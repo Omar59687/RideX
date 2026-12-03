@@ -150,11 +150,17 @@ const _supabaseInfrastructureFiles = {
   'lib/core/services/supabase/profile_service.dart',
   'lib/core/services/supabase/supabase_client_provider.dart',
   'lib/core/services/supabase/supabase_initialization_provenance.dart',
-    // P7-D02/D04: authenticated, read-only Realtime infrastructure adapters.
+  // P7-D02/D04: authenticated, read-only Realtime infrastructure adapters.
   'lib/core/services/trips/supabase_trip_realtime_source.dart',
   'lib/core/services/trips/supabase_rider_trip_location_source.dart',
   // P9-Y01 concrete adapter; presentation contracts remain SDK-neutral.
   'lib/features/p9_backend/supabase_rider_profile_adapter.dart',
+  // P9-Y02 through Y05 adapters are concrete infrastructure; feature
+  // presentation contracts remain SDK-neutral.
+  'lib/features/p9_backend/supabase_notification_adapter.dart',
+  'lib/features/p9_backend/supabase_rating_adapter.dart',
+  'lib/features/p9_backend/supabase_help_request_adapter.dart',
+  'lib/features/p9_backend/supabase_admin_adapter.dart',
 };
 
 Iterable<File> _dartFilesUnder(String relativeDirectory) {
