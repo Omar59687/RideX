@@ -2,7 +2,7 @@ begin;
 
 create extension if not exists pgtap with schema extensions;
 
-select plan(24);
+select plan(26);
 
 insert into auth.users (
   instance_id, id, aud, role, email, encrypted_password, email_confirmed_at,
@@ -64,11 +64,19 @@ select is(
   'permitted photo_url update is persisted'
 );
 
-select is(
-  (with changed as (update public.users set display_name = 'Foreign change' where id = '90000000-0000-0000-0000-000000000002' returning 1) select count(*) from changed),
-  0::bigint,
-  'cross-user update affects no rows'
+select lives_ok(
+  $$update public.users set display_name = 'Foreign change' where id = '90000000-0000-0000-0000-000000000002'$$,
+  'cross-user update is safely filtered by RLS'
 );
+reset role;
+select is(
+  (select display_name from public.users where id = '90000000-0000-0000-0000-000000000002'),
+  'Other Rider',
+  'cross-user update leaves the other profile unchanged'
+);
+set local role authenticated;
+select set_config('request.jwt.claim.sub', '90000000-0000-0000-0000-000000000001', true);
+select set_config('request.jwt.claim.role', 'authenticated', true);
 select throws_ok(
   $$update public.users set role = 'admin' where id = auth.uid()$$,
   '42501', null,
@@ -126,13 +134,17 @@ select is(
   1::bigint,
   'blocked owner can self-read the status needed for blocked-session restoration'
 );
+select lives_ok(
+  $$update public.users set display_name = 'Should not change' where id = auth.uid()$$,
+  'blocked owner update is safely filtered by RLS'
+);
+reset role;
 select is(
-  (with changed as (update public.users set display_name = 'Should not change' where id = auth.uid() returning 1) select count(*) from changed),
-  0::bigint,
-  'blocked owner cannot update own profile'
+  (select display_name from public.users where id = '90000000-0000-0000-0000-000000000002'),
+  'Other Rider',
+  'blocked owner update leaves the profile unchanged'
 );
 
-reset role;
 set local role authenticated;
 select set_config('request.jwt.claim.sub', '90000000-0000-0000-0000-000000000003', true);
 select set_config('request.jwt.claim.role', 'authenticated', true);
