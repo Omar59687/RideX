@@ -146,21 +146,34 @@ void main() {
     controller.dispose();
   });
 
-  test('M02 keyset application cursor preserves ties', () async {
+  test('M02 keyset application cursor preserves timestamp ties', () async {
     final timestamp = DateTime.utc(2026, 12, 3);
+    const secondPending = AppUser(
+      id: 'driver-3', name: 'Third Driver',
+      email: 'third@example.invalid', role: RideRole.driver,
+      driverApprovalStatus: DriverApprovalStatus.pending,
+    );
     final repo = FakeDriverAdminRepository(
-      actors: [admin, driver, otherDriver],
+      actors: [admin, driver, secondPending, otherDriver],
       applicationCreatedAt: {
         driver.id: timestamp,
+        secondPending.id: timestamp,
         otherDriver.id: timestamp,
-      });
+      },
+    );
     final page1 = await repo.readApplications(admin.id,
         status: DriverApprovalStatus.pending, limit: 1);
-    final record = (page1 as DriverAdminSuccess<
+    final first = (page1 as DriverAdminSuccess<
         DriverAdminPage<DriverApplicationView>>).value;
-    // Only one pending Driver was seeded; no fabricated approved entry.
-    expect(record.items.single.driver.id, driver.id);
-    expect(record.nextCursor, isNull);
+    expect(first.items.single.driver.id, secondPending.id);
+    expect(first.nextCursor, isNotNull);
+    final page2 = await repo.readApplications(admin.id,
+        status: DriverApprovalStatus.pending, limit: 1,
+        cursor: first.nextCursor);
+    final second = (page2 as DriverAdminSuccess<
+        DriverAdminPage<DriverApplicationView>>).value;
+    expect(second.items.single.driver.id, driver.id);
+    expect(second.nextCursor, isNull);
     final invalid = await repo.readApplications(admin.id,
         status: DriverApprovalStatus.pending, limit: 51);
     expect(invalid, isA<DriverAdminDenied<

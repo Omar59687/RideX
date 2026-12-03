@@ -116,6 +116,12 @@ class DriverAdminController extends ChangeNotifier {
   bool _validTrips(List<DriverAdminTripView> items, String id, bool admin) =>
       admin || items.every((t) => t.driverId == id);
 
+  bool _cursorAdvances(DriverAdminCursor prior, DriverAdminCursor? next) =>
+      next == null ||
+      next.createdAt.isBefore(prior.createdAt) ||
+      (next.createdAt.isAtSameMomentAs(prior.createdAt) &&
+          next.id.compareTo(prior.id) < 0);
+
   Future<void> load() async {
     final id = _actorId;
     if (id == null || _disposed) {
@@ -289,8 +295,7 @@ class DriverAdminController extends ChangeNotifier {
       final page = (result as DriverAdminSuccess<
           DriverAdminPage<DriverApplicationView>>).value;
       if (!_validApplications(page.items, status) ||
-          (page.nextCursor != null &&
-              page.nextCursor!.createdAt.isAfter(cursor.createdAt))) {
+          !_cursorAdvances(cursor, page.nextCursor)) {
         _fail(DriverAdminFailure.unavailable);
         return;
       }
@@ -334,8 +339,7 @@ class DriverAdminController extends ChangeNotifier {
       final page = (result as DriverAdminSuccess<
           DriverAdminPage<DriverAdminTripView>>).value;
       if (!_validTrips(page.items, id, isAdmin) ||
-          (page.nextCursor != null &&
-              page.nextCursor!.createdAt.isAfter(cursor.createdAt))) {
+          !_cursorAdvances(cursor, page.nextCursor)) {
         _fail(DriverAdminFailure.unavailable);
         return;
       }

@@ -240,8 +240,15 @@ class DriverAdminWorkspaceScreen extends ConsumerWidget {
                   DriverApprovalStatus.rejected,
                   rejectionReason: reason.text,
                 );
-                if (submitted && dialogContext.mounted) {
+                if (!dialogContext.mounted) {
+                  return;
+                }
+                if (submitted) {
                   Navigator.of(dialogContext).pop();
+                } else if (controller.actionError case final message?) {
+                  ScaffoldMessenger.of(dialogContext).showSnackBar(
+                    SnackBar(content: Text(message)),
+                  );
                 }
               },
               child: const Text('Confirm rejection'),
