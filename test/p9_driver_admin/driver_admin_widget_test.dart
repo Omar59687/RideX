@@ -147,6 +147,11 @@ void main() {
     repo.actorFailures.remove(driver.id);
     await tester.tap(find.text('Retry'));
     await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.text('No authorized Trips in this local session.'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
     expect(find.text('No authorized Trips in this local session.'),
         findsOneWidget);
   });
