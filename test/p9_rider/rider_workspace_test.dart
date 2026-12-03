@@ -123,7 +123,13 @@ void main() {
     await tester.enterText(find.byKey(const Key('p9-name')), 'Alice Updated');
     await tester.tap(find.text('Save name'));
     await tester.pumpAndSettle();
-    expect(find.text('Alice Updated'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('p9-profile-name')),
+        matching: find.text('Alice Updated'),
+      ),
+      findsOneWidget,
+    );
     await tester.enterText(find.byKey(const Key('p9-subject')), 'Question');
     await tester.enterText(find.byKey(const Key('p9-message')), 'Please help.');
     await tester.ensureVisible(find.text('Create local help request'));

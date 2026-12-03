@@ -58,6 +58,7 @@ class _RiderProfileHelpScreenState extends ConsumerState<RiderProfileHelpScreen>
               padding: const EdgeInsets.all(20),
               children: [
                 Text(state.profile!.name,
+                    key: const Key('p9-profile-name'),
                     style: Theme.of(context).textTheme.headlineSmall),
                 Text(state.profile!.email),
                 TextButton(
