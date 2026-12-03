@@ -85,8 +85,18 @@ void main() {
         ),
       )]);
     await pumpWorkspace(tester, repo, driver.id);
+    await tester.scrollUntilVisible(
+      find.byKey(const Key('p9-m-trip-local-trip')),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
     await tester.tap(find.byKey(const Key('p9-m-trip-local-trip')));
     await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.text('Selected (unpaid)'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
     expect(find.byKey(const Key('p9-m-trip-detail')), findsOneWidget);
     expect(find.text('Selected (unpaid)'), findsOneWidget);
     expect(find.text('JOD 4.20'), findsOneWidget);
@@ -102,8 +112,18 @@ void main() {
         id: 'local-unknown', driverId: 'driver',
         status: DriverTripLifecycleStatus.accepted)]);
     await pumpWorkspace(tester, repo, driver.id);
+    await tester.scrollUntilVisible(
+      find.byKey(const Key('p9-m-trip-local-unknown')),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
     await tester.tap(find.byKey(const Key('p9-m-trip-local-unknown')));
     await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.text('Cash information unavailable.'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
     expect(find.text('Cash information unavailable.'), findsOneWidget);
     expect(find.textContaining('JOD'), findsNothing);
   });
