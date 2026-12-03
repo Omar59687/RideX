@@ -17,6 +17,11 @@ void main() {
 
     test('feature UI does not import provider SDKs directly', () {
       for (final file in _dartFilesUnder('lib/features')) {
+        // The Yousuf-owned P9 backend namespace is an explicit infrastructure
+        // boundary; feature presentation and contracts remain SDK-neutral.
+        if (_supabaseInfrastructureFiles.contains(_relativePath(file))) {
+          continue;
+        }
         final directives = _providerDirectives(file);
         expect(directives, isEmpty, reason: _relativePath(file));
       }
@@ -148,6 +153,8 @@ const _supabaseInfrastructureFiles = {
     // P7-D02/D04: authenticated, read-only Realtime infrastructure adapters.
   'lib/core/services/trips/supabase_trip_realtime_source.dart',
   'lib/core/services/trips/supabase_rider_trip_location_source.dart',
+  // P9-Y01 concrete adapter; presentation contracts remain SDK-neutral.
+  'lib/features/p9_backend/supabase_rider_profile_adapter.dart',
 };
 
 Iterable<File> _dartFilesUnder(String relativeDirectory) {
