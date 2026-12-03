@@ -173,6 +173,7 @@ set local role authenticated;
 select set_config('request.jwt.claim.sub', 'd1000000-0000-0000-0000-000000000001', true);
 select set_config('request.jwt.claim.role', 'authenticated', true);
 select set_config('request.jwt.claims','{"sub":"d1000000-0000-0000-0000-000000000001","role":"authenticated","session_id":"d1000000-0000-0000-0000-000000000101","exp":4102444800}',true);
+select set_config('request.jwt.claims','{"sub":"d1000000-0000-0000-0000-000000000001","role":"authenticated","session_id":"d1000000-0000-0000-0000-000000000101","exp":4102444800}',true);
 select lives_ok($$select public.rider_create_rating('d1200000-0000-0000-0000-000000000004', 5::smallint, 'Excellent', '["safe_driver"]'::jsonb)$$, 'first Rating succeeds');
 reset role;
 select is((select rating_average from public.driver_profiles where user_id = 'd1000000-0000-0000-0000-000000000011'), 5.00::numeric, 'first Rating initializes the trusted average');
@@ -197,9 +198,10 @@ select is((select rating_count from public.driver_profiles where user_id = 'd100
 set local role authenticated;
 select set_config('request.jwt.claim.sub', 'd1000000-0000-0000-0000-000000000001', true);
 select set_config('request.jwt.claim.role', 'authenticated', true);
+select set_config('request.jwt.claims','{"sub":"d1000000-0000-0000-0000-000000000001","role":"authenticated","session_id":"d1000000-0000-0000-0000-000000000101","exp":4102444800}',true);
 select lives_ok($$select public.user_create_help_request('trip', 'Late pickup', 'The driver arrived late.', 'normal', 'd1200000-0000-0000-0000-000000000004', 'd1200000-0000-0000-0000-000000000005', 'hardening-help')$$, 'same HelpRequest payload is repeat-safe');
 select lives_ok($$select public.user_create_help_request(' trip ', ' Late pickup ', ' The driver arrived late. ', 'normal', 'd1200000-0000-0000-0000-000000000004', 'd1200000-0000-0000-0000-000000000005', ' hardening-help ')$$, 'normalized HelpRequest retry is repeat-safe');
-select throws_ok($$select public.user_create_help_request('trip', 'Different subject', 'The driver arrived late.', 'normal', 'd1200000-0000-0000-0000-000000000004', 'd1200000-0000-0000-0000-000000000005', 'hardening-help')$$, '55000', 'HelpRequest retry does not match the existing HelpRequest.', 'mismatched HelpRequest retry fails closed');
+select throws_ok($$select public.user_create_help_request('trip', 'Different subject', 'The driver arrived late.', 'normal', 'd1200000-0000-0000-0000-000000000004', 'd1200000-0000-0000-0000-000000000005', 'hardening-help')$$, 'PT409', 'help_request_idempotency_conflict', 'mismatched HelpRequest retry fails closed');
 select is((select count(*) from public.help_requests), 1::bigint, 'HelpRequest mismatch cannot create or mutate a request');
 reset role;
 
@@ -219,9 +221,10 @@ select throws_ok($$select private.write_audit_record(null, 'unsafe.audit', null,
 set local role authenticated;
 select set_config('request.jwt.claim.sub', 'd1000000-0000-0000-0000-000000000030', true);
 select set_config('request.jwt.claim.role', 'authenticated', true);
+select set_config('request.jwt.claims','{"sub":"d1000000-0000-0000-0000-000000000030","role":"authenticated","session_id":"d1000000-0000-0000-0000-000000000130","exp":4102444800}',true);
 select is((select count(*) from public.ratings), 0::bigint, 'blocked users receive no Rating rows');
 select is((select count(*) from public.notifications), 0::bigint, 'blocked users receive no Notification rows');
-select throws_ok($$select public.user_create_help_request('other', 'Blocked', 'No access.', 'normal')$$, '42501', 'Only a non-blocked Rider or Driver can create help requests.', 'blocked users cannot execute guarded commands');
+select throws_ok($$select public.user_create_help_request('other', 'Blocked', 'No access.', 'normal')$$, '42501', 'Active non-blocked Rider or Driver session required.', 'blocked users cannot execute guarded commands');
 reset role;
 set local role anon;
 select throws_ok($$select count(*) from public.trips$$, '42501', null, 'anonymous users cannot read Phase 3 participant data');
