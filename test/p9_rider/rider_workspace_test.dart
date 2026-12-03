@@ -11,10 +11,16 @@ import 'package:ridex/features/p9_rider/rider_profile_help_screen.dart';
 import 'package:ridex/features/p9_rider/rider_workspace_controller.dart';
 
 const alice = AppUser(
-  id: 'alice', name: 'Alice Rider', email: 'alice@example.test', role: RideRole.rider,
+  id: 'alice',
+  name: 'Alice Rider',
+  email: 'alice@example.test',
+  role: RideRole.rider,
 );
 const bob = AppUser(
-  id: 'bob', name: 'Bob Rider', email: 'bob@example.test', role: RideRole.rider,
+  id: 'bob',
+  name: 'Bob Rider',
+  email: 'bob@example.test',
+  role: RideRole.rider,
 );
 
 void main() {
@@ -23,21 +29,30 @@ void main() {
     final controller = RiderWorkspaceController(repo)..switchSession('alice');
     await controller.load();
     expect(controller.phase, RiderWorkspacePhase.ready);
-    expect(await controller.editProfile(const RiderProfileEdit(name: ' ')), false);
+    expect(
+        await controller.editProfile(const RiderProfileEdit(name: ' ')), false);
     expect(controller.actionError, 'Enter your name.');
-    expect(await controller.editProfile(const RiderProfileEdit(name: 'Alice New')), true);
+    expect(
+        await controller.editProfile(const RiderProfileEdit(name: 'Alice New')),
+        true);
     expect(controller.profile!.name, 'Alice New');
     expect(controller.profile!.email, alice.email);
-    expect((await repo.readProfile('bob') as RiderSuccess<AppUser>).value.name, 'Bob Rider');
+    expect((await repo.readProfile('bob') as RiderSuccess<AppUser>).value.name,
+        'Bob Rider');
     controller.dispose();
   });
 
-  test('O02 creates, lists, reads exact local detail and isolates Riders', () async {
+  test('O02 creates, lists, reads exact local detail and isolates Riders',
+      () async {
     final repo = FakeRiderProfileHelpRepository(riders: [alice, bob]);
     final a = RiderWorkspaceController(repo)..switchSession('alice');
     await a.load();
-    expect(await a.createHelp(const RiderHelpDraft(subject: '', message: 'x')), false);
-    expect(await a.createHelp(const RiderHelpDraft(subject: 'Pickup', message: 'Need help')), true);
+    expect(await a.createHelp(const RiderHelpDraft(subject: '', message: 'x')),
+        false);
+    expect(
+        await a.createHelp(
+            const RiderHelpDraft(subject: 'Pickup', message: 'Need help')),
+        true);
     final id = a.requests.single.id;
     expect(a.requests.single.status, RiderHelpStatus.open);
     a.switchSession('bob');
@@ -49,11 +64,15 @@ void main() {
     a.dispose();
   });
 
-  test('O03 expires and clears all profile, list and selected detail', () async {
+  test('O03 expires and clears all profile, list and selected detail',
+      () async {
     final repo = FakeRiderProfileHelpRepository(riders: [alice]);
     final controller = RiderWorkspaceController(repo)..switchSession('alice');
     await controller.load();
-    expect(await controller.createHelp(const RiderHelpDraft(subject: 'A', message: 'B')), true);
+    expect(
+        await controller
+            .createHelp(const RiderHelpDraft(subject: 'A', message: 'B')),
+        true);
     repo.failures['alice'] = RiderFeatureFailure.expired;
     await controller.load();
     expect(controller.phase, RiderWorkspacePhase.expired);
@@ -79,26 +98,34 @@ void main() {
 
   test('blocked Rider cannot read or mutate the fake account', () async {
     const blocked = AppUser(
-      id: 'blocked', name: 'Blocked', email: 'blocked@example.test',
-      role: RideRole.rider, isBlocked: true,
+      id: 'blocked',
+      name: 'Blocked',
+      email: 'blocked@example.test',
+      role: RideRole.rider,
+      isBlocked: true,
     );
     final repo = FakeRiderProfileHelpRepository(riders: [blocked]);
     final controller = RiderWorkspaceController(repo)..switchSession('blocked');
     await controller.load();
     expect(controller.phase, RiderWorkspacePhase.expired);
     expect(controller.profile, isNull);
-    expect(await controller.createHelp(
-      const RiderHelpDraft(subject: 'Question', message: 'Help')),
+    expect(
+      await controller.createHelp(
+          const RiderHelpDraft(subject: 'Question', message: 'Help')),
       false,
     );
-    expect((await repo.readHelp('blocked') as RiderFailure<List<RiderHelpRequest>>).reason,
+    expect(
+        (await repo.readHelp('blocked') as RiderFailure<List<RiderHelpRequest>>)
+            .reason,
         RiderFeatureFailure.unauthorized);
     controller.dispose();
   });
 
-  test('late read from old session cannot display old Rider after switch', () async {
+  test('late read from old session cannot display old Rider after switch',
+      () async {
     final gate = Completer<RiderResult<AppUser>>();
-    final repo = _DelayedProfileRepo(FakeRiderProfileHelpRepository(riders: [alice, bob]), gate);
+    final repo = _DelayedProfileRepo(
+        FakeRiderProfileHelpRepository(riders: [alice, bob]), gate);
     final controller = RiderWorkspaceController(repo)..switchSession('alice');
     controller.switchSession('bob');
     await controller.load();
@@ -109,7 +136,8 @@ void main() {
     controller.dispose();
   });
 
-  testWidgets('provider overrides show empty, edited profile and created help', (tester) async {
+  testWidgets('provider overrides show empty, edited profile and created help',
+      (tester) async {
     final repository = FakeRiderProfileHelpRepository(riders: [alice]);
     await tester.pumpWidget(ProviderScope(
       overrides: [
@@ -123,16 +151,15 @@ void main() {
     await tester.enterText(find.byKey(const Key('p9-name')), 'Alice Updated');
     await tester.tap(find.text('Save name'));
     await tester.pumpAndSettle();
-    expect(
-      find.descendant(
-        of: find.byKey(const Key('p9-profile-name')),
-        matching: find.text('Alice Updated'),
-      ),
-      findsOneWidget,
-    );
+    expect(tester.widget<Text>(find.byKey(const Key('p9-profile-name'))).data,
+        'Alice Updated');
     await tester.enterText(find.byKey(const Key('p9-subject')), 'Question');
     await tester.enterText(find.byKey(const Key('p9-message')), 'Please help.');
-    await tester.ensureVisible(find.text('Create local help request'));
+    await tester.scrollUntilVisible(
+      find.text('Create local help request'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
     await tester.tap(find.text('Create local help request'));
     await tester.pumpAndSettle();
     expect(find.text('Question'), findsWidgets);
@@ -140,10 +167,16 @@ void main() {
 
   testWidgets('seeded request statuses and exact detail are visible to owner',
       (tester) async {
-    final repo = FakeRiderProfileHelpRepository(riders: [alice, bob], requests: [
+    final repo = FakeRiderProfileHelpRepository(riders: [
+      alice,
+      bob
+    ], requests: [
       const RiderHelpRequest(
-        id: 'local-seed', riderId: 'alice', subject: 'Previous request',
-        message: 'Resolved locally', status: RiderHelpStatus.resolved,
+        id: 'local-seed',
+        riderId: 'alice',
+        subject: 'Previous request',
+        message: 'Resolved locally',
+        status: RiderHelpStatus.resolved,
       ),
     ]);
     await tester.pumpWidget(ProviderScope(
@@ -160,7 +193,8 @@ void main() {
     expect(find.textContaining('Resolved locally'), findsOneWidget);
   });
 
-  testWidgets('signed out and expired accounts never show Rider data', (tester) async {
+  testWidgets('signed out and expired accounts never show Rider data',
+      (tester) async {
     final repo = FakeRiderProfileHelpRepository(riders: [alice]);
     final session = StateProvider<String?>((ref) => 'alice');
     await tester.pumpWidget(ProviderScope(
@@ -172,7 +206,8 @@ void main() {
     ));
     await tester.pumpAndSettle();
     expect(find.text('Alice Rider'), findsOneWidget);
-    final container = ProviderScope.containerOf(tester.element(find.byType(RiderProfileHelpScreen)));
+    final container = ProviderScope.containerOf(
+        tester.element(find.byType(RiderProfileHelpScreen)));
     container.read(session.notifier).state = null;
     await tester.pumpAndSettle();
     expect(find.text('Alice Rider'), findsNothing);
@@ -184,7 +219,8 @@ void main() {
     expect(find.text('Alice Rider'), findsNothing);
   });
 
-  testWidgets('loading, error and retry show only authorized profile', (tester) async {
+  testWidgets('loading, error and retry show only authorized profile',
+      (tester) async {
     final gate = Completer<RiderResult<AppUser>>();
     final fake = FakeRiderProfileHelpRepository(riders: [alice]);
     final repo = _DelayedProfileRepo(fake, gate);
@@ -219,16 +255,20 @@ class _DelayedProfileRepo implements RiderProfileHelpRepository {
     }
     return delegate.readProfile(riderId);
   }
+
   @override
-  Future<RiderResult<AppUser>> editProfile(String riderId, RiderProfileEdit edit) =>
+  Future<RiderResult<AppUser>> editProfile(
+          String riderId, RiderProfileEdit edit) =>
       delegate.editProfile(riderId, edit);
   @override
   Future<RiderResult<List<RiderHelpRequest>>> readHelp(String riderId) =>
       delegate.readHelp(riderId);
   @override
-  Future<RiderResult<RiderHelpRequest>> readHelpDetail(String riderId, String requestId) =>
+  Future<RiderResult<RiderHelpRequest>> readHelpDetail(
+          String riderId, String requestId) =>
       delegate.readHelpDetail(riderId, requestId);
   @override
-  Future<RiderResult<RiderHelpRequest>> createHelp(String riderId, RiderHelpDraft draft) =>
+  Future<RiderResult<RiderHelpRequest>> createHelp(
+          String riderId, RiderHelpDraft draft) =>
       delegate.createHelp(riderId, draft);
 }
