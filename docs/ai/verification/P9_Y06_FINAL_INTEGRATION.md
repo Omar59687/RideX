@@ -1,179 +1,59 @@
-# P9-Y06 — Phase 9 Backend/Frontend Integration Status
+﻿# P9-Y06 — Phase 9 Backend/Frontend Integration Status
 
-**Status: PARTIAL. Phase 9 is not fully accepted.** This report records the
-contract audit and verification on 2026-12-03. No teammate frontend files,
-shared routes, providers, migrations, or payment configuration were changed.
+**Status: PARTIAL. Phase 9 is not fully accepted.** This update records Sanad PR #174 integration verification on 2026-12-03. No production routes, shared providers, migrations, payment configuration, or main branch changes were made.
 
-## Source refs and team status
+## Sources and PR status
 
-| Source | Current status | Integration evidence |
-| --- | --- | --- |
-| Yousuf backend branch | `feature/p9-yousuf-backend`; integration merge `2b80271fe65ea1d17425d1f5d3ddfbef7ad18ea1` | Contains P9-Y01 through P9-Y05 plus the safely merged latest main. The stabilization commit will follow this source merge. |
-| `origin/main` | `dfd5fbb5ddfbee0115f706f7fc534ee9bc0fe4d7` (`feat(p9-moath): add offline Driver and Admin workspace`) | Fetched and merged with a normal merge after a clean status and a conflict-free `git merge-tree` preview. It includes Omar P9-O01–O03 merge `7730c424f43b57aff6709b9004fac718f55b1fd6` and Moath PR #173 head `0b9fc5a7474a8baf320e20326de056b21448893f`. |
-| Omar PR #172 | Merged; head `cb86294ec84ecb33c483bae300b9cd3759bfc93f` | Frontend contract is offline-only. It does not carry Help category/priority, Trip/Payment references, idempotency key, or pagination. |
-| Moath PR #173 | Merged; head `0b9fc5a7474a8baf320e20326de056b21448893f` | Focused PR comment reports `test/p9_driver_admin`: 17 passed and scoped analysis clean. Hosted workflow still has baseline failures (see below). UI remains offline-only. |
-| Sanad | No matching remote branch or Phase 9 PR found | Notifications/Ratings frontend integration contract unavailable; no APIs or UI were invented. |
+- Yousuf branch: `feature/p9-yousuf-backend`, starting at `13ed102fe77ac9c32904084bec6fe4fb9ab82ba6`.
+- Sanad PR #174 remains open and unmerged. Reviewed head: `07532eb13104bd06555b6ea0ac18eb443616607e`. No GitHub reviews were present; branch was mergeable and all 22 files were limited to Sanad's `lib/features/p9_engagement/` and `test/p9_engagement/` ownership.
+- A non-committing `--no-ff` merge of `origin/feature/p9-sana-notifications-ratings` staged cleanly without conflicts. It is being concluded only on Yousuf's feature branch after local verification; PR #174 and `main` remain untouched.
+- PR CI: Android build passed. The offline Flutter workflow failed; Phase 7 cloud validation reported Edge unit test, Driver availability/matching database, and Flutter regression/analysis failures. The GitHub job output available here did not expose detailed logs, so these are reported as job outcomes without invented causes.
+- Yousuf's source contracts are documented in `docs/ai/verification/P9_Y02_NOTIFICATION_CONTRACT.md` and `P9_Y03_RATING_CONTRACT.md`. No database migration was needed for this adapter integration.
 
-The merge preserved all Yousuf commits and existing stashes. No rebase, reset,
-or branch switch was performed. The merged work is on the assigned Yousuf
-branch only; `main` was not changed.
+## Verified bridge mapping
 
-## Backend contracts audited
+### Notifications
 
-The concrete adapters and their matching server functions are present in the
-Yousuf branch:
+`SupabaseEngagementNotificationBridge` implements Sanad's `PagedEngagementNotificationRepository` and optional `TotalUnreadEngagementNotificationRepository` in Yousuf-owned `lib/features/p9_backend/` code.
 
-| Work | Database contract | Adapter behavior |
-| --- | --- | --- |
-| P9-Y01 profile | Authenticated owner read; owner update restricted to `display_name` | `SupabaseRiderProfileAdapter`; validates active Rider identity and session before/after I/O; blocked or switched sessions fail closed. |
-| P9-Y02 notifications | `user_list_notifications(integer,timestamptz,uuid)`, `user_get_notification(uuid)`, `user_unread_notification_count()`, `user_mark_notification_read(uuid)`, `user_mark_all_notifications_read()` | Recipient-only, active/unexpired records, bounded deterministic cursor; persistent idempotent read state; no user notification creation/write path. |
-| P9-Y03 ratings | `rider_create_rating(uuid,smallint,text,jsonb)`, `user_list_ratings(text,integer,timestamptz,uuid)`, `user_get_rating(uuid)` | Authenticated completed-Trip owner submission; canonical identities; unique-Trip duplicate conflict; authorized history and cursor. |
-| P9-Y04 help | `user_create_help_request(text,text,text,public.help_request_priority,uuid,uuid,text)`, `user_list_help_requests(integer,timestamptz,uuid)`, `user_get_help_request(uuid)` | Authenticated owner-scoped submit/list/detail, bounded cursor and persisted status; idempotency conflict on payload substitution. Existing Admin assignment/resolution calls stay Admin-only. |
-| P9-Y05 Admin | `admin_list_driver_applications(text,integer,timestamptz,uuid)`, `admin_get_driver_application(uuid)`, `admin_decide_driver_application(uuid,integer,text,text)`, `admin_list_trips(integer,timestamptz,uuid)`, `admin_get_trip(uuid)`, `admin_recent_cash_payments()` | Admin-only application and Trip reads; version-checked decisions; sanitized Cash-only projection. No client direct writes or lifecycle/payment mutation. |
+- Actor ID and role come from the current Supabase session and the server-owned `public.users` profile row; the caller's Rider/Driver enum is only checked against that trusted role.
+- Each request checks identity and session before and after I/O. A logout, account switch, role change, blocked actor, or expired session fails closed and discards stale results.
+- Sanad's opaque cursor encodes the backend keyset `(created_at,id)` cursor. It is canonical base64url JSON with version 1, timestamp, and UUID; malformed cursors, duplicate/non-advancing pages, and invalid page sizes are rejected. No offset pagination is used.
+- The bridge exposes only notification ID, role, title, body, created time, and read state. Backend safe payload and type codes do not reach the presentation model.
+- Mark-read, mark-all-read, detail, and exact unread count call Y02 persistent backend operations.
+- Sanad's present controller calculates unread count only from loaded rows. The bridge provides exact `totalUnreadCount(role)`, but Sanad must update its controller/UI to consume it before labeling the partial-page count as a total.
 
-Y01–Y05 implementation docs remain the detailed authority for argument
-semantics, schemas, authorization, pagination, SQLSTATE/error mapping, and
-database evidence. The Flutter adapters validate actor identity around async
-operations and map backend failures to typed outcomes without surfacing raw
-database text. Cash visibility retains canonical statuses and does not treat
-Cash selection as collection or settlement.
+### Ratings
 
-## Frontend mapping and integration decisions
+`SupabaseTripRatingBridge` implements Sanad's `TripRatingRepository`.
 
-### Omar Rider profile and Help
+- Submission is Rider-only, validates Trip UUID, score 1–5 and comment length, then delegates to the Y03 authenticated RPC. The database verifies completed status, canonical Trip ownership and unique Trip rating.
+- A duplicate SQLSTATE `PT409` maps to `alreadyRated`. Authorization/eligibility failures map to a generic unauthorized result, so the UI cannot distinguish a foreign or nonexistent Trip.
+- Result identity and score are checked against the submitted request; uncertain persistence is never reported as success. Concurrent duplicate safety remains enforced by the database unique constraint/RPC.
+- History scope is submitted ratings for Riders and received ratings for Drivers, matching Y03 authorization. Because Sanad's `listMyRatings()` has no pagination arguments, the bridge drains at most 10 cursor pages of 100 records (1,000). If another page exists or a cursor fails to advance, it returns an unavailable error rather than falsely claiming a complete partial history.
+- Sanad's current `unauthorized` presentation text says the session expired. It should use neutral “not eligible or authorized” copy because backend authorization intentionally does not reveal whether a Trip exists or is complete.
 
-Omar's `RiderProfileHelpScreen`, `riderWorkspaceSessionProvider`, and
-`riderProfileHelpRepositoryProvider` are present on `origin/main`; his handoff
-describes the feature as offline-only and not mounted in production routes.
-Profile display/name edit maps to Y01. A safe persistent Help mapping cannot
-currently be made: the frontend draft has only `subject` and `message`, while
-the Y04 creation operation requires a valid category and priority and supports
-optional Trip/Payment references and an idempotency key. Its list contract also
-does not accept a cursor. Guessing these values, weakening validation, or
-calling a persistent adapter behind a button labeled “Create local help
-request” would misrepresent persistence. No route/provider wiring was added.
+## Tests and verification
 
-**Omar follow-up:** extend the Help draft with explicit category and priority,
-optional Trip/Payment references, and a safely generated/reused idempotency
-key; expose paged list state and a load-more operation; distinguish persisted
-success from local preview; then provide a route-level current-session
-composition. Yousuf can then wire Y01/Y04 adapters and re-run the focused route
-and session-isolation tests.
+- Sanad UI/controller tests: `flutter test test/p9_engagement` — **65 passed** (serial run). An earlier parallel Flutter invocation hit a Windows build-cache `PathExistsException`; rerunning serially passed.
+- Yousuf backend plus cross-contract suite: `flutter test test/p9_backend` — **63 passed**, including 16 new deterministic bridge tests for Rider/Driver isolation, cross-user denial, cursor paging, read persistence, exact unread count, duplicate rating, role/session expiry, account switching, bounded history, and retry/error behavior.
+- Isolated database harness `python supabase/tests/ops/p9_y05_local_test.py`: **51 migrations** applied with exact migration history; **490 assertions passed**, **1 known baseline failure**, **0 new failures**. P9-Y01 through Y05 tests passed (26 + 30 + 45 + 51 + 34); regression included notification foundation, rating, authorization and payment-read boundaries. The sole known failure is test 013's legacy RPC signature inventory assertion. No schema change was introduced by Y06B.
+- Scoped `dart analyze` on `lib/features/p9_backend`, `test/p9_backend`, `lib/features/p9_engagement`, and `test/p9_engagement`: **no issues** (run before the final test-boundary allowlist addition; rerun below).
+- Formatting and `git diff --check` are part of the final pre-commit verification.
+- GitHub CI failures listed above are not counted as local passes. No hosted Supabase or production test was run.
 
-Backend validation requires category `trip`, `payment`, `safety`, `account`, or
-`other`; priority `low`, `normal`, `high`, or `urgent`; subject length 1–160;
-message length 1–4000; and an adapter-supplied key of 1–128 characters. The key
-must be retained across uncertain retries. Optional Trip/Payment IDs must be
-authorized and compatible. The list request must expose `limit` (1–100) and
-the paired `(created_at,id)` cursor so it calls
-`user_list_help_requests(requested_limit,cursor_created_at,cursor_id)` without
-an unbounded read. The UI's subject/message-only draft cannot safely fill these
-fields.
+## Remaining handoffs and readiness
 
-### Moath Driver/Admin
+**Production route activation: NOT READY.** No Sanad route/provider composition was activated, and Sanad's files remain unchanged. Existing fake providers are not represented as persisted production behavior.
 
-Moath's merged `DriverAdminRepository` requests offset pagination and a
-decision without an expected version. Y05 uses cursor pagination and requires
-the expected application version for decisions. Its safe Driver profile
-projection does not include vehicle fields requested by the UI; its Admin Trip
-projection omits route labels, and Y05 intentionally does not fabricate them.
-The Cash projection is a sanitized `AdminCashPayment`, not the UI's broader
-`CashPayment` model. These need explicit typed mapping rather than constructing
-fake fields. Session IDs and roles must come from the existing authenticated
-session, not feature-local caller assertions.
+Sanad's minimum follow-up:
 
-The PR's author comment reports focused UI tests and analysis passing on the
-latest head (17 tests). Its broader GitHub checks include unrelated baseline
-failures: Card-only Phase 8 assertions and legacy RPC inventory in database
-tests; a Deno environment permission failure; and Flutter architecture-boundary
-and legacy Driver compile failures. These do not establish P9-Y05 UI/backend
-integration readiness. No Yousuf adapter or production route was added because
-the current Yousuf branch does not contain the merged Moath interface, and the
-contract mismatches require a reviewed mapping.
+1. Consume `TotalUnreadEngagementNotificationRepository.totalUnreadCount` for a total unread label, or label the current count as loaded-page-only.
+2. Add cursor-aware rating history pagination (or explicitly cap and label history) instead of the current unpaged `listMyRatings()` surface.
+3. Change unauthorized rating copy to avoid equating authorization denial with session expiry.
+4. Supply approved authenticated provider/route composition and wire only after session/role guards are validated.
 
-**Moath follow-up:** adopt version-aware review commands and server-owned
-pagination tokens, or approve an adapter that safely traverses cursor pages
-behind offset requests; agree which authorized vehicle fields and route data
-are needed; update Cash UI types to consume the sanitized projection; bind the
-workspace to the live session; then rerun focused and full checks on the merged
-source.
+Omar still needs the Help category, priority, optional Trip/Payment references, stable idempotency key, and cursor pagination contract described in the earlier Y06 handoff. Moath's Driver/Admin API still needs cursor/version-aware mappings, approved field projection, and sanitized Cash model alignment. These are unchanged blockers.
 
-The smallest contract changes are: carry the application's canonical profile
-`version` and rejection reason in `DriverApplicationView`; pass that version
-and an optional rejection reason into `reviewApplication`; expose a cursor
-instead of `offset` for `readApplications` and `readTrips`; represent Admin
-Trip fields using the Y05 safe projection (`tripId`, rider/driver IDs, status,
-timestamps, version) and show route labels as unavailable until an authorized
-source is approved; and replace the broad `CashPayment` UI dependency with a
-sanitized Admin Cash view (`paymentId`, `tripId`, `bookingRequestId`,
-`finalAmountFils`, `currency`, canonical Cash `status`, `version`). Do not map
-`bookingRequestId` to an idempotency key or fabricate vehicle/route fields.
-
-### Sanad Notifications/Ratings
-
-No Sanad branch or PR was found in GitHub branch and PR searches. Consequently
-there is no frontend contract to match for notifications or ratings. Y02/Y03
-remain backend-only. No substitute interface, fake repository, or UI code was
-created.
-
-**Sanad follow-up:** publish the notification/rating interface and models,
-including cursor shape, unread/read operations, duplicate rating result,
-session-expiry mapping, and authorized rating history; then implement and test
-the adapter mapping against those exact interfaces.
-
-## Verification
-
-| Check | Result |
-| --- | --- |
-| Worktree and branch | PASS — clean before sync; `origin/main` merged normally into the assigned branch. Existing stashes preserved. |
-| Omar focused UI tests | PASS — `flutter test test/p9_rider`: 10 passed. |
-| Moath focused UI tests | PASS — `flutter test test/p9_driver_admin`: 17 passed on merged source. |
-| Backend adapter tests | PASS — `flutter test test/p9_backend`: 47 passed. |
-| Auth/session/route/Cash regression | PASS — selected auth, session revocation/epoch/route guards, Rider routing, Cash production, and Cash selection tests: 162 passed, 2 skipped. |
-| Scoped Dart analysis | PASS — Yousuf backend, Omar, and Moath feature/test paths: no issues. |
-| Yousuf Dart formatting | PASS — `lib/features/p9_backend` and `test/p9_backend` unchanged by dry-run formatter. |
-| Teammate UI formatting | NOT APPLIED — dry-run reports 10 existing Omar/Moath files would be reformatted. Those owned files were left untouched. |
-| Full local migration replay | PASS — 51 migrations applied in each of two isolated disposable replays; exact history, zero approvals. |
-| Y01–Y05 and relevant database regression | PASS with baseline — 490 assertions passed, 1 known failure, 0 new failures. P9-Y01 through Y05 contributed 186 passing assertions (26 + 30 + 45 + 51 + 34). Regression tests covered role boundaries, foundation security, notification/help/rating, lifecycle, safe exposure, and migration 027 payment reads. Real independent-session Admin decision concurrency completed with one versioned winner and one stale loser. |
-| Legacy database test 013 | Known baseline failure — RPC signature inventory assertion 11. No new Y06-owned DB failures. |
-| App launch smoke | PASS in isolation and in the repeated full suite. Test, harness, app, onboarding, and splash source match `origin/main` byte-for-byte. The one prior full-suite failure did not recur; it is a transient/non-reproducible suite-run failure, not a main-vs-feature source regression. The triggering condition was not captured, so no more specific cause is asserted. |
-| Full non-live Flutter suite | 3,208 passed, 6 skipped, 3 failed on the merged pre-allowlist-fix run. It reported (1) the Y02–Y05 Supabase infrastructure files missing from the architecture allowlist, (2) the existing Rider payment reader missing from the feature infrastructure allowlist, and (3) the legacy Driver completion test compiling against undefined `DriverHandoffReadState`. After adding only the Y02–Y05 allowlist paths, the focused architecture test confirmed those paths are cleared, then still failed on (2) and on the existing Driver history repository missing from the SDK allowlist. |
-| Omar production route integration tests | NOT RUN — no production route/provider wiring exists. |
-| Sanad UI/adapter tests | NOT RUN — no published implementation found. |
-
-The architecture allowlist update is Yousuf-owned test infrastructure only;
-it classifies the existing concrete Y02–Y05 adapters as infrastructure, as
-Y01 already was. The remaining architecture failures refer to the separate
-Rider payment reader and legacy Driver history repository, both present on
-`origin/main`. The undefined `DriverHandoffReadState` compile error is also
-outside the Phase 9 backend/UI integration.
-
-The latest Moath PR workflow baseline reports 1 Deno failure caused by the
-`P8_HTTP_CONTAINER` environment permission, database failures in existing
-Card-only expectations and legacy RPC inventory (while the project graduation
-scope remains Cash-only), and Flutter failures in two architecture-boundary
-expectations plus a legacy Driver test compile error. Keep these separate from
-P9 integration-owned failures.
-
-## Readiness and remaining actions
-
-**P9-Y06 readiness: PARTIAL.** Available backend contracts are audited, and
-Yousuf backend adapters pass their focused suite. No teammate frontend contract
-is yet wired to production. Phase 9 must not be declared accepted or merged to
-`main` until:
-
-1. Omar updates the Help request and pagination contract and the Rider route is
-   wired with current-session Y01/Y04 adapters.
-2. Moath and Yousuf agree version, pagination, vehicle/Trip field, sanitized
-   Cash, and session mappings; adapter and focused/full tests pass on merged
-   sources.
-3. Sanad publishes notification/rating frontend interfaces and the Y02/Y03
-   adapter integration is implemented and verified.
-4. Full migrations and applicable database, authentication/RLS, Flutter, route,
-   session-switch, and Cash-only regressions pass, with known baseline failures
-   explicitly isolated.
-5. The team reviews the final integration and explicitly approves any merge to
-   `main`.
-
-No Card/Stripe functionality, payment mutation, production deployment, or
-paid infrastructure is enabled by this work.
+**P9-Y06B readiness: PARTIAL.** Sanad's source combines without conflict and backend bridges plus focused tests are implemented, but exact total-unread consumption, paginated rating history UI/API, route composition, CI failure diagnosis, and Omar/Moath handoffs remain. Do not declare Phase 9 accepted or merge to `main` until these are resolved and reviewed.
+- Architecture-boundary test: Y06B bridge paths are now registered. The test still has 2 pre-existing failures outside this change: `lib/features/rider_payments/data/supabase_rider_financial_reader.dart` is not allowlisted, and `lib/core/repositories/supabase_driver_trip_history_repository.dart` is missing from an expected allowlist. No Y06B bridge path fails the boundary check.
