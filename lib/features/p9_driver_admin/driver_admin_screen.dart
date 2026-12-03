@@ -6,7 +6,7 @@ import 'package:ridex/features/auth/presentation/widgets/admin_sanitized_payment
 import 'driver_admin_contract.dart';
 import 'driver_admin_controller.dart';
 
-/// Offline-only entry point; Yousuf owns guarded route & adapter wiring.
+/// Offline feature entry; Yousuf owns authenticated route and provider wiring.
 class DriverAdminWorkspaceScreen extends ConsumerWidget {
   const DriverAdminWorkspaceScreen({super.key});
 
@@ -23,9 +23,7 @@ class DriverAdminWorkspaceScreen extends ConsumerWidget {
           DriverAdminPhase.expired => const Center(
               child: Text('Access denied or session expired. Sign in again.')),
           DriverAdminPhase.loading => const Center(
-              child: CircularProgressIndicator(
-                key: Key('p9-m-loading'),
-              )),
+              child: CircularProgressIndicator(key: Key('p9-m-loading'))),
           DriverAdminPhase.error => Center(
               child: Column(mainAxisSize: MainAxisSize.min, children: [
                 const Text('Workspace unavailable.'),
@@ -37,10 +35,8 @@ class DriverAdminWorkspaceScreen extends ConsumerWidget {
           DriverAdminPhase.ready => ListView(
               padding: const EdgeInsets.all(16),
               children: [
-                Text(
-                  'Offline preview only — no changes are saved to the server.',
-                  style: Theme.of(context).textTheme.bodySmall,
-                ),
+                Text('Offline preview only — no changes are saved to the server.',
+                    style: Theme.of(context).textTheme.bodySmall),
                 const SizedBox(height: 16),
                 if (state.isAdmin)
                   ..._adminContent(state, controller, context)
@@ -59,25 +55,37 @@ class DriverAdminWorkspaceScreen extends ConsumerWidget {
                       subtitle: Text(trip.status.name),
                       trailing: const Icon(Icons.chevron_right),
                       onTap: state.isBusy
-                          ? null
-                          : () => controller.openTrip(trip.id),
+                          ? null : () => controller.openTrip(trip.id),
                     ),
                   ),
-                if (state.nextTripOffset != null)
+                if (state.nextTripCursor != null)
                   TextButton(
                     onPressed: state.isBusy ? null : controller.loadMoreTrips,
                     child: const Text('More Trips'),
                   ),
                 if (state.selectedTrip case final selected?)
                   _TripDetail(trip: selected),
+                if (state.isAdmin) ...[
+                  const SizedBox(height: 24),
+                  Text('Admin Cash visibility (read-only)',
+                      style: Theme.of(context).textTheme.titleLarge),
+                  const Text(
+                    'Only separately authorized canonical Cash rows appear here. '
+                    'Completed Trips do not prove payment.',
+                  ),
+                  if (state.cashPayments.isEmpty)
+                    const Text('Cash information unavailable.'),
+                  for (final cash in state.cashPayments)
+                    AdminSanitizedPaymentCard(
+                      payment: AdminSanitizedPayment.fromCash(cash.payment),
+                    ),
+                ],
                 if (state.actionError case final error?)
-                  Text(error,
-                      key: const Key('p9-m-action-error'),
+                  Text(error, key: const Key('p9-m-action-error'),
                       style: TextStyle(
                           color: Theme.of(context).colorScheme.error)),
                 if (state.actionMessage case final message?)
-                  Text(message,
-                      key: const Key('p9-m-action-message')),
+                  Text(message, key: const Key('p9-m-action-message')),
                 if (state.isBusy)
                   const LinearProgressIndicator(key: Key('p9-m-busy')),
                 TextButton(
@@ -135,17 +143,25 @@ class DriverAdminWorkspaceScreen extends ConsumerWidget {
       DriverAdminController state,
       DriverAdminController controller,
       BuildContext context) {
-    final pending = state.applications
-        .where((a) => a.status == DriverApprovalStatus.pending).length;
     return [
       Text('Admin dashboard', style: Theme.of(context).textTheme.titleLarge),
-      Text(
-        'Applications on this loaded page: ${state.applications.length}; '
-        'pending on loaded page: $pending',
-      ),
+      Text('Applications in loaded page: ${state.applications.length}'),
       const SizedBox(height: 12),
       Text('Driver application review',
           style: Theme.of(context).textTheme.titleLarge),
+      DropdownButton<DriverApprovalStatus>(
+        key: const Key('p9-m-application-filter'),
+        value: state.applicationStatus,
+        items: [
+          for (final status in DriverApprovalStatus.values)
+            DropdownMenuItem(value: status, child: Text(status.label)),
+        ],
+        onChanged: state.isBusy ? null : (status) {
+          if (status != null) {
+            controller.setApplicationStatus(status);
+          }
+        },
+      ),
       if (state.applications.isEmpty)
         const Text('No applications in this local session.'),
       for (final application in state.applications)
@@ -154,33 +170,88 @@ class DriverAdminWorkspaceScreen extends ConsumerWidget {
             ListTile(
               key: Key('p9-m-app-${application.driver.id}'),
               title: Text(availableText(application.driver.name)),
-              subtitle: Text(application.status?.label ?? 'Unavailable'),
+              subtitle: Text(
+                '${application.status?.label ?? 'Unavailable'} · '
+                'Version ${application.version}',
+              ),
             ),
-            if (application.status == DriverApprovalStatus.pending)
-              Row(children: [
-                TextButton(
-                  onPressed: state.isBusy
-                      ? null
-                      : () => controller.reviewDriver(
-                          application.driver.id, DriverApprovalStatus.approved),
-                  child: const Text('Approve (local)'),
-                ),
-                TextButton(
-                  onPressed: state.isBusy
-                      ? null
-                      : () => controller.reviewDriver(
-                          application.driver.id, DriverApprovalStatus.rejected),
-                  child: const Text('Reject (local)'),
-                ),
-              ]),
+            if (application.rejectionReason?.isNotEmpty == true)
+              Text('Rejection reason: ${application.rejectionReason}'),
+            Row(children: [
+              TextButton(
+                onPressed: state.isBusy ? null : () =>
+                    controller.reviewDriver(
+                      application.driver.id, DriverApprovalStatus.approved),
+                child: const Text('Approve (local)'),
+              ),
+              TextButton(
+                onPressed: state.isBusy ? null : () =>
+                    _showRejectDialog(context, controller,
+                        application.driver.id),
+                child: const Text('Reject (local)'),
+              ),
+            ]),
           ]),
         ),
-      if (state.nextApplicationOffset != null)
+      if (state.nextApplicationCursor != null)
         TextButton(
           onPressed: state.isBusy ? null : controller.loadMoreApplications,
           child: const Text('More applications'),
         ),
     ];
+  }
+
+  Future<void> _showRejectDialog(
+    BuildContext context,
+    DriverAdminController controller,
+    String driverId,
+  ) async {
+    final reason = TextEditingController();
+    try {
+      await showDialog<void>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('Reject driver application'),
+          content: TextField(
+            key: const Key('p9-m-rejection-reason'),
+            controller: reason,
+            maxLength: 500,
+            maxLines: 3,
+            decoration: const InputDecoration(
+              labelText: 'Rejection reason (required)',
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(),
+              child: const Text('Cancel'),
+            ),
+            TextButton(
+              onPressed: () async {
+                final valid = validateRejectionReason(reason.text);
+                if (valid != null) {
+                  ScaffoldMessenger.of(dialogContext).showSnackBar(
+                    SnackBar(content: Text(valid)),
+                  );
+                  return;
+                }
+                final submitted = await controller.reviewDriver(
+                  driverId,
+                  DriverApprovalStatus.rejected,
+                  rejectionReason: reason.text,
+                );
+                if (submitted && dialogContext.mounted) {
+                  Navigator.of(dialogContext).pop();
+                }
+              },
+              child: const Text('Confirm rejection'),
+            ),
+          ],
+        ),
+      );
+    } finally {
+      reason.dispose();
+    }
   }
 }
 
@@ -200,16 +271,15 @@ class _TripDetail extends StatelessWidget {
             Text('Trip detail', style: Theme.of(context).textTheme.titleLarge),
             Text('Trip ID: ${trip.id}'),
             Text('Status: ${trip.status.name}'),
-            Text('Pickup: ${availableText(trip.pickup)}'),
-            Text('Destination: ${availableText(trip.destination)}'),
+            Text('Version: ${trip.version}'),
+            Text('Created: ${trip.createdAt.toIso8601String()}'),
+            Text('Updated: ${trip.updatedAt.toIso8601String()}'),
+            Text('Completed: ${trip.completedAt?.toIso8601String() ?? 'Unavailable'}'),
+            Text('Terminated: ${trip.terminatedAt?.toIso8601String() ?? 'Unavailable'}'),
             const SizedBox(height: 12),
             Text('Cash (read-only)',
                 style: Theme.of(context).textTheme.titleMedium),
-            if (trip.cash case final cash?)
-              AdminSanitizedPaymentCard(
-                  payment: AdminSanitizedPayment.fromCash(cash))
-            else
-              const Text('Cash information unavailable.'),
+            const Text('Cash information unavailable in Trip response.'),
           ],
         ),
       ),

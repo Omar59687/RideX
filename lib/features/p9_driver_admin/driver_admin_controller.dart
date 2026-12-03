@@ -8,15 +8,17 @@ import 'driver_admin_contract.dart';
 
 enum DriverAdminPhase { signedOut, loading, ready, error, expired }
 
-/// Production route owner must override both providers together using the
-/// authenticated server/session identity and Yousuf's approved adapter.
+/// Yousuf must override BOTH providers with the authenticated actor and
+/// approved adapter, and recreate the scope on account/session changes.
 final driverAdminSessionProvider = Provider<String?>((ref) => null);
 final driverAdminRepositoryProvider = Provider<DriverAdminRepository>(
   (ref) => const _UnavailableDriverAdminRepository(),
 );
+
 final driverAdminControllerProvider =
     ChangeNotifierProvider.autoDispose<DriverAdminController>((ref) {
-  final controller = DriverAdminController(ref.watch(driverAdminRepositoryProvider));
+  final controller = DriverAdminController(
+      ref.watch(driverAdminRepositoryProvider));
   controller.switchSession(ref.watch(driverAdminSessionProvider));
   return controller;
 });
@@ -34,11 +36,13 @@ class DriverAdminController extends ChangeNotifier {
   DriverAdminPhase phase = DriverAdminPhase.signedOut;
   AppUser? actor;
   DriverProfileView? profile;
+  DriverApprovalStatus applicationStatus = DriverApprovalStatus.pending;
   List<DriverApplicationView> applications = const [];
   List<DriverAdminTripView> trips = const [];
+  List<DriverAdminCashView> cashPayments = const [];
   DriverAdminTripView? selectedTrip;
-  int? nextApplicationOffset;
-  int? nextTripOffset;
+  DriverAdminCursor? nextApplicationCursor;
+  DriverAdminCursor? nextTripCursor;
   String? actionError;
   String? actionMessage;
 
@@ -51,9 +55,10 @@ class DriverAdminController extends ChangeNotifier {
     profile = null;
     applications = const [];
     trips = const [];
+    cashPayments = const [];
     selectedTrip = null;
-    nextApplicationOffset = null;
-    nextTripOffset = null;
+    nextApplicationCursor = null;
+    nextTripCursor = null;
     actionError = null;
     actionMessage = null;
     isBusy = false;
@@ -65,8 +70,10 @@ class DriverAdminController extends ChangeNotifier {
     }
     ++_epoch;
     _actorId = actorId?.trim().isNotEmpty == true ? actorId!.trim() : null;
+    applicationStatus = DriverApprovalStatus.pending;
     _clear();
-    phase = _actorId == null ? DriverAdminPhase.signedOut : DriverAdminPhase.loading;
+    phase = _actorId == null
+        ? DriverAdminPhase.signedOut : DriverAdminPhase.loading;
     notifyListeners();
     if (_actorId != null) {
       load();
@@ -87,16 +94,27 @@ class DriverAdminController extends ChangeNotifier {
     if (reason == DriverAdminFailure.expired ||
         reason == DriverAdminFailure.unauthorized) {
       _fail(reason);
-    } else {
-      isBusy = false;
-      actionError = switch (reason) {
-        DriverAdminFailure.conflict => 'Decision rejected or already reviewed.',
-        DriverAdminFailure.notFound => 'The requested record is unavailable.',
-        _ => 'Request failed. Try again.',
-      };
-      notifyListeners();
+      return;
     }
+    isBusy = false;
+    actionError = switch (reason) {
+      DriverAdminFailure.stale =>
+        'Application changed. Refresh before reviewing again.',
+      DriverAdminFailure.validation => 'Check the decision and rejection reason.',
+      DriverAdminFailure.conflict => 'Decision was rejected or already reviewed.',
+      DriverAdminFailure.notFound => 'The requested record is unavailable.',
+      _ => 'Request failed. Try again.',
+    };
+    notifyListeners();
   }
+
+  bool _validApplications(List<DriverApplicationView> items,
+      DriverApprovalStatus status) =>
+      items.every((a) => a.driver.role == RideRole.driver &&
+          a.status == status && a.version > 0);
+
+  bool _validTrips(List<DriverAdminTripView> items, String id, bool admin) =>
+      admin || items.every((t) => t.driverId == id);
 
   Future<void> load() async {
     final id = _actorId;
@@ -121,65 +139,80 @@ class DriverAdminController extends ChangeNotifier {
         _fail(DriverAdminFailure.unauthorized);
         return;
       }
-      DriverProfileView? driverProfile;
+
+      DriverProfileView? nextProfile;
       List<DriverApplicationView> nextApplications = const [];
-      int? appOffset;
+      List<DriverAdminCashView> nextCash = const [];
+      DriverAdminCursor? applicationCursor;
+
       if (nextActor.role == RideRole.driver) {
         final result = await _repository.readDriverProfile(id);
         if (!_owns(epoch, id)) {
-        return;
-      }
+          return;
+        }
         if (result is DriverAdminDenied<DriverProfileView>) {
           _fail(result.reason);
           return;
         }
-        driverProfile = (result as DriverAdminSuccess<DriverProfileView>).value;
-        if (driverProfile.driver.id != id ||
-            driverProfile.driver.role != RideRole.driver) {
+        nextProfile = (result as DriverAdminSuccess<DriverProfileView>).value;
+        if (nextProfile.driver.id != id ||
+            nextProfile.driver.role != RideRole.driver) {
           _fail(DriverAdminFailure.unauthorized);
           return;
         }
       } else {
-        final result = await _repository.readApplications(
-            id, offset: 0, limit: pageSize);
+        final apps = await _repository.readApplications(id,
+            status: applicationStatus, limit: pageSize);
         if (!_owns(epoch, id)) {
-        return;
-      }
-        if (result is DriverAdminDenied<DriverAdminPage<DriverApplicationView>>) {
-          _fail(result.reason);
           return;
         }
-        final page = (result as DriverAdminSuccess<
+        if (apps is DriverAdminDenied<DriverAdminPage<DriverApplicationView>>) {
+          _fail(apps.reason);
+          return;
+        }
+        final page = (apps as DriverAdminSuccess<
             DriverAdminPage<DriverApplicationView>>).value;
-        if (page.items.any((a) => a.driver.role != RideRole.driver)) {
-          _fail(DriverAdminFailure.unauthorized);
+        if (!_validApplications(page.items, applicationStatus)) {
+          _fail(DriverAdminFailure.unavailable);
           return;
         }
         nextApplications = page.items;
-        appOffset = page.nextOffset;
+        applicationCursor = page.nextCursor;
+
+        final cash = await _repository.readCashPayments(id);
+        if (!_owns(epoch, id)) {
+          return;
+        }
+        if (cash is DriverAdminDenied<List<DriverAdminCashView>>) {
+          _fail(cash.reason);
+          return;
+        }
+        nextCash = (cash as DriverAdminSuccess<
+            List<DriverAdminCashView>>).value;
       }
-      final result = await _repository.readTrips(
-          id, offset: 0, limit: pageSize);
+
+      final tripsResult = await _repository.readTrips(id, limit: pageSize);
       if (!_owns(epoch, id)) {
         return;
       }
-      if (result is DriverAdminDenied<DriverAdminPage<DriverAdminTripView>>) {
-        _fail(result.reason);
+      if (tripsResult is DriverAdminDenied<
+          DriverAdminPage<DriverAdminTripView>>) {
+        _fail(tripsResult.reason);
         return;
       }
-      final page = (result as DriverAdminSuccess<
+      final tripPage = (tripsResult as DriverAdminSuccess<
           DriverAdminPage<DriverAdminTripView>>).value;
-      if (nextActor.role == RideRole.driver &&
-          page.items.any((t) => t.driverId != id)) {
+      if (!_validTrips(tripPage.items, id, nextActor.role == RideRole.admin)) {
         _fail(DriverAdminFailure.unauthorized);
         return;
       }
       actor = nextActor;
-      profile = driverProfile;
+      profile = nextProfile;
       applications = List.unmodifiable(nextApplications);
-      nextApplicationOffset = appOffset;
-      trips = List.unmodifiable(page.items);
-      nextTripOffset = page.nextOffset;
+      trips = List.unmodifiable(tripPage.items);
+      cashPayments = List.unmodifiable(nextCash);
+      nextApplicationCursor = applicationCursor;
+      nextTripCursor = tripPage.nextCursor;
       phase = DriverAdminPhase.ready;
       notifyListeners();
     } catch (_) {
@@ -189,34 +222,76 @@ class DriverAdminController extends ChangeNotifier {
     }
   }
 
-  Future<void> loadMoreApplications() async {
-    final id = _actorId;
-    final offset = nextApplicationOffset;
-    if (id == null ||
-        offset == null ||
-        !isAdmin ||
-        phase != DriverAdminPhase.ready ||
-        isBusy) {
+  Future<void> setApplicationStatus(DriverApprovalStatus status) async {
+    if (applicationStatus == status || !isAdmin ||
+        phase != DriverAdminPhase.ready || isBusy) {
       return;
     }
+    applicationStatus = status;
+    applications = const [];
+    nextApplicationCursor = null;
+    notifyListeners();
+    final id = _actorId!;
     final epoch = _epoch;
     isBusy = true;
-    actionError = null;
     notifyListeners();
     try {
       final result = await _repository.readApplications(
-          id, offset: offset, limit: pageSize);
-      if (!_owns(epoch, id)) {
+          id, status: status, limit: pageSize);
+      if (!_owns(epoch, id) || applicationStatus != status) {
         return;
       }
-      if (result is DriverAdminDenied<DriverAdminPage<DriverApplicationView>>) {
+      if (result is DriverAdminDenied<
+          DriverAdminPage<DriverApplicationView>>) {
         _actionFailed(result.reason);
         return;
       }
       final page = (result as DriverAdminSuccess<
           DriverAdminPage<DriverApplicationView>>).value;
-      if (page.items.any((a) => a.driver.role != RideRole.driver)) {
-        _fail(DriverAdminFailure.unauthorized);
+      if (!_validApplications(page.items, status)) {
+        _fail(DriverAdminFailure.unavailable);
+        return;
+      }
+      applications = List.unmodifiable(page.items);
+      nextApplicationCursor = page.nextCursor;
+      isBusy = false;
+      notifyListeners();
+    } catch (_) {
+      if (_owns(epoch, id)) {
+        _actionFailed(DriverAdminFailure.unavailable);
+      }
+    }
+  }
+
+  Future<void> loadMoreApplications() async {
+    final id = _actorId;
+    final cursor = nextApplicationCursor;
+    if (id == null || cursor == null || !isAdmin ||
+        phase != DriverAdminPhase.ready || isBusy) {
+      return;
+    }
+    final epoch = _epoch;
+    final status = applicationStatus;
+    isBusy = true;
+    actionError = null;
+    notifyListeners();
+    try {
+      final result = await _repository.readApplications(id,
+          status: status, cursor: cursor, limit: pageSize);
+      if (!_owns(epoch, id) || status != applicationStatus) {
+        return;
+      }
+      if (result is DriverAdminDenied<
+          DriverAdminPage<DriverApplicationView>>) {
+        _actionFailed(result.reason);
+        return;
+      }
+      final page = (result as DriverAdminSuccess<
+          DriverAdminPage<DriverApplicationView>>).value;
+      if (!_validApplications(page.items, status) ||
+          (page.nextCursor != null &&
+              page.nextCursor!.createdAt.isAfter(cursor.createdAt))) {
+        _fail(DriverAdminFailure.unavailable);
         return;
       }
       final known = applications.map((a) => a.driver.id).toSet();
@@ -224,7 +299,7 @@ class DriverAdminController extends ChangeNotifier {
         ...applications,
         ...page.items.where((a) => !known.contains(a.driver.id)),
       ]);
-      nextApplicationOffset = page.nextOffset;
+      nextApplicationCursor = page.nextCursor;
       isBusy = false;
       notifyListeners();
     } catch (_) {
@@ -236,11 +311,9 @@ class DriverAdminController extends ChangeNotifier {
 
   Future<void> loadMoreTrips() async {
     final id = _actorId;
-    final offset = nextTripOffset;
-    if (id == null ||
-        offset == null ||
-        phase != DriverAdminPhase.ready ||
-        isBusy) {
+    final cursor = nextTripCursor;
+    if (id == null || cursor == null ||
+        phase != DriverAdminPhase.ready || isBusy) {
       return;
     }
     final epoch = _epoch;
@@ -249,18 +322,21 @@ class DriverAdminController extends ChangeNotifier {
     notifyListeners();
     try {
       final result = await _repository.readTrips(
-          id, offset: offset, limit: pageSize);
+          id, cursor: cursor, limit: pageSize);
       if (!_owns(epoch, id)) {
         return;
       }
-      if (result is DriverAdminDenied<DriverAdminPage<DriverAdminTripView>>) {
+      if (result is DriverAdminDenied<
+          DriverAdminPage<DriverAdminTripView>>) {
         _actionFailed(result.reason);
         return;
       }
       final page = (result as DriverAdminSuccess<
           DriverAdminPage<DriverAdminTripView>>).value;
-      if (!isAdmin && page.items.any((t) => t.driverId != id)) {
-        _fail(DriverAdminFailure.unauthorized);
+      if (!_validTrips(page.items, id, isAdmin) ||
+          (page.nextCursor != null &&
+              page.nextCursor!.createdAt.isAfter(cursor.createdAt))) {
+        _fail(DriverAdminFailure.unavailable);
         return;
       }
       final known = trips.map((t) => t.id).toSet();
@@ -268,7 +344,7 @@ class DriverAdminController extends ChangeNotifier {
         ...trips,
         ...page.items.where((t) => !known.contains(t.id)),
       ]);
-      nextTripOffset = page.nextOffset;
+      nextTripCursor = page.nextCursor;
       isBusy = false;
       notifyListeners();
     } catch (_) {
@@ -312,28 +388,38 @@ class DriverAdminController extends ChangeNotifier {
     }
   }
 
-  Future<bool> reviewDriver(
-      String driverId, DriverApprovalStatus decision) async {
+  Future<bool> reviewDriver(String driverId,
+      DriverApprovalStatus decision, {String? rejectionReason}) async {
     final id = _actorId;
-    if (id == null ||
-        !isAdmin ||
-        phase != DriverAdminPhase.ready ||
-        isBusy ||
+    if (id == null || !isAdmin ||
+        phase != DriverAdminPhase.ready || isBusy ||
         decision == DriverApprovalStatus.pending) {
       return false;
     }
-    final current = applications.where((a) => a.driver.id == driverId);
-    if (current.isEmpty ||
-        current.first.status != DriverApprovalStatus.pending) {
+    final reasonError = decision == DriverApprovalStatus.rejected
+        ? validateRejectionReason(rejectionReason)
+        : null;
+    if (reasonError != null) {
+      actionError = reasonError;
+      notifyListeners();
       return false;
     }
+    final matching = applications.where((a) => a.driver.id == driverId);
+    if (matching.isEmpty) {
+      return false;
+    }
+    final previous = matching.first;
     final epoch = _epoch;
     isBusy = true;
     actionError = null;
     actionMessage = null;
     notifyListeners();
     try {
-      final result = await _repository.reviewApplication(id, driverId, decision);
+      final result = await _repository.reviewApplication(
+        id, driverId, previous.version, decision,
+        rejectionReason: decision == DriverApprovalStatus.rejected
+            ? rejectionReason?.trim() : null,
+      );
       if (!_owns(epoch, id)) {
         return false;
       }
@@ -341,16 +427,19 @@ class DriverAdminController extends ChangeNotifier {
         _actionFailed(result.reason);
         return false;
       }
-      final review = (result as DriverAdminSuccess<DriverApplicationView>).value;
+      final review =
+          (result as DriverAdminSuccess<DriverApplicationView>).value;
       if (review.driver.id != driverId ||
           review.driver.role != RideRole.driver ||
-          review.status != decision) {
-        _fail(DriverAdminFailure.unauthorized);
+          review.status != decision ||
+          review.version <= previous.version) {
+        _fail(DriverAdminFailure.unavailable);
         return false;
       }
       applications = List.unmodifiable([
         for (final item in applications)
-          item.driver.id == driverId ? review : item,
+          if (item.driver.id != driverId) item,
+        if (decision == applicationStatus) review,
       ]);
       isBusy = false;
       actionMessage = 'Local decision recorded (not sent to the server).';
@@ -375,6 +464,7 @@ class DriverAdminController extends ChangeNotifier {
 
 final class _UnavailableDriverAdminRepository implements DriverAdminRepository {
   const _UnavailableDriverAdminRepository();
+
   @override
   Future<DriverAdminResult<AppUser>> readActor(String actorId) async =>
       const DriverAdminDenied(DriverAdminFailure.unavailable);
@@ -384,19 +474,28 @@ final class _UnavailableDriverAdminRepository implements DriverAdminRepository {
       const DriverAdminDenied(DriverAdminFailure.unavailable);
   @override
   Future<DriverAdminResult<DriverAdminPage<DriverApplicationView>>>
-      readApplications(String adminId,
-          {required int offset, required int limit}) async =>
+      readApplications(String adminId, {
+        required DriverApprovalStatus status,
+        required int limit,
+        DriverAdminCursor? cursor,
+      }) async =>
       const DriverAdminDenied(DriverAdminFailure.unavailable);
   @override
   Future<DriverAdminResult<DriverApplicationView>> reviewApplication(
-          String adminId, String driverId, DriverApprovalStatus decision) async =>
+          String adminId, String driverId, int expectedVersion,
+          DriverApprovalStatus decision, {String? rejectionReason}) async =>
       const DriverAdminDenied(DriverAdminFailure.unavailable);
   @override
-  Future<DriverAdminResult<DriverAdminPage<DriverAdminTripView>>> readTrips(
-          String actorId, {required int offset, required int limit}) async =>
+  Future<DriverAdminResult<DriverAdminPage<DriverAdminTripView>>>
+      readTrips(String actorId,
+          {required int limit, DriverAdminCursor? cursor}) async =>
       const DriverAdminDenied(DriverAdminFailure.unavailable);
   @override
   Future<DriverAdminResult<DriverAdminTripView>> readTrip(
           String actorId, String tripId) async =>
+      const DriverAdminDenied(DriverAdminFailure.unavailable);
+  @override
+  Future<DriverAdminResult<List<DriverAdminCashView>>> readCashPayments(
+          String adminId) async =>
       const DriverAdminDenied(DriverAdminFailure.unavailable);
 }
