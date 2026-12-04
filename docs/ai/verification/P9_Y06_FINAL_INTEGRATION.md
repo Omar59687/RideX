@@ -68,3 +68,33 @@ All Flutter tests below ran serially on the local checkout.
 3. Keep PR #178 under its normal review; this integration does not merge or close it. No production deployment or Card/Stripe activation occurred.
 
 **P9-Y06E integration: PASS. Phase 9 overall readiness: PARTIAL.** Notifications and Ratings routes are active on the feature branch; Phase 9 is not yet marked fully accepted and `main` remains untouched.
+
+## Final QA Closure — P9-Y07
+
+**P9-Y07 regression closure: PASS.** The four reported local regressions are fixed without changing application authorization, payment behavior, or applied migrations. `main` remains untouched.
+
+### Regression root causes and fixes
+
+1. **Architecture boundaries:** Three legitimate Supabase read adapters were absent from the test's exact-file infrastructure allowlist: the Driver Trip history reader, Rider history summary reader, and Rider financial reader. Added only those three paths; provider-neutral presentation/domain checks and all other boundary assertions remain enabled.
+2. **Driver completion test compilation/lifecycle:** The widget test used `DriverHandoffReadState` without importing its domain declaration. Added that explicit import; no enum or production lifecycle behavior changed. The test also manually disposed injected controllers even though the auto-dispose provider owns them, causing teardown errors. Removed those duplicate disposals and retained cleanup for separately owned test resources.
+3. **RPC inventory:** The legacy inventory treated every `backend_*` function as an authorized RPC. The live catalog contains six additional service-role-only functions and one intentionally disabled legacy Card helper. Updated the exact expected authorized inventory to include the six functions only when `service_role` has EXECUTE, and added a second exact-set assertion for the disabled helper inventory. Explicit privilege assertions confirm the disabled helper has no EXECUTE for `service_role`, `PUBLIC`, `anon`, or `authenticated`. The set-equality checks remain; no grant or migration changed.
+
+### Verification evidence
+
+- Architecture boundary test: **5 passed**.
+- Driver completion screen test: **4 passed**; C03 recovery: **21 passed**; handoff contract suite: **53 passed**.
+- Phase 9 Flutter suites: Rider **18 passed**, Driver/Admin **30 passed**, Notifications/Ratings **86 passed**, backend/adapters/routes **89 passed**.
+- Session route guards: **12 passed**; session revocation: **10 passed**; Admin Cash security suite: **8 passed**, sanitizer mapper **18 passed**, Cash integration **18 passed**.
+- Full serial non-live Flutter suite (`flutter test --no-pub --reporter compact`): **3,363 passed, 6 skipped, 0 failed**.
+- Full `flutter analyze --no-pub`: **0 errors**, with 32 existing warning/info diagnostics across unrelated code plus the touched Driver completion screen's pre-existing production warnings. The newly touched test no longer has an unnecessary-import notice. No new analysis error remains.
+- Isolated PostgreSQL replay baseline: **51 migrations applied twice** (no migration files changed by Y07). The focused regression battery after the test-only inventory change passed **508 pgTAP assertions**, including test 013 **47/47**, P9-Y01 through P9-Y05 suites, Phase 3/6 security, Cash read restrictions, and the two-independent-session Admin decision test (one versioned winner; stale concurrent request rejected).
+- A fresh second Docker harness launch timed out while creating a container because the local Docker daemon was already carrying many existing harness containers. Verification therefore reused the existing disposable, network-disabled database template whose 51-migration replay had completed twice; each SQL suite ran against a fresh clone. No hosted/shared database was accessed.
+- `dart format` was run on the edited Dart files; scoped `dart analyze` reports no issues; `git diff --check` passes.
+
+### CI readiness and remaining failures
+
+- The historical PR #174/#178 PostgreSQL checks had three failures: test 013's stale inventory (fixed here), and two legacy Card-driver cases that expect Card activation despite the project's Cash-only setting. The second Card test depends on the first creating a Trip. The Card cases are unrelated to Y07 and must not be “fixed” by enabling Card payments.
+- The historical Edge Function check fails because `stripe-test-webhook/http_integration_test.ts` reads `P8_HTTP_CONTAINER` without Deno `--allow-env`; this is a CI permission/configuration issue outside Y07. Android integration checks passed on the inspected runs. Those historical runs predate this commit and must be rerun on the final PR revision.
+- No Y07 regression remains locally. Phase 9 is technically ready for a reviewed PR to `main`; final merge readiness still depends on a fresh CI run and normal team review. Do not treat the unrelated Card-only or Deno permission failures as passing checks.
+
+**Final P9-Y07 status: PASS. Phase 9 local regression status: PASS; external CI refresh/review remains pending.**

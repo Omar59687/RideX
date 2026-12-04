@@ -74,14 +74,15 @@ select is(
      and coalesce(array_to_string(functions.proconfig, ','), '') not in ('search_path=""', 'search_path=')),
   0::bigint, 'public and private functions use an empty search path'
 );
--- Current authorized backend inventory, including Phase 6 additions. Match all
--- signatures before checking privileges so missing, unexpected or overloaded
--- RPCs cannot hide behind a matching count or a privilege-filtered query.
--- The fenced recorder was added by migration 20261028140221; no new grant is
--- authorized by this test. Production dispatch remains outside this contract.
+-- Current authorized backend inventory. The exact set covers functions that
+-- the service role can execute. Disabled caller-asserted helpers are excluded
+-- from this RPC set and are checked separately below. Match all signatures so
+-- missing, unexpected, or overloaded service RPCs cannot hide behind a count.
 create temporary table expected_backend_rpcs (signature regprocedure primary key);
 insert into expected_backend_rpcs(signature) values
+  ('public.backend_acquire_test_webhook_admission()'),
   ('public.backend_apply_trip_fare_adjustment(uuid,integer,integer)'),
+  ('public.backend_card_matching_enabled()'),
   ('public.backend_calculate_fare_quote(uuid,integer,integer,integer,text)'),
   ('public.backend_claim_stripe_test_preparation(uuid,uuid,uuid,uuid,integer,integer,text)'),
   ('public.backend_complete_payment_attempt(uuid,payment_attempt_status,text,text)'),
@@ -95,22 +96,42 @@ insert into expected_backend_rpcs(signature) values
   ('public.backend_find_nearby_driver_candidates(uuid,integer,integer,integer)'),
   ('public.backend_issue_receipt(uuid)'),
   ('public.backend_lock_fare_quote(uuid,integer,integer)'),
+  ('public.backend_inspect_quarantined_test_event(text)'),
   ('public.backend_price_trip_change_request(uuid,integer,integer,integer,text)'),
   ('public.backend_price_trip_change_request_remaining(uuid,integer,integer,integer,integer,integer,text)'),
   ('public.backend_purge_expired_driver_locations()'),
+  ('public.backend_prepare_card_authorization_for_session(uuid,uuid,bigint,uuid,uuid,integer,integer,text)'),
+  ('public.backend_quarantine_test_webhook(text,text,text,text,uuid,uuid,uuid,integer,text)'),
   ('public.backend_read_stripe_test_preparation(uuid,uuid)'),
   ('public.backend_record_payment_attempt(uuid,payment_attempt_type,integer,text,text)'),
   ('public.backend_record_processed_webhook_event(text,text,uuid)'),
   ('public.backend_record_refund_attempt(uuid,text,text)'),
   ('public.backend_record_stripe_test_preparation(uuid,uuid,text)'),
   ('public.backend_record_stripe_test_preparation_fenced(uuid,uuid,text)'),
+  ('public.backend_release_test_webhook_admission(uuid)'),
   ('public.backend_transition_payment(uuid,integer,cash_payment_status,card_payment_status)');
 select results_eq(
   $$select functions.oid from pg_proc as functions
     where functions.pronamespace = 'public'::regnamespace
-      and starts_with(functions.proname, 'backend_') order by functions.oid$$,
+      and starts_with(functions.proname, 'backend_')
+      and has_function_privilege('service_role', functions.oid, 'execute')
+    order by functions.oid$$,
   $$select signature::oid from expected_backend_rpcs order by signature::oid$$,
   'backend RPC signatures exactly match the authorized inventory'
+);
+create temporary table expected_disabled_backend_rpcs (
+  signature regprocedure primary key
+);
+insert into expected_disabled_backend_rpcs(signature) values
+  ('public.backend_prepare_card_command(uuid,uuid,uuid,integer,integer,text,text,text)');
+select results_eq(
+  $$select functions.oid from pg_proc as functions
+    where functions.pronamespace = 'public'::regnamespace
+      and starts_with(functions.proname, 'backend_')
+      and not has_function_privilege('service_role', functions.oid, 'execute')
+    order by functions.oid$$,
+  $$select signature::oid from expected_disabled_backend_rpcs order by signature::oid$$,
+  'disabled backend helpers exactly match the locked inventory'
 );
 select ok(
   (select bool_and(
@@ -120,6 +141,14 @@ select ok(
     and not has_function_privilege('authenticated', signature::oid, 'execute')
   ) from expected_backend_rpcs),
   'every expected backend RPC is executable only by service_role among API roles'
+);
+select ok(
+  to_regprocedure('public.backend_prepare_card_command(uuid,uuid,uuid,integer,integer,text,text,text)') is not null
+  and not has_function_privilege('service_role', 'public.backend_prepare_card_command(uuid,uuid,uuid,integer,integer,text,text,text)', 'execute')
+  and not has_function_privilege('public', 'public.backend_prepare_card_command(uuid,uuid,uuid,integer,integer,text,text,text)', 'execute')
+  and not has_function_privilege('anon', 'public.backend_prepare_card_command(uuid,uuid,uuid,integer,integer,text,text,text)', 'execute')
+  and not has_function_privilege('authenticated', 'public.backend_prepare_card_command(uuid,uuid,uuid,integer,integer,text,text,text)', 'execute'),
+  'caller-asserted Card helper remains present but disabled for all API roles'
 );
 select ok(not has_schema_privilege('authenticated', 'private', 'USAGE'), 'clients cannot resolve private helpers');
 select ok(not has_function_privilege('authenticated', 'private.refresh_driver_rating_aggregate()', 'execute'), 'rating aggregate helper is private');

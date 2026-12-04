@@ -141,6 +141,11 @@ const _supabaseInfrastructureFiles = {
   // The R03 receipt RPC remains inside this verified infrastructure adapter.
   'lib/core/repositories/supabase_driver_cash_completion_composition.dart',
   'lib/core/repositories/supabase_profile_repository.dart',
+  // Phase 8 explicit read adapters; both keep provider SDK usage out of
+  // presentation and use authenticated, scoped database reads.
+  'lib/core/repositories/supabase_driver_trip_history_repository.dart',
+  'lib/core/repositories/supabase_rider_history_summary_repository.dart',
+  'lib/features/rider_payments/data/supabase_rider_financial_reader.dart',
   'lib/core/services/driver_location/supabase_driver_location_service.dart',
   'lib/core/services/driver_location/supabase_driver_tracking_connection.dart',
   'lib/core/services/fare/supabase_fare_lock_reader.dart',
