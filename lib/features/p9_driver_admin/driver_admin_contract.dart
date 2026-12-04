@@ -19,6 +19,10 @@ sealed class DriverAdminResult<T> {
   const DriverAdminResult();
 }
 
+/// Marker that prevents deterministic preview repositories from being
+/// presented as persisted if a composition mistakenly selects that mode.
+abstract interface class PreviewDriverAdminRepository {}
+
 final class DriverAdminSuccess<T> extends DriverAdminResult<T> {
   const DriverAdminSuccess(this.value);
   final T value;
@@ -144,10 +148,8 @@ final class DriverAdminCursor {
 }
 
 final class DriverAdminPage<T> {
-  DriverAdminPage({
-    required List<T> items,
-    required this.nextCursor,
-  }) : items = List.unmodifiable(items);
+  DriverAdminPage({required List<T> items, required this.nextCursor})
+      : items = List.unmodifiable(items);
 
   final List<T> items;
   final DriverAdminCursor? nextCursor;
@@ -163,7 +165,8 @@ final class DriverAdminPage<T> {
 abstract interface class DriverAdminRepository {
   Future<DriverAdminResult<AppUser>> readActor(String actorId);
   Future<DriverAdminResult<DriverProfileView>> readDriverProfile(
-      String driverId);
+    String driverId,
+  );
   Future<DriverAdminResult<DriverAdminPage<DriverApplicationView>>>
       readApplications(
     String adminId, {
@@ -184,9 +187,12 @@ abstract interface class DriverAdminRepository {
     DriverAdminCursor? cursor,
   });
   Future<DriverAdminResult<DriverAdminTripView>> readTrip(
-      String actorId, String tripId);
+    String actorId,
+    String tripId,
+  );
   Future<DriverAdminResult<List<DriverAdminCashView>>> readCashPayments(
-      String adminId);
+    String adminId,
+  );
 }
 
 bool isAllowedDriverAdminActor(AppUser user, String id) =>

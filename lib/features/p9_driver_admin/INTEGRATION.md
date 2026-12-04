@@ -1,10 +1,18 @@
 # P9-M01–M03 follow-up — Moath frontend alignment to Yousuf P9-Y05
 
-**Scope:** Offline-only feature contract, widgets, deterministic fakes and
-tests. This branch modifies `lib/features/p9_driver_admin/` and
-`test/p9_driver_admin/` only. Yousuf owns the actual Supabase adapter,
-session/role and route/provider composition, and any database changes.
-The feature is NOT yet a production/hosted integration.
+**Scope:** Driver/Admin contract, widgets, deterministic preview fakes,
+persisted-mode presentation contract and tests. Yousuf owns the Supabase
+adapter, session/role and route/provider composition, and database changes.
+The UI defaults to Preview Mode. The authenticated composition must override
+`driverAdminModeProvider` to Persisted Mode together with the authorized
+repository/session providers. A fake repository is always presented as Preview
+Mode, even if a mode override is accidentally supplied.
+
+Approve/Reject success text is emitted only after a successful repository
+decision result. In Persisted Mode this relies on the Y06C bridge, which returns
+success only after the authorized versioned backend decision and session
+revalidation succeed. Stale, unauthorized, expired and other failures stay on
+the typed failure path; a fake's local response is never described as saved.
 
 ## Exact Backend matching reference
 
