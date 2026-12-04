@@ -53,6 +53,18 @@ begin
     connection_name,
     'set request.jwt.claim.role = ''authenticated'''
   );
+  perform extensions.dblink_exec(
+    connection_name,
+    format(
+      'set request.jwt.claims = %L',
+      jsonb_build_object(
+        'sub', subject_id,
+        'role', 'authenticated',
+        'session_id', subject_id,
+        'exp', 4102444800
+      )::text
+    )
+  );
   perform extensions.dblink_exec(connection_name, 'set statement_timeout = ''10s''');
   perform extensions.dblink_exec(connection_name, 'set lock_timeout = ''8s''');
   perform extensions.dblink_exec(

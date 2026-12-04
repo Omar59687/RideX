@@ -7,6 +7,13 @@ select '00000000-0000-0000-0000-000000000000',
  'authenticated','authenticated','p7-a02-'||n||'@example.com','',now(),
  '{"provider":"email","providers":["email"]}'::jsonb,'{"display_name":"P7 A02"}'::jsonb,
  now(),now(),'','','','' from generate_series(1,7) n;
+-- The later P9 Admin wrappers require a live Auth session as well as JWT
+-- identity. Give each synthetic actor a deterministic disposable session.
+create table if not exists auth.sessions(
+ id uuid primary key, user_id uuid not null, not_after timestamptz
+);
+insert into auth.sessions(id,user_id)
+select id,id from auth.users where id::text like 'a7020000-%';
 update public.users set role='driver' where id in (
  'a7020000-0000-0000-0000-000000000001','a7020000-0000-0000-0000-000000000002',
  'a7020000-0000-0000-0000-000000000004','a7020000-0000-0000-0000-000000000005',
