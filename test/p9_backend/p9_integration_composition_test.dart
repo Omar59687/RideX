@@ -12,11 +12,78 @@ import 'package:ridex/features/p9_backend/admin_contract.dart';
 import 'package:ridex/features/p9_backend/p9_driver_admin_route.dart';
 import 'package:ridex/features/p9_backend/supabase_driver_admin_bridge.dart';
 import 'package:ridex/features/p9_backend/p9_rider_profile_help_route.dart';
+import 'package:ridex/features/p9_backend/p9_engagement_routes.dart';
 import 'package:ridex/features/p9_driver_admin/driver_admin_contract.dart'
     as feature;
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 void main() {
+  for (final entry in <(String, RideRole)>[
+    ('/rider/notifications', RideRole.rider),
+    ('/rider/ratings', RideRole.rider),
+    ('/rider/rating/test-trip', RideRole.rider),
+    ('/driver/notifications', RideRole.driver),
+    ('/driver/ratings', RideRole.driver),
+  ]) {
+    final (location, role) = entry;
+    test('P9 engagement route $location is restricted to $role', () {
+      expect(
+        redirectForLocation(location, const SessionState.unauthenticated()),
+        '/sign-in',
+      );
+      final allowed = SessionState.fromUser(_user(role.name, role));
+      expect(redirectForLocation(location, allowed), isNull);
+      final otherRole =
+          role == RideRole.rider ? RideRole.driver : RideRole.rider;
+      expect(
+        redirectForLocation(
+            location, SessionState.fromUser(_user('other', otherRole))),
+        role == RideRole.rider ? '/driver/home' : '/rider/home',
+      );
+    });
+  }
+
+  test('legacy Phase 8 engagement paths retain their existing route policy',
+      () {
+    final rider = SessionState.fromUser(_user('rider', RideRole.rider));
+    expect(redirectForLocation('/notifications', rider), isNull);
+    expect(redirectForLocation('/rider/rating', rider), isNull);
+  });
+
+  testWidgets('P9 notification route fails closed without Supabase config',
+      (tester) async {
+    await tester.pumpWidget(ProviderScope(
+      overrides: [
+        sessionControllerProvider.overrideWith(
+          () => _TestSession(_user('rider', RideRole.rider)),
+        ),
+        supabaseClientProvider.overrideWithValue(null),
+      ],
+      child: const MaterialApp(
+        home: P9EngagementNotificationsRoute(requiredRole: RideRole.rider),
+      ),
+    ));
+    expect(find.text('This authenticated feature is unavailable.'),
+        findsOneWidget);
+  });
+
+  testWidgets('P9 rating history route fails closed without Supabase config',
+      (tester) async {
+    await tester.pumpWidget(ProviderScope(
+      overrides: [
+        sessionControllerProvider.overrideWith(
+          () => _TestSession(_user('driver', RideRole.driver)),
+        ),
+        supabaseClientProvider.overrideWithValue(null),
+      ],
+      child: const MaterialApp(
+        home: P9TripRatingHistoryRoute(requiredRole: RideRole.driver),
+      ),
+    ));
+    expect(find.text('This authenticated feature is unavailable.'),
+        findsOneWidget);
+  });
+
   test('new Rider route is protected by the shared Rider route guard', () {
     expect(
       redirectForLocation(

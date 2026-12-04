@@ -38,4 +38,9 @@ class RouteNames {
   static const driverCanonicalTrip = 'driverCanonicalTrip';
   static const driverAdminWorkspace = 'driverAdminWorkspace';
   static const adminDriverAdminWorkspace = 'adminDriverAdminWorkspace';
+  static const riderEngagementNotifications = 'riderEngagementNotifications';
+  static const driverEngagementNotifications = 'driverEngagementNotifications';
+  static const riderRatingHistory = 'riderRatingHistory';
+  static const driverRatingHistory = 'driverRatingHistory';
+  static const p9RatingSubmission = 'p9RatingSubmission';
 }

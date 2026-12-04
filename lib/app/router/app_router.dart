@@ -47,6 +47,7 @@ import 'package:ridex/features/trips/presentation/screens/canonical_rider_trip_s
 import 'package:ridex/features/trips/presentation/screens/trip_completion_screen.dart';
 import 'package:ridex/features/p9_backend/p9_rider_profile_help_route.dart';
 import 'package:ridex/features/p9_backend/p9_driver_admin_route.dart';
+import 'package:ridex/features/p9_backend/p9_engagement_routes.dart';
 import 'package:ridex/core/models/ride_role.dart';
 
 final appRouterProvider = Provider<GoRouter>((ref) {
@@ -100,6 +101,39 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         name: RouteNames.adminDriverAdminWorkspace,
         builder: (_, __) =>
             const P9DriverAdminRoute(requiredRole: RideRole.admin),
+      ),
+      GoRoute(
+        path: '/rider/notifications',
+        name: RouteNames.riderEngagementNotifications,
+        builder: (_, __) => const P9EngagementNotificationsRoute(
+          requiredRole: RideRole.rider,
+        ),
+      ),
+      GoRoute(
+        path: '/driver/notifications',
+        name: RouteNames.driverEngagementNotifications,
+        builder: (_, __) => const P9EngagementNotificationsRoute(
+          requiredRole: RideRole.driver,
+        ),
+      ),
+      GoRoute(
+        path: '/rider/ratings',
+        name: RouteNames.riderRatingHistory,
+        builder: (_, __) =>
+            const P9TripRatingHistoryRoute(requiredRole: RideRole.rider),
+      ),
+      GoRoute(
+        path: '/driver/ratings',
+        name: RouteNames.driverRatingHistory,
+        builder: (_, __) =>
+            const P9TripRatingHistoryRoute(requiredRole: RideRole.driver),
+      ),
+      GoRoute(
+        path: '/rider/rating/:tripId',
+        name: RouteNames.p9RatingSubmission,
+        builder: (_, state) => P9TripRatingSubmissionRoute(
+          tripId: state.pathParameters['tripId'] ?? '',
+        ),
       ),
       GoRoute(
           path: '/rider/home',

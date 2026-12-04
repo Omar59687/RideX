@@ -1,4 +1,5 @@
 import 'trip_rating_contract.dart';
+import 'trip_rating_pagination.dart';
 
 class FakeCompletedTrip {
   const FakeCompletedTrip({
@@ -10,7 +11,7 @@ class FakeCompletedTrip {
   final String driverId;
 }
 
-class FakeTripRatingRepository implements TripRatingRepository {
+class FakeTripRatingRepository implements PagedTripRatingRepository {
   FakeTripRatingRepository({
     required this.currentRiderId,
     required this.completedTrips,
@@ -76,6 +77,45 @@ class FakeTripRatingRepository implements TripRatingRepository {
     _ratings.add(rating);
 
     return rating;
+  }
+
+  @override
+  Future<TripRatingPage> listRatingsPage({
+    String? cursor,
+    int pageSize = 20,
+  }) async {
+    _checkFailure();
+
+    if (pageSize < 1 || pageSize > 100) {
+      throw const RatingException(RatingFailure.unavailable);
+    }
+
+    final offset = cursor == null ? 0 : int.tryParse(cursor);
+
+    if (offset == null ||
+        offset < 0 ||
+        (cursor != null && offset.toString() != cursor)) {
+      throw const RatingException(RatingFailure.unavailable);
+    }
+
+    final all =
+        _ratings.where((rating) => rating.riderId == currentRiderId).toList();
+
+    all.sort((a, b) {
+      final byDate = b.createdAt.compareTo(a.createdAt);
+      return byDate != 0 ? byDate : a.id.compareTo(b.id);
+    });
+
+    if (offset > all.length) {
+      throw const RatingException(RatingFailure.unavailable);
+    }
+
+    final end = offset + pageSize > all.length ? all.length : offset + pageSize;
+
+    return TripRatingPage(
+      items: all.sublist(offset, end),
+      nextCursor: end < all.length ? '$end' : null,
+    );
   }
 
   @override

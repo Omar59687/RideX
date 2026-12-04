@@ -8,6 +8,7 @@ enum NotificationViewStatus {
   loading,
   ready,
   error,
+  unauthorized,
   sessionExpired,
 }
 
@@ -15,11 +16,18 @@ class EngagementNotificationController extends ChangeNotifier {
   EngagementNotificationController({
     required EngagementNotificationRepository repository,
     required EngagementRole role,
+    Future<int> Function(EngagementRole role)? totalUnreadCountLoader,
   })  : _repository = repository,
-        _role = role;
+        _role = role,
+        _totalUnreadCountLoader = totalUnreadCountLoader;
 
   final EngagementNotificationRepository _repository;
   final EngagementRole _role;
+  final Future<int> Function(EngagementRole role)? _totalUnreadCountLoader;
+
+  int? totalUnreadCount;
+
+  bool get hasExactUnreadCount => totalUnreadCount != null;
 
   NotificationViewStatus status = NotificationViewStatus.initial;
   List<EngagementNotification> notifications = const [];
@@ -55,7 +63,9 @@ class EngagementNotificationController extends ChangeNotifier {
         error == EngagementFailure.unauthorized) {
       notifications = const [];
       nextCursor = null;
-      status = NotificationViewStatus.sessionExpired;
+      status = error == EngagementFailure.unauthorized
+          ? NotificationViewStatus.unauthorized
+          : NotificationViewStatus.sessionExpired;
     }
   }
 
@@ -65,6 +75,7 @@ class EngagementNotificationController extends ChangeNotifier {
     final generation = ++_generation;
     _busy = true;
     status = NotificationViewStatus.loading;
+    totalUnreadCount = null;
     failure = null;
     loadMoreFailed = false;
     nextCursor = null;
@@ -87,13 +98,30 @@ class EngagementNotificationController extends ChangeNotifier {
         notifications = List.unmodifiable(result);
       }
 
+      // Fetch the exact unread count for all pages.
+      // Never present the loaded-page count as an exact total.
+      if (_totalUnreadCountLoader != null) {
+        final count = await _totalUnreadCountLoader(_role);
+
+        if (!_isCurrent(generation)) return;
+
+        if (count < 0) {
+          throw const EngagementException(
+            EngagementFailure.unavailable,
+          );
+        }
+
+        totalUnreadCount = count;
+      }
+
       status = NotificationViewStatus.ready;
     } on EngagementException catch (error) {
       if (!_isCurrent(generation)) return;
 
       _handleFailure(error.failure);
 
-      if (status != NotificationViewStatus.sessionExpired) {
+      if (status != NotificationViewStatus.sessionExpired &&
+          status != NotificationViewStatus.unauthorized) {
         status = NotificationViewStatus.error;
       }
     } catch (_) {
@@ -140,14 +168,9 @@ class EngagementNotificationController extends ChangeNotifier {
 
       final existingIds = notifications.map((item) => item.id).toSet();
 
-      final newItems = page.items.where(
-        (item) => existingIds.add(item.id),
-      );
+      final newItems = page.items.where((item) => existingIds.add(item.id));
 
-      notifications = List.unmodifiable([
-        ...notifications,
-        ...newItems,
-      ]);
+      notifications = List.unmodifiable([...notifications, ...newItems]);
 
       // A backend must advance its cursor. Never loop indefinitely.
       if (page.nextCursor == cursor) {
@@ -184,9 +207,7 @@ class EngagementNotificationController extends ChangeNotifier {
       return;
     }
 
-    final index = notifications.indexWhere(
-      (item) => item.id == id,
-    );
+    final index = notifications.indexWhere((item) => item.id == id);
 
     if (index == -1) return;
 
@@ -202,6 +223,17 @@ class EngagementNotificationController extends ChangeNotifier {
       updated[index] = updated[index].copyWith(isRead: true);
 
       notifications = List.unmodifiable(updated);
+      // Refresh the server-wide count after the persisted mutation.
+      // Do not show the previous count as though it were still exact.
+      totalUnreadCount = null;
+      if (_totalUnreadCountLoader != null) {
+        final count = await _totalUnreadCountLoader(_role);
+        if (!_isCurrent(generation)) return;
+        if (count < 0) {
+          throw const EngagementException(EngagementFailure.unavailable);
+        }
+        totalUnreadCount = count;
+      }
       failure = null;
     } on EngagementException catch (error) {
       if (!_isCurrent(generation)) return;
@@ -233,7 +265,17 @@ class EngagementNotificationController extends ChangeNotifier {
       notifications = List.unmodifiable(
         notifications.map((item) => item.copyWith(isRead: true)),
       );
-
+      // Refresh the server-wide count after the persisted mutation.
+      // Do not show the previous count as though it were still exact.
+      totalUnreadCount = null;
+      if (_totalUnreadCountLoader != null) {
+        final count = await _totalUnreadCountLoader(_role);
+        if (!_isCurrent(generation)) return;
+        if (count < 0) {
+          throw const EngagementException(EngagementFailure.unavailable);
+        }
+        totalUnreadCount = count;
+      }
       failure = null;
     } on EngagementException catch (error) {
       if (!_isCurrent(generation)) return;

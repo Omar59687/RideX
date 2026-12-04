@@ -68,6 +68,11 @@ _RoutePolicy _policyForLocation(String location) {
   if (_publicLocations.contains(location)) return _RoutePolicy.public;
   if (_riderLocations.contains(location)) return _RoutePolicy.rider;
   if (_driverLocations.contains(location)) return _RoutePolicy.driver;
+  if (_riderP9Locations.contains(location) ||
+      _isP9RatingSubmissionLocation(location)) {
+    return _RoutePolicy.rider;
+  }
+  if (_driverP9Locations.contains(location)) return _RoutePolicy.driver;
   if (_sharedLocations.contains(location) || _isTripDetailsLocation(location)) {
     return _RoutePolicy.shared;
   }
@@ -92,6 +97,13 @@ bool _isTripDetailsLocation(String location) {
 bool _isRiderPaymentStatusLocation(String location) {
   const prefix = '/rider/payment-status/';
   return location.startsWith(prefix) && location.length > prefix.length;
+}
+
+bool _isP9RatingSubmissionLocation(String location) {
+  const prefix = '/rider/rating/';
+  final tripId =
+      location.startsWith(prefix) ? location.substring(prefix.length) : '';
+  return tripId.isNotEmpty && !tripId.contains('/');
 }
 
 const _publicLocations = {
@@ -131,6 +143,16 @@ const _driverLocations = {
   '/driver/trip',
   '/driver/canonical-trip',
   '/driver/completed',
+};
+
+const _riderP9Locations = {
+  '/rider/notifications',
+  '/rider/ratings',
+};
+
+const _driverP9Locations = {
+  '/driver/notifications',
+  '/driver/ratings',
 };
 
 const _sharedLocations = {

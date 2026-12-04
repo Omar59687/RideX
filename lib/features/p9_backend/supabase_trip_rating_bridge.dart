@@ -1,14 +1,18 @@
+import 'dart:convert';
+
 import 'package:ridex/core/models/ride_role.dart';
 import 'package:ridex/features/p9_backend/engagement_actor_source.dart';
 import 'package:ridex/features/p9_backend/rating_contract.dart';
 import 'package:ridex/features/p9_engagement/trip_rating_contract.dart'
     as engagement;
+import 'package:ridex/features/p9_engagement/trip_rating_pagination.dart'
+    as engagement_paging;
 
 /// Adapts Sanad's rating API to the persisted P9-Y03 contract.
 /// `listMyRatings` drains at most 1,000 rows and fails if another page exists;
 /// it never returns a partial history as though it were complete.
 final class SupabaseTripRatingBridge
-    implements engagement.TripRatingRepository {
+    implements engagement_paging.PagedTripRatingRepository {
   SupabaseTripRatingBridge({
     required RatingRepository backend,
     required EngagementActorSource actors,
@@ -17,6 +21,7 @@ final class SupabaseTripRatingBridge
 
   static const _historyPageSize = 100;
   static const _historyPageCap = 10;
+  static const _cursorLimit = 512;
 
   final RatingRepository _backend;
   final EngagementActorSource _actors;
@@ -144,6 +149,162 @@ final class SupabaseTripRatingBridge
       );
     }
   }
+
+  @override
+  Future<engagement_paging.TripRatingPage> listRatingsPage({
+    String? cursor,
+    int pageSize = 20,
+  }) async {
+    if (pageSize < 1 || pageSize > 100) {
+      throw const engagement.RatingException(
+        engagement.RatingFailure.unavailable,
+      );
+    }
+    final decodedCursor = _decodeCursor(cursor);
+    final actor = await _readActor();
+    final scope = switch (actor.role) {
+      RideRole.rider => RatingHistoryScope.submitted,
+      RideRole.driver => RatingHistoryScope.received,
+      RideRole.admin => throw const engagement.RatingException(
+          engagement.RatingFailure.unauthorized,
+        ),
+    };
+
+    try {
+      final page = await _backend.listHistory(
+        actor.userId,
+        scope,
+        limit: pageSize,
+        cursor: decodedCursor,
+      );
+      _validatePagedHistory(
+        page.items,
+        pageSize: pageSize,
+        cursor: decodedCursor,
+        actorId: actor.userId,
+        scope: scope,
+      );
+      final next = page.nextCursor;
+      if (next == null) {
+        await _verifyUnchanged(actor, actor.role);
+        return engagement_paging.TripRatingPage(
+          items: page.items.map(_toEngagement).toList(growable: false),
+          nextCursor: null,
+        );
+      }
+      final last = page.items.last;
+      if (page.items.length != pageSize ||
+          !next.createdAt.isAtSameMomentAs(last.createdAt) ||
+          next.id != last.id) {
+        _unavailable();
+      }
+      final encodedNext = _encodeCursor(next);
+      if (encodedNext == cursor) _unavailable();
+      await _verifyUnchanged(actor, actor.role);
+      return engagement_paging.TripRatingPage(
+        items: page.items.map(_toEngagement).toList(growable: false),
+        nextCursor: encodedNext,
+      );
+    } on engagement.RatingException {
+      rethrow;
+    } on RatingAdapterException catch (error) {
+      await _verifyAfterFailure(actor, actor.role);
+      throw _mapRatingFailure(error.failure);
+    } on EngagementActorReadException catch (error) {
+      throw _mapActorFailure(error.failure);
+    } on Object {
+      await _verifyAfterFailure(actor, actor.role);
+      throw const engagement.RatingException(
+        engagement.RatingFailure.unavailable,
+      );
+    }
+  }
+
+  RatingCursor? _decodeCursor(String? cursor) {
+    if (cursor == null) return null;
+    try {
+      if (cursor.isEmpty ||
+          cursor.length > _cursorLimit ||
+          !RegExp(r'^[A-Za-z0-9_-]+$').hasMatch(cursor)) {
+        _unavailable();
+      }
+      final value = jsonDecode(
+        utf8.decode(base64Url.decode(base64Url.normalize(cursor))),
+      );
+      if (value is! Map<String, dynamic> ||
+          value.length != 3 ||
+          value['v'] != 1 ||
+          value['createdAt'] is! String ||
+          value['id'] is! String) {
+        _unavailable();
+      }
+      final id = value['id'] as String;
+      if (!_isUuid(id)) _unavailable();
+      final createdAt = DateTime.parse(value['createdAt'] as String).toUtc();
+      final decoded = RatingCursor(createdAt: createdAt, id: id.toLowerCase());
+      if (_encodeCursor(decoded) != cursor) _unavailable();
+      return decoded;
+    } on engagement.RatingException {
+      rethrow;
+    } on Object {
+      _unavailable();
+    }
+  }
+
+  String _encodeCursor(RatingCursor cursor) => base64Url
+      .encode(utf8.encode(jsonEncode({
+        'v': 1,
+        'createdAt': cursor.createdAt.toUtc().toIso8601String(),
+        'id': cursor.id.toLowerCase(),
+      })))
+      .replaceAll('=', '');
+
+  void _validatePagedHistory(
+    List<BackendRating> items, {
+    required int pageSize,
+    required RatingCursor? cursor,
+    required String actorId,
+    required RatingHistoryScope scope,
+  }) {
+    if (items.length > pageSize) _unavailable();
+    final seenIds = <String>{};
+    final seenTrips = <String>{};
+    DateTime? previousAt = cursor?.createdAt;
+    String? previousId = cursor?.id;
+    for (final rating in items) {
+      if (!_isUuid(rating.id) ||
+          !_isUuid(rating.tripId) ||
+          rating.score < 1 ||
+          rating.score > 5 ||
+          !seenIds.add(rating.id) ||
+          !seenTrips.add(rating.tripId)) {
+        _unavailable();
+      }
+      final ownerMatches = switch (scope) {
+        RatingHistoryScope.submitted => rating.raterUserId == actorId,
+        RatingHistoryScope.received => rating.rateeUserId == actorId,
+      };
+      if (!ownerMatches) _unavailable();
+      if (previousAt != null && previousId != null) {
+        final sameTime = rating.createdAt.isAtSameMomentAs(previousAt);
+        if (rating.createdAt.isAfter(previousAt) ||
+            (sameTime && rating.id.compareTo(previousId) >= 0)) {
+          _unavailable();
+        }
+      }
+      previousAt = rating.createdAt;
+      previousId = rating.id;
+    }
+  }
+
+  engagement.RatingException _mapRatingFailure(RatingFailure failure) =>
+      engagement.RatingException(switch (failure) {
+        RatingFailure.duplicate => engagement.RatingFailure.alreadyRated,
+        RatingFailure.validation => engagement.RatingFailure.invalidRating,
+        RatingFailure.unauthorized => engagement.RatingFailure.unauthorized,
+        RatingFailure.expired => engagement.RatingFailure.sessionExpired,
+        RatingFailure.unavailable => engagement.RatingFailure.unavailable,
+      });
 
   Future<VerifiedEngagementActor> _readActor({RideRole? allowedRole}) async {
     try {

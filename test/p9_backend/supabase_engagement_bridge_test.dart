@@ -305,6 +305,70 @@ void main() {
       expect(transport.listCalls, 10);
     });
 
+    test('paged history uses opaque keyset cursors and trusted role scope',
+        () async {
+      transport.rows.addAll(List.generate(
+        3,
+        (index) => _ratingRow(
+          id: _uuid('44444444', index + 1),
+          tripId: _uuid('55555555', index + 1),
+          riderId: _rider,
+          driverId: _driver,
+          createdAt: DateTime.utc(2026, 12, 3).subtract(
+            Duration(minutes: index),
+          ),
+        ),
+      ));
+
+      final first = await bridge.listRatingsPage(pageSize: 2);
+      expect(first.items.map((rating) => rating.id), [
+        _uuid('44444444', 1),
+        _uuid('44444444', 2),
+      ]);
+      expect(first.nextCursor, isNotNull);
+      expect(int.tryParse(first.nextCursor!), isNull);
+
+      final second = await bridge.listRatingsPage(
+        cursor: first.nextCursor,
+        pageSize: 2,
+      );
+      expect(second.items.map((rating) => rating.id), [_uuid('44444444', 3)]);
+      expect(second.nextCursor, isNull);
+      expect(transport.listCalls, 2);
+      expect(transport.lastScope, RatingHistoryScope.submitted);
+
+      actors.actor = _actor(_driver, RideRole.driver);
+      transport.userId = _driver;
+      final driverPage = await bridge.listRatingsPage(pageSize: 2);
+      expect(transport.lastScope, RatingHistoryScope.received);
+      expect(driverPage.items.every((rating) => rating.driverId == _driver),
+          isTrue);
+    });
+
+    test('paged history rejects malformed cursors and stale page results',
+        () async {
+      await expectLater(
+        bridge.listRatingsPage(cursor: 'not-a-cursor'),
+        throwsA(_ratingFailure(ratings.RatingFailure.unavailable)),
+      );
+      expect(transport.listCalls, 0);
+
+      transport.rows.add(_ratingRow(
+        id: _uuid('44444444', 1),
+        tripId: _uuid('55555555', 1),
+        riderId: _rider,
+        driverId: _driver,
+        createdAt: DateTime.utc(2026, 12, 3),
+      ));
+      transport.afterList = () {
+        actors.actor = _actor(_otherRider, RideRole.rider);
+      };
+      await expectLater(
+        bridge.listRatingsPage(),
+        throwsA(_ratingFailure(ratings.RatingFailure.sessionExpired)),
+      );
+    });
+
     test('session expiry and account switching never return stale success',
         () async {
       actors.error = const EngagementActorReadException(
@@ -508,6 +572,7 @@ final class _MemoryRatingTransport implements RatingTransport {
   bool valid = true;
   Object? error;
   void Function()? afterSubmit;
+  void Function()? afterList;
   int listCalls = 0;
   RatingHistoryScope? lastScope;
   final Map<String, String> tripOwners = {_trip: _rider, _trip2: _rider};
@@ -593,7 +658,9 @@ final class _MemoryRatingTransport implements RatingTransport {
                 (row['id'] as String).compareTo(cursor.id) < 0);
       }).toList();
     }
-    return scoped.take(limit).map(Map<String, dynamic>.from).toList();
+    final result = scoped.take(limit).map(Map<String, dynamic>.from).toList();
+    afterList?.call();
+    return result;
   }
 
   @override
@@ -630,3 +697,6 @@ Map<String, dynamic> _ratingRow({
       'feedback_tags': <String>[],
       'created_at': createdAt.toUtc().toIso8601String(),
     };
+
+String _uuid(String prefix, int suffix) =>
+    '$prefix-0000-4000-8000-${suffix.toString().padLeft(12, '0')}';

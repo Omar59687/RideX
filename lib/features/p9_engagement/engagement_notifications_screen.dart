@@ -4,10 +4,7 @@ import 'engagement_notification_contract.dart';
 import 'engagement_notification_controller.dart';
 
 class EngagementNotificationsScreen extends StatefulWidget {
-  const EngagementNotificationsScreen({
-    super.key,
-    required this.controller,
-  });
+  const EngagementNotificationsScreen({super.key, required this.controller});
 
   final EngagementNotificationController controller;
 
@@ -48,7 +45,10 @@ class _EngagementNotificationsScreenState
               if (controller.status == NotificationViewStatus.ready)
                 TextButton(
                   key: const Key('p9-mark-all-read'),
-                  onPressed: controller.isBusy || controller.unreadCount == 0
+                  onPressed: controller.isBusy ||
+                          (controller.totalUnreadCount ??
+                                  controller.unreadCount) ==
+                              0
                       ? null
                       : controller.markAllRead,
                   child: const Text('Mark all read'),
@@ -71,6 +71,15 @@ class _EngagementNotificationsScreenState
         return const Center(
           child: CircularProgressIndicator(
             key: Key('p9-notifications-loading'),
+          ),
+        );
+
+      case NotificationViewStatus.unauthorized:
+        return const Center(
+          child: Text(
+            'Access denied. You are not authorized to view these notifications.',
+            key: Key('p9-notifications-unauthorized'),
+            textAlign: TextAlign.center,
           ),
         );
 
@@ -114,7 +123,9 @@ class _EngagementNotificationsScreenState
             Padding(
               padding: const EdgeInsets.all(16),
               child: Text(
-                '${controller.unreadCount} unread notifications',
+                controller.hasExactUnreadCount
+                    ? '${controller.totalUnreadCount} unread notifications'
+                    : 'Unread total unavailable',
                 key: const Key('p9-unread-count'),
               ),
             ),
@@ -160,10 +171,7 @@ class _EngagementNotificationsScreenState
                         : const Icon(Icons.circle, size: 10),
                     onTap: controller.isBusy
                         ? null
-                        : () => _openDetails(
-                              context,
-                              notification,
-                            ),
+                        : () => _openDetails(context, notification),
                   );
                 },
               ),
@@ -218,11 +226,10 @@ class _EngagementNotificationsScreenState
 
     // Never display cached details if authorization or lookup failed.
     if (detail == null) {
-      if (widget.controller.status != NotificationViewStatus.sessionExpired) {
+      if (widget.controller.status != NotificationViewStatus.sessionExpired &&
+          widget.controller.status != NotificationViewStatus.unauthorized) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Unable to open notification details.'),
-          ),
+          const SnackBar(content: Text('Unable to open notification details.')),
         );
       }
       return;

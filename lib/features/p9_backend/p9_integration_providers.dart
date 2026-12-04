@@ -16,8 +16,10 @@ import 'package:ridex/features/p9_backend/supabase_trip_rating_bridge.dart';
 import 'package:ridex/features/p9_backend/rider_profile_help_bridge.dart';
 import 'package:ridex/features/p9_backend/supabase_rider_profile_adapter.dart';
 import 'package:ridex/features/p9_rider/rider_profile_help_contract.dart';
-import 'package:ridex/features/p9_engagement/trip_rating_contract.dart'
-    as engagement_ratings;
+import 'package:ridex/features/p9_engagement/engagement_notification_contract.dart'
+    as engagement_notifications;
+import 'package:ridex/features/p9_engagement/engagement_notification_controller.dart';
+import 'package:ridex/features/p9_engagement/trip_rating_controller.dart';
 
 final p9HelpRequestRepositoryProvider = Provider<HelpRequestRepository?>(
   (ref) {
@@ -98,7 +100,7 @@ final p9EngagementNotificationRepositoryProvider =
 });
 
 final p9TripRatingRepositoryProvider =
-    Provider<engagement_ratings.TripRatingRepository?>((ref) {
+    Provider<SupabaseTripRatingBridge?>((ref) {
   final state = ref.watch(sessionControllerProvider);
   final client = ref.watch(supabaseClientProvider);
   if (state.status != SessionStatus.authenticated ||
@@ -113,4 +115,45 @@ final p9TripRatingRepositoryProvider =
     backend: SupabaseRatingAdapter(SupabaseRatingTransport(client)),
     actors: SupabaseEngagementActorSource(client),
   );
+});
+
+final p9EngagementNotificationControllerProvider =
+    Provider.autoDispose<EngagementNotificationController?>((ref) {
+  final state = ref.watch(sessionControllerProvider);
+  final repository = ref.watch(p9EngagementNotificationRepositoryProvider);
+  if (state.status != SessionStatus.authenticated ||
+      state.user?.isBlocked != false ||
+      repository == null) {
+    return null;
+  }
+  final role = switch (state.role) {
+    RideRole.rider => engagement_notifications.EngagementRole.rider,
+    RideRole.driver => engagement_notifications.EngagementRole.driver,
+    _ => null,
+  };
+  if (role == null) return null;
+
+  final controller = EngagementNotificationController(
+    repository: repository,
+    role: role,
+    totalUnreadCountLoader: repository.totalUnreadCount,
+  );
+  ref.onDispose(controller.dispose);
+  return controller;
+});
+
+final p9TripRatingControllerProvider =
+    Provider.autoDispose<TripRatingController?>((ref) {
+  final state = ref.watch(sessionControllerProvider);
+  final repository = ref.watch(p9TripRatingRepositoryProvider);
+  if (state.status != SessionStatus.authenticated ||
+      state.user?.isBlocked != false ||
+      (state.role != RideRole.rider && state.role != RideRole.driver) ||
+      repository == null) {
+    return null;
+  }
+
+  final controller = TripRatingController(repository: repository);
+  ref.onDispose(controller.dispose);
+  return controller;
 });
