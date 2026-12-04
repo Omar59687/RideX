@@ -38,6 +38,7 @@ class _TripRatingSubmissionScreenState
       case RatingFailure.invalidRating:
         return 'Please select between 1 and 5 stars.';
       case RatingFailure.unauthorized:
+        return 'Access denied. You are not authorized to rate this trip.';
       case RatingFailure.sessionExpired:
         return 'Your session has expired. Please sign in again.';
       case RatingFailure.unavailable:
@@ -55,6 +56,7 @@ class _TripRatingSubmissionScreenState
         final submitted = controller.hasSubmitted(widget.tripId);
         final submitting = controller.isSubmitting;
         final expired = controller.sessionExpired;
+        final denied = controller.accessDenied;
 
         final success = submitted &&
             controller.submissionStatus == RatingSubmissionStatus.success;
@@ -81,7 +83,7 @@ class _TripRatingSubmissionScreenState
                     for (var star = 1; star <= 5; star++)
                       IconButton(
                         key: Key('p9-rating-star-$star'),
-                        onPressed: submitting || submitted || expired
+                        onPressed: submitting || submitted || expired || denied
                             ? null
                             : () => setState(() => _stars = star),
                         icon: Icon(
@@ -96,7 +98,7 @@ class _TripRatingSubmissionScreenState
                 TextField(
                   key: const Key('p9-rating-comment'),
                   controller: _commentController,
-                  enabled: !submitting && !submitted && !expired,
+                  enabled: !submitting && !submitted && !expired && !denied,
                   maxLines: 3,
                   maxLength: 500,
                   decoration: const InputDecoration(
@@ -115,6 +117,12 @@ class _TripRatingSubmissionScreenState
                   const Text(
                     'Thank you! Your rating has been submitted.',
                     key: Key('p9-rating-success'),
+                    textAlign: TextAlign.center,
+                  ),
+                if (denied)
+                  const Text(
+                    'Access denied. You are not authorized to rate this trip.',
+                    key: Key('p9-rating-unauthorized'),
                     textAlign: TextAlign.center,
                   ),
                 if (expired)
@@ -137,7 +145,11 @@ class _TripRatingSubmissionScreenState
                 const SizedBox(height: 12),
                 ElevatedButton(
                   key: const Key('p9-rating-submit'),
-                  onPressed: submitting || submitted || expired || _stars == 0
+                  onPressed: submitting ||
+                          submitted ||
+                          expired ||
+                          denied ||
+                          _stars == 0
                       ? null
                       : () => controller.submit(
                             tripId: widget.tripId,

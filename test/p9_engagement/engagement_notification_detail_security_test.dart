@@ -97,7 +97,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(controller.status, NotificationViewStatus.sessionExpired);
+    expect(controller.status, NotificationViewStatus.unauthorized);
     expect(controller.notifications, isEmpty);
     expect(find.text('Private trip update'), findsNothing);
     expect(

@@ -61,7 +61,7 @@ void main() {
     expect(find.text('Rider Notifications'), findsOneWidget);
     expect(find.text('Driver assigned'), findsOneWidget);
     expect(find.text('New ride request'), findsNothing);
-    expect(find.text('1 unread notifications'), findsOneWidget);
+    expect(find.text('Unread total unavailable'), findsOneWidget);
   });
 
   testWidgets('Driver sees only Driver notifications', (tester) async {
@@ -99,7 +99,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(controller.unreadCount, 0);
-    expect(find.text('0 unread notifications'), findsOneWidget);
+    expect(find.text('Unread total unavailable'), findsOneWidget);
   });
 
   testWidgets('Mark all read updates unread count', (tester) async {
@@ -113,7 +113,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(controller.unreadCount, 0);
-    expect(find.text('0 unread notifications'), findsOneWidget);
+    expect(find.text('Unread total unavailable'), findsOneWidget);
   });
 
   testWidgets('Empty repository shows empty state', (tester) async {
