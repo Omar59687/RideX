@@ -6,28 +6,53 @@ import 'package:ridex/core/models/ride_role.dart';
 
 import 'driver_admin_contract.dart';
 
-enum DriverAdminPhase { signedOut, loading, ready, error, expired }
+enum DriverAdminPhase {
+  signedOut,
+  loading,
+  ready,
+  error,
+  unauthorized,
+  expired
+}
+
+enum DriverAdminMode { preview, persisted }
 
 /// Yousuf must override BOTH providers with the authenticated actor and
 /// approved adapter, and recreate the scope on account/session changes.
 final driverAdminSessionProvider = Provider<String?>((ref) => null);
+
+/// The authenticated composition must override this alongside the repository.
+/// Preview is the fail-closed default and never reports a persisted decision.
+final driverAdminModeProvider = Provider<DriverAdminMode>(
+  (ref) => DriverAdminMode.preview,
+);
 final driverAdminRepositoryProvider = Provider<DriverAdminRepository>(
   (ref) => const _UnavailableDriverAdminRepository(),
 );
 
 final driverAdminControllerProvider =
     ChangeNotifierProvider.autoDispose<DriverAdminController>((ref) {
-  final controller =
-      DriverAdminController(ref.watch(driverAdminRepositoryProvider));
+  final controller = DriverAdminController(
+    ref.watch(driverAdminRepositoryProvider),
+    mode: ref.watch(driverAdminModeProvider),
+  );
   controller.switchSession(ref.watch(driverAdminSessionProvider));
   return controller;
 });
 
 class DriverAdminController extends ChangeNotifier {
-  DriverAdminController(this._repository);
+  DriverAdminController(
+    this._repository, {
+    this.mode = DriverAdminMode.preview,
+  });
 
   static const pageSize = 10;
   final DriverAdminRepository _repository;
+  final DriverAdminMode mode;
+  DriverAdminMode get effectiveMode =>
+      _repository is PreviewDriverAdminRepository
+          ? DriverAdminMode.preview
+          : mode;
   int _epoch = 0;
   bool _disposed = false;
   String? _actorId;
@@ -84,9 +109,8 @@ class DriverAdminController extends ChangeNotifier {
   void _fail(DriverAdminFailure reason) {
     _clear();
     phase = switch (reason) {
-      DriverAdminFailure.expired ||
-      DriverAdminFailure.unauthorized =>
-        DriverAdminPhase.expired,
+      DriverAdminFailure.expired => DriverAdminPhase.expired,
+      DriverAdminFailure.unauthorized => DriverAdminPhase.unauthorized,
       _ => DriverAdminPhase.error,
     };
     notifyListeners();
@@ -113,11 +137,15 @@ class DriverAdminController extends ChangeNotifier {
   }
 
   bool _validApplications(
-          List<DriverApplicationView> items, DriverApprovalStatus status) =>
-      items.every((a) =>
-          a.driver.role == RideRole.driver &&
-          a.status == status &&
-          a.version > 0);
+    List<DriverApplicationView> items,
+    DriverApprovalStatus status,
+  ) =>
+      items.every(
+        (a) =>
+            a.driver.role == RideRole.driver &&
+            a.status == status &&
+            a.version > 0,
+      );
 
   bool _validTrips(List<DriverAdminTripView> items, String id, bool admin) =>
       admin || items.every((t) => t.driverId == id);
@@ -173,8 +201,11 @@ class DriverAdminController extends ChangeNotifier {
           return;
         }
       } else {
-        final apps = await _repository.readApplications(id,
-            status: applicationStatus, limit: pageSize);
+        final apps = await _repository.readApplications(
+          id,
+          status: applicationStatus,
+          limit: pageSize,
+        );
         if (!_owns(epoch, id)) {
           return;
         }
@@ -252,8 +283,11 @@ class DriverAdminController extends ChangeNotifier {
     isBusy = true;
     notifyListeners();
     try {
-      final result = await _repository.readApplications(id,
-          status: status, limit: pageSize);
+      final result = await _repository.readApplications(
+        id,
+        status: status,
+        limit: pageSize,
+      );
       if (!_owns(epoch, id) || applicationStatus != status) {
         return;
       }
@@ -295,8 +329,12 @@ class DriverAdminController extends ChangeNotifier {
     actionError = null;
     notifyListeners();
     try {
-      final result = await _repository.readApplications(id,
-          status: status, cursor: cursor, limit: pageSize);
+      final result = await _repository.readApplications(
+        id,
+        status: status,
+        cursor: cursor,
+        limit: pageSize,
+      );
       if (!_owns(epoch, id) || status != applicationStatus) {
         return;
       }
@@ -341,8 +379,11 @@ class DriverAdminController extends ChangeNotifier {
     actionError = null;
     notifyListeners();
     try {
-      final result =
-          await _repository.readTrips(id, cursor: cursor, limit: pageSize);
+      final result = await _repository.readTrips(
+        id,
+        cursor: cursor,
+        limit: pageSize,
+      );
       if (!_owns(epoch, id)) {
         return;
       }
@@ -407,8 +448,11 @@ class DriverAdminController extends ChangeNotifier {
     }
   }
 
-  Future<bool> reviewDriver(String driverId, DriverApprovalStatus decision,
-      {String? rejectionReason}) async {
+  Future<bool> reviewDriver(
+    String driverId,
+    DriverApprovalStatus decision, {
+    String? rejectionReason,
+  }) async {
     final id = _actorId;
     if (id == null ||
         !isAdmin ||
@@ -467,7 +511,9 @@ class DriverAdminController extends ChangeNotifier {
         if (decision == applicationStatus) review,
       ]);
       isBusy = false;
-      actionMessage = 'Local decision recorded (not sent to the server).';
+      actionMessage = effectiveMode == DriverAdminMode.persisted
+          ? 'Decision saved successfully.'
+          : 'Preview decision recorded. It was not saved to the server.';
       notifyListeners();
       return true;
     } catch (_) {
@@ -495,7 +541,8 @@ final class _UnavailableDriverAdminRepository implements DriverAdminRepository {
       const DriverAdminDenied(DriverAdminFailure.unavailable);
   @override
   Future<DriverAdminResult<DriverProfileView>> readDriverProfile(
-          String driverId) async =>
+    String driverId,
+  ) async =>
       const DriverAdminDenied(DriverAdminFailure.unavailable);
   @override
   Future<DriverAdminResult<DriverAdminPage<DriverApplicationView>>>
@@ -508,24 +555,29 @@ final class _UnavailableDriverAdminRepository implements DriverAdminRepository {
           const DriverAdminDenied(DriverAdminFailure.unavailable);
   @override
   Future<DriverAdminResult<DriverApplicationView>> reviewApplication(
-          String adminId,
-          String driverId,
-          int expectedVersion,
-          DriverApprovalStatus decision,
-          {String? rejectionReason}) async =>
+    String adminId,
+    String driverId,
+    int expectedVersion,
+    DriverApprovalStatus decision, {
+    String? rejectionReason,
+  }) async =>
       const DriverAdminDenied(DriverAdminFailure.unavailable);
   @override
   Future<DriverAdminResult<DriverAdminPage<DriverAdminTripView>>> readTrips(
-          String actorId,
-          {required int limit,
-          DriverAdminCursor? cursor}) async =>
+    String actorId, {
+    required int limit,
+    DriverAdminCursor? cursor,
+  }) async =>
       const DriverAdminDenied(DriverAdminFailure.unavailable);
   @override
   Future<DriverAdminResult<DriverAdminTripView>> readTrip(
-          String actorId, String tripId) async =>
+    String actorId,
+    String tripId,
+  ) async =>
       const DriverAdminDenied(DriverAdminFailure.unavailable);
   @override
   Future<DriverAdminResult<List<DriverAdminCashView>>> readCashPayments(
-          String adminId) async =>
+    String adminId,
+  ) async =>
       const DriverAdminDenied(DriverAdminFailure.unavailable);
 }
