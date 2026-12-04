@@ -4,6 +4,7 @@ from __future__ import annotations
 import sys
 import uuid
 import re
+import json
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -86,12 +87,12 @@ def concurrent_driver_decision(container: str, base: str) -> None:
     print("Concurrent Admin decisions: two independent sessions; one versioned winner; stale loser", flush=True)
 
 
-def main() -> None:
-    container = harness.create_cluster()
+def run_suite(container: str) -> None:
     print("disposable cluster: " + container, flush=True)
     base = harness.build_database(container)
     harness.build_database(container)
     tests = [
+        "008_phase3_trip_cash_change_foundation.test.sql",
         "004_role_authorization_boundary.test.sql",
         "005_phase3_core_security_foundation.test.sql",
         "012_phase3_support_feedback_notification_foundation.test.sql",
@@ -131,6 +132,25 @@ def main() -> None:
     print(f"Focused result: {passed} assertions passed; {baseline} known baseline failure(s); {failures} new failures", flush=True)
     if failures:
         raise SystemExit(1)
+
+
+def main() -> None:
+    container = harness.create_cluster()
+    try:
+        run_suite(container)
+    finally:
+        inspected = harness.docker("inspect", container)
+        if inspected.returncode == 0:
+            details = json.loads(inspected.stdout)[0]
+            labels = details.get("Config", {}).get("Labels") or {}
+            if (re.fullmatch(r"ridex-r06-x2-[0-9a-f]{12}", container)
+                    and details["HostConfig"]["NetworkMode"] == "none"
+                    and labels.get("ridex.r06-x2.disposable") == "true"):
+                removed = harness.docker("rm", "-f", container)
+                if removed.returncode:
+                    raise RuntimeError("Could not remove the owned disposable test container")
+        elif "No such object" not in inspected.stderr:
+            raise RuntimeError("Could not verify cleanup of the disposable test container")
 
 
 if __name__ == "__main__":

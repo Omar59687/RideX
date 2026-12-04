@@ -81,22 +81,10 @@ jobs:
         run: supabase db reset --local
       - name: D05 participant RLS pgTAP
         run: supabase test db supabase/tests/database/p7_d05_realtime_rls.test.sql
-      - name: Phase 3 Trip and Cash-only Card gate pgTAP
-        run: supabase test db supabase/tests/database/008_phase3_trip_cash_change_foundation.test.sql
-      - name: Phase 3 exact RPC inventory pgTAP
-        run: supabase test db supabase/tests/database/013_phase3_rls_rpc_hardening.test.sql
-      - name: P9-Y01 profile authorization pgTAP
-        run: supabase test db supabase/tests/database/20261203120000_p9_y01_profile_authorization.test.sql
-      - name: P9-Y02 notification authorization pgTAP
-        run: supabase test db supabase/tests/database/20261203140000_p9_y02_notification_contracts.test.sql
-      - name: P9-Y03 rating security pgTAP
-        run: supabase test db supabase/tests/database/20261203140600_p9_y03_ratings.test.sql
-      - name: P9-Y04 help request security pgTAP
-        run: supabase test db supabase/tests/database/20261203150100_p9_y04_help_requests.test.sql
-      - name: P9-Y05 Admin security pgTAP
-        run: supabase test db supabase/tests/database/20261203160100_p9_y05_admin_contracts.test.sql
       - name: Pull isolated PostgreSQL test image
         run: docker pull public.ecr.aws/supabase/postgres:17.11.0.006
+      - name: Phase 3 and P9 isolated migration and pgTAP regressions
+        run: python supabase/tests/ops/p9_y05_local_test.py
       - name: Offline activation contract tests
         run: python -m unittest discover -s supabase/tests/ops -p 'test_p7_activation_contract.py' -v
       - name: Driver availability and matching pgTAP

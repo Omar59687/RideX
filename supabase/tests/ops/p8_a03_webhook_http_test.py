@@ -28,6 +28,10 @@ def main():
             raise RuntimeError('synthetic canonical setup failed')
         env = os.environ.copy()
         env.update(P8_HTTP_CONTAINER=container, P8_HTTP_DB=db)
+        # setup-python exports this path for its own binaries. The Deno test is
+        # intentionally limited to spawning docker and need not pass that
+        # runner-specific loader path to its child process.
+        env.pop('LD_LIBRARY_PATH', None)
         result = subprocess.run([
             'deno', 'test', '--no-config', '--no-lock', '--cached-only',
             '--allow-net=127.0.0.1', '--allow-run=docker',
@@ -47,6 +51,8 @@ def main():
                     removed = h.docker('rm', '-f', container)
                     if removed.returncode:
                         raise RuntimeError('Could not remove the owned disposable test container')
+            elif 'No such object' not in inspected.stderr:
+                raise RuntimeError('Could not verify cleanup of the disposable test container')
 
 
 if __name__ == '__main__':

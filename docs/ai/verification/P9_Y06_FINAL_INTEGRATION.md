@@ -125,7 +125,9 @@ Updated only the pgTAP scenario in `008_phase3_trip_cash_change_foundation.test.
 
 ### Deno webhook integration harness
 
-The old Deno job ran all tests without environment/process/network permissions or the target required by `http_integration_test.ts`. The test deliberately rejects anything except a network-none disposable container named `ridex-r06-x2-<12 hex>` and a cloned database named `r06_x2_test_<10 hex>`. CI now runs ordinary Edge Function unit tests while explicitly excluding that one integration file, then runs it through the existing `p8_a03_webhook_http_test.py` isolated harness. The harness applies all migrations, creates synthetic local-only fixtures, grants Deno only loopback networking, Docker execution, and the two required environment variables, and removes only the uniquely named container it created in `finally`. Startup timeout cleanup is also bounded to the UUID-named invocation container after confirming the disposable label and network-none mode. No hosted database, Stripe credential, or external financial service is used.
+The original failure was missing test target and permission setup. After adding the isolated harness, the latest run created a network-none container and applied all **51 migrations**, but Deno denied spawning `docker` because `setup-python` injected `LD_LIBRARY_PATH` into the environment inherited by the subprocess. The harness now removes only this runner-specific variable from Deno's child environment; its permissions remain limited to loopback networking, `docker`, and the two required test variables. No broader Deno environment permission is granted.
+
+The database job also exposed that direct `supabase test db` invocation of test 013 tries to create `auth.sessions`, which is forbidden in the local Supabase stack's protected `auth` schema. This test and the P9 pgTAP files use a disposable test-owned Auth schema fixture. CI now runs tests 008, 013, and P9-Y01–Y05 through the existing network-none PostgreSQL harness (`p9_y05_local_test.py`), whose bootstrap owns the synthetic `auth` schema; the suite replays all migrations twice and retains the exact RPC inventory assertion. The workflow keeps the ordinary Supabase D05 RLS test separate. The P9 harness now removes only its UUID-named disposable container in `finally`. No hosted database, Stripe credential, or external financial service is used.
 
 ### Verification and disposition
 
@@ -133,7 +135,7 @@ The old Deno job ran all tests without environment/process/network permissions o
 - Python syntax compilation for both webhook and shared disposable harness scripts: **passed**.
 - Existing offline activation-contract suite: **7/7 passed**.
 - `git diff --check`: **passed**.
-- Corrected database test 008 and the real HTTP/PostgreSQL integration: **NOT RUN locally**; Docker timed out during fresh container creation, and cleanup could not be confirmed because inspection/removal calls also timed out. No existing container was reused, stopped, or reset. The disposable HTTP harness and explicit 008/013/P9-Y01–Y05 pgTAP steps are now required in GitHub Actions for fresh execution.
+- Corrected database test 008 and the real HTTP/PostgreSQL integration: **NOT RUN locally**; Docker timed out during fresh container creation, and cleanup could not be confirmed because inspection/removal calls also timed out. No existing container was reused, stopped, or reset. Fresh CI on the current revision is required for both harnesses.
 - Previous full Flutter evidence remains 3,363 passed, 6 skipped, 0 failed; no Flutter files changed in Y09. Fresh Flutter and Android Actions for the new source revision are pending.
 - Team review remains outstanding. PR #179 stays Draft; no main merge or hosted deployment occurred.
 
