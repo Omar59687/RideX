@@ -1,66 +1,115 @@
-# P9-M01–M03 — Moath Driver & Admin UI handoff
+# P9-M01–M03 follow-up — Moath frontend alignment to Yousuf P9-Y05
 
-Branch: `feature/p9-moath-driver-admin`. This directory is **an offline-only
-feature foundation**, not an activated driver/admin application route.
+**Scope:** Offline-only feature contract, widgets, deterministic fakes and
+tests. This branch modifies `lib/features/p9_driver_admin/` and
+`test/p9_driver_admin/` only. Yousuf owns the actual Supabase adapter,
+session/role and route/provider composition, and any database changes.
+The feature is NOT yet a production/hosted integration.
 
-## Entry point
+## Exact Backend matching reference
 
-- `DriverAdminWorkspaceScreen` in `driver_admin_screen.dart`
-- `driverAdminControllerProvider` in `driver_admin_controller.dart`
-- Override `driverAdminSessionProvider` with the *currently authenticated*
-  actor ID and `driverAdminRepositoryProvider` with Yousuf's authorized adapter.
-- The default provider intentionally has no session and no network adapter.
-- When auth identity or role changes, dispose/recreate the feature's provider
-  scope or call `switchSession(null)`; never keep previous user's cache.
+Read these documents from Yousuf's `feature/p9-yousuf-backend` branch:
 
-## Abstract adapter contract
+- `docs/ai/verification/P9_Y05_ADMIN_CONTRACT.md`
+- `lib/features/p9_backend/admin_contract.dart`
+- `lib/features/p9_backend/supabase_admin_adapter.dart`
 
-`DriverAdminRepository` in `driver_admin_contract.dart`:
+This Moath frontend no longer sends numeric offsets, non-versioned decisions,
+or assumes a Cash amount belongs to a Trip.
 
-1. `readActor(actorId)` — authorized authenticated Driver/Admin identity.
-2. `readDriverProfile(driverId)` — Driver name, approval, and optional vehicle
-   fields; no synthetic rating or plate. Driver-only.
-3. `readApplications(adminId, offset, limit)` — Admin-only bounded list,
-   deterministic paging. `limit` is 1..20 in the fake.
-4. `reviewApplication(adminId, driverId, decision)` — active Admin-only
-   approve/reject of pending applications. May return conflict/unauthorized/
-   expired/unavailable. **This must be wired to trusted server decisions**, not
-   direct writes; never trust the UI's role or a caller-supplied actor ID.
-5. `readTrips(actorId, offset, limit)` — authorized Driver-owned or Admin-safe
-   Trip list. Status is `DriverTripLifecycleStatus`.
-6. `readTrip(actorId, tripId)` — authorized exact Trip detail. Include Cash
-   only if backed by a canonical authorized `CashPayment`; otherwise `null`.
+### Admin Driver applications
 
-Results: `DriverAdminSuccess<T>` or `DriverAdminDenied<T>` with typed
-`DriverAdminFailure` (unauthorized, expired, unavailable, conflict, notFound).
-No raw backend messages should enter UI text.
+- `DriverAdminRepository.readApplications(adminId, status, limit, cursor)`
+  maps to `AdminBackend.listApplications(adminId, status: status.name,
+  limit: limit, cursor: AdminCursor(cursor.createdAt, cursor.id))`.
+- Current frontend page size is 10. Backend accepts 1..50. Status is
+  **one of pending/approved/rejected**, not an invented all-status request.
+- UI filter tracks a single backend status and displays the loaded page
+  count only (not a claimed database total).
+- `DriverApplicationView` carries canonical Driver ID via `driver.id`,
+  display name/email/role/status, rejectionReason, createdAt (UTC),
+  updatedAt (UTC), and version (positive integer).
+- `DriverAdminCursor` is the keyset pair (created_at, driver_user_id),
+  sorted `created_at DESC, driver_user_id DESC`. No offsets or local
+  continuation snapshots should be used by production adapters.
+- `reviewApplication(adminId, driverId, expectedVersion, decision,
+  rejectionReason)` maps to `AdminBackend.decideApplication(adminId,
+  driverId, expectedVersion, 'approve'|'reject',
+  rejectionReason: reason)`. Reject demands 1..500 trimmed characters;
+  approve sends null and clears the prior reason.
+- `40001` -> `DriverAdminFailure.stale`; surface a Refresh action.
+  `validation`, `unauthorized`, `expired` and `unavailable`
+  are typed and cannot leak RPC error messages.
+- Offline fake increments version deterministically and rejects stale
+  versions. **No in-memory decision is a persisted approval.**
+- Backend re-review of approved/rejected Drivers is supported; do not
+  invent a pending-only state-machine restriction. Server still enforces
+  nonterminal Trip/approval safety constraints.
 
-## Unresolved backend mapping questions for Yousuf
+### Trips
 
-- Exact approved Admin driver-application list and decision RPC, its arguments,
-  state/version preconditions, and audit/idempotency requirements.
-- Which vehicle fields are authorized for Driver profile; where optional fields
-  are read from and whether a driver pending approval can read them.
-- Admin-safe Trip pagination/visibility, ordered cursor versus offset mapping,
-  status/route fields, and authorized Cash summary/amount presence.
-- On session expiration, hook app sign-out/redirect in shared route guards.
+- `DriverAdminTripView` fields align with `AdminTripRecord`: Trip ID,
+  Rider/Driver IDs, canonical lifecycle status, UTC created/updated,
+  optional completed/terminated timestamps, and version.
+- **Admin** list/detail maps to `AdminBackend.listTrips/getTrip`
+  with `AdminCursor(created_at, trip_id)` for 1..100 limit and bounded
+  nextCursor. There are no pickup/destination labels, coordinates, fare,
+  or Cash fields on this endpoint; UI must not invent them.
+- **Driver** list/detail must instead map through the existing authorized
+  Driver history reader (`DriverTripHistoryReader`) or a separately
+  authorized adapter: Y05's Admin RPCs are Admin-only. Driver history
+  lacks Rider ID, completed/terminated timestamps; these must remain
+  unavailable/nullable, never fabricated. Both pagination ordering and
+  status must be reconciled against the chosen Driver reader.
+- Reject cross-driver identity and stale sessions both before and after
+  awaits. The fake is scoped by driver ID; actual enforcement remains in
+  Yousuf's guarded adapter/database.
 
-Never display fake status, local review decisions, or Cash values as persisted.
-`AdminSanitizedPayment.fromCash` is reused only for a typed Cash object;
-payment, provider and idempotency identifiers are not displayed. Cash selected
-means unpaid. **No Cash transitions, payment writes, Card, Stripe, or production
-deployment.**
+### Admin Cash visibility
 
-## Offline acceptance
+- Cash **never** comes from `AdminTripRecord` or Trip completion status.
+- New `readCashPayments(adminId)` is Admin-only and maps to Y05
+  `AdminBackend.listCashPayments(adminId)` / the
+  `admin_recent_cash_payments` RPC.
+- Backend projection is only paymentId, optional tripId,
+  bookingRequestId, finalAmountFils, currency, cashStatus, version;
+  no Card rows or provider metadata.
+- Adapter maps *authorized persisted data* to
+  `DriverAdminCashView`, which constructs typed canonical
+  `CashPayment`. The UI uses only
+  `AdminSanitizedPayment.fromCash(cash.payment)` via
+  `AdminSanitizedPaymentCard`. IDs/provider values are not displayed.
+- Missing Cash data is **Unavailable**, not 0 JOD. `cashSelected`
+  is `Selected (unpaid)`, not `Paid`.
+- No payment mutation, cash collection or settlement is allowed here.
 
-Run from repo root with Flutter SDK:
+## Integration/authorization rules
 
-```bash
+- Entry point: `DriverAdminWorkspaceScreen`.
+- Default session: null. Default repository: unavailable (fail closed).
+- Supply `driverAdminSessionProvider` and
+  `driverAdminRepositoryProvider` overrides together from the guarded
+  authenticated scope. Invalidate/recreate on account/role/expiry change.
+- Do not trust a UI actor ID as proof of Admin/Driver authorization.
+  Check trusted auth ID, JWT session ID, role/block state and authorized
+  database output before and after each async call.
+- No shared routing/providers were changed on Moath's branch.
+- No Supabase/Stripe/Card/provider execution or hosted deployment.
+
+## Offline testing and delivery
+
+From a Flutter 3.41.2 environment:
+
+```powershell
 flutter pub get
 flutter test test/p9_driver_admin
 dart analyze lib/features/p9_driver_admin test/p9_driver_admin
+dart format --output=none --set-exit-if-changed lib/features/p9_driver_admin test/p9_driver_admin
+git diff --check
 ```
 
-Run the complete non-live suite after integration and document any existing
-baseline failures. The production route and Supabase wiring belong to Yousuf
-and must not be added on this branch.
+Record actual outcomes in the follow-up PR. Tests and analysis must be
+**executed**, not assumed from previously passing P9-M01–M03 results.
+Restore unrelated generated platform files and pubspec.lock after testing
+only when changed solely by dependency resolution. Do not merge to main
+until reviewed; Yousuf activates routes/providers after reconciliation.
