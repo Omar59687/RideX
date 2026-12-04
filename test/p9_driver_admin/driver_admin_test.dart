@@ -11,33 +11,37 @@ import 'package:ridex/features/p9_driver_admin/driver_admin_controller.dart';
 import 'package:ridex/features/p9_driver_admin/fake_driver_admin_repository.dart';
 
 const admin = AppUser(
-    id: 'admin-1',
-    name: 'Administrator',
-    email: 'admin@example.invalid',
-    role: RideRole.admin);
+  id: 'admin-1',
+  name: 'Administrator',
+  email: 'admin@example.invalid',
+  role: RideRole.admin,
+);
 const driver = AppUser(
-    id: 'driver-1',
-    name: 'Driver One',
-    email: 'driver@example.invalid',
-    role: RideRole.driver,
-    driverApprovalStatus: DriverApprovalStatus.pending);
+  id: 'driver-1',
+  name: 'Driver One',
+  email: 'driver@example.invalid',
+  role: RideRole.driver,
+  driverApprovalStatus: DriverApprovalStatus.pending,
+);
 const otherDriver = AppUser(
-    id: 'driver-2',
-    name: 'Driver Two',
-    email: 'other@example.invalid',
-    role: RideRole.driver,
-    driverApprovalStatus: DriverApprovalStatus.approved);
+  id: 'driver-2',
+  name: 'Driver Two',
+  email: 'other@example.invalid',
+  role: RideRole.driver,
+  driverApprovalStatus: DriverApprovalStatus.approved,
+);
 
 DriverAdminTripView trip(String id, String driverId, {DateTime? created}) {
   final when = created ?? DateTime.utc(2026, 12, 3);
   return DriverAdminTripView(
-      id: id,
-      riderId: 'rider-1',
-      driverId: driverId,
-      status: DriverTripLifecycleStatus.completed,
-      createdAt: when,
-      updatedAt: when,
-      version: 1);
+    id: id,
+    riderId: 'rider-1',
+    driverId: driverId,
+    status: DriverTripLifecycleStatus.completed,
+    createdAt: when,
+    updatedAt: when,
+    version: 1,
+  );
 }
 
 void main() {
@@ -47,26 +51,29 @@ void main() {
     controller.switchSession(driver.id);
     await controller.load();
     expect(controller.phase, DriverAdminPhase.ready);
-    expect(controller.profile?.driver.driverApprovalStatus,
-        DriverApprovalStatus.pending);
+    expect(
+      controller.profile?.driver.driverApprovalStatus,
+      DriverApprovalStatus.pending,
+    );
     expect(availableText(controller.profile?.vehicle?.plate), 'Unavailable');
     controller.dispose();
   });
 
   test('M01 blocked and unauthorized identities are rejected', () async {
     const blocked = AppUser(
-        id: 'blocked',
-        name: 'Blocked',
-        email: 'blocked@example.invalid',
-        role: RideRole.admin,
-        isBlocked: true);
+      id: 'blocked',
+      name: 'Blocked',
+      email: 'blocked@example.invalid',
+      role: RideRole.admin,
+      isBlocked: true,
+    );
     final repo = FakeDriverAdminRepository(actors: [driver, blocked]);
     expect(await repo.readActor('other'), isA<DriverAdminDenied<AppUser>>());
     expect(await repo.readActor('blocked'), isA<DriverAdminDenied<AppUser>>());
     final controller = DriverAdminController(repo);
     controller.switchSession('other');
     await controller.load();
-    expect(controller.phase, DriverAdminPhase.expired);
+    expect(controller.phase, DriverAdminPhase.unauthorized);
     controller.dispose();
   });
 
@@ -79,8 +86,11 @@ void main() {
 
   test('M02 version-aware approval increments the version', () async {
     final repo = FakeDriverAdminRepository(actors: [admin, driver]);
-    final before = await repo.readApplications(admin.id,
-        status: DriverApprovalStatus.pending, limit: 10);
+    final before = await repo.readApplications(
+      admin.id,
+      status: DriverApprovalStatus.pending,
+      limit: 10,
+    );
     final item =
         (before as DriverAdminSuccess<DriverAdminPage<DriverApplicationView>>)
             .value
@@ -88,45 +98,77 @@ void main() {
             .single;
     expect(item.version, 1);
     final result = await repo.reviewApplication(
-        admin.id, driver.id, item.version, DriverApprovalStatus.approved);
+      admin.id,
+      driver.id,
+      item.version,
+      DriverApprovalStatus.approved,
+    );
     final approved =
         (result as DriverAdminSuccess<DriverApplicationView>).value;
     expect(approved.version, 2);
     expect(approved.status, DriverApprovalStatus.approved);
     expect(approved.rejectionReason, isNull);
-    final pending = await repo.readApplications(admin.id,
-        status: DriverApprovalStatus.pending, limit: 10);
+    final pending = await repo.readApplications(
+      admin.id,
+      status: DriverApprovalStatus.pending,
+      limit: 10,
+    );
     expect(
-        (pending as DriverAdminSuccess<DriverAdminPage<DriverApplicationView>>)
-            .value
-            .items,
-        isEmpty);
+      (pending as DriverAdminSuccess<DriverAdminPage<DriverApplicationView>>)
+          .value
+          .items,
+      isEmpty,
+    );
   });
 
   test('M02 stale version is denied instead of overwriting', () async {
     final repo = FakeDriverAdminRepository(actors: [admin, driver]);
     await repo.reviewApplication(
-        admin.id, driver.id, 1, DriverApprovalStatus.approved);
+      admin.id,
+      driver.id,
+      1,
+      DriverApprovalStatus.approved,
+    );
     final stale = await repo.reviewApplication(
-        admin.id, driver.id, 1, DriverApprovalStatus.rejected,
-        rejectionReason: 'Old request');
-    expect((stale as DriverAdminDenied<DriverApplicationView>).reason,
-        DriverAdminFailure.stale);
+      admin.id,
+      driver.id,
+      1,
+      DriverApprovalStatus.rejected,
+      rejectionReason: 'Old request',
+    );
+    expect(
+      (stale as DriverAdminDenied<DriverApplicationView>).reason,
+      DriverAdminFailure.stale,
+    );
   });
 
   test('M02 rejection requires a reason and approval clears it', () async {
     final repo = FakeDriverAdminRepository(actors: [admin, driver]);
     final invalid = await repo.reviewApplication(
-        admin.id, driver.id, 1, DriverApprovalStatus.rejected);
-    expect((invalid as DriverAdminDenied<DriverApplicationView>).reason,
-        DriverAdminFailure.validation);
+      admin.id,
+      driver.id,
+      1,
+      DriverApprovalStatus.rejected,
+    );
+    expect(
+      (invalid as DriverAdminDenied<DriverApplicationView>).reason,
+      DriverAdminFailure.validation,
+    );
     final rejected = await repo.reviewApplication(
-        admin.id, driver.id, 1, DriverApprovalStatus.rejected,
-        rejectionReason: '  Missing licence documents  ');
+      admin.id,
+      driver.id,
+      1,
+      DriverApprovalStatus.rejected,
+      rejectionReason: '  Missing licence documents  ',
+    );
     final r = (rejected as DriverAdminSuccess<DriverApplicationView>).value;
     expect(r.rejectionReason, 'Missing licence documents');
     final approved = await repo.reviewApplication(
-        admin.id, driver.id, 2, DriverApprovalStatus.approved);
+      admin.id,
+      driver.id,
+      2,
+      DriverApprovalStatus.approved,
+    );
     final a = (approved as DriverAdminSuccess<DriverApplicationView>).value;
     expect(a.rejectionReason, isNull);
     expect(a.version, 3);
@@ -135,26 +177,34 @@ void main() {
   test('M02 non-admin cannot decide another Driver application', () async {
     final repo = FakeDriverAdminRepository(actors: [admin, driver]);
     expect(
-        await repo.reviewApplication(
-            driver.id, driver.id, 1, DriverApprovalStatus.approved),
-        isA<DriverAdminDenied<DriverApplicationView>>());
+      await repo.reviewApplication(
+        driver.id,
+        driver.id,
+        1,
+        DriverApprovalStatus.approved,
+      ),
+      isA<DriverAdminDenied<DriverApplicationView>>(),
+    );
   });
 
-  test('M02 controller handles stale decisions with refresh guidance',
-      () async {
-    final repo = FakeDriverAdminRepository(actors: [admin, driver]);
-    final controller = DriverAdminController(repo);
-    controller.switchSession(admin.id);
-    await controller.load();
-    repo.nextDecisionFailure = DriverAdminFailure.stale;
-    expect(
+  test(
+    'M02 controller handles stale decisions with refresh guidance',
+    () async {
+      final repo = FakeDriverAdminRepository(actors: [admin, driver]);
+      final controller = DriverAdminController(repo);
+      controller.switchSession(admin.id);
+      await controller.load();
+      repo.nextDecisionFailure = DriverAdminFailure.stale;
+      expect(
         await controller.reviewDriver(driver.id, DriverApprovalStatus.approved),
-        isFalse);
-    expect(controller.phase, DriverAdminPhase.ready);
-    expect(controller.actionError, contains('Refresh'));
-    expect(controller.applications.single.version, 1);
-    controller.dispose();
-  });
+        isFalse,
+      );
+      expect(controller.phase, DriverAdminPhase.ready);
+      expect(controller.actionError, contains('Refresh'));
+      expect(controller.applications.single.version, 1);
+      controller.dispose();
+    },
+  );
 
   test('M02 filtering approved applications after an approval', () async {
     final repo = FakeDriverAdminRepository(actors: [admin, driver]);
@@ -162,8 +212,9 @@ void main() {
     controller.switchSession(admin.id);
     await controller.load();
     expect(
-        await controller.reviewDriver(driver.id, DriverApprovalStatus.approved),
-        isTrue);
+      await controller.reviewDriver(driver.id, DriverApprovalStatus.approved),
+      isTrue,
+    );
     expect(controller.applications, isEmpty);
     await controller.setApplicationStatus(DriverApprovalStatus.approved);
     expect(controller.applications.single.version, 2);
@@ -187,26 +238,36 @@ void main() {
         otherDriver.id: timestamp,
       },
     );
-    final page1 = await repo.readApplications(admin.id,
-        status: DriverApprovalStatus.pending, limit: 1);
+    final page1 = await repo.readApplications(
+      admin.id,
+      status: DriverApprovalStatus.pending,
+      limit: 1,
+    );
     final first =
         (page1 as DriverAdminSuccess<DriverAdminPage<DriverApplicationView>>)
             .value;
     expect(first.items.single.driver.id, secondPending.id);
     expect(first.nextCursor, isNotNull);
-    final page2 = await repo.readApplications(admin.id,
-        status: DriverApprovalStatus.pending,
-        limit: 1,
-        cursor: first.nextCursor);
+    final page2 = await repo.readApplications(
+      admin.id,
+      status: DriverApprovalStatus.pending,
+      limit: 1,
+      cursor: first.nextCursor,
+    );
     final second =
         (page2 as DriverAdminSuccess<DriverAdminPage<DriverApplicationView>>)
             .value;
     expect(second.items.single.driver.id, driver.id);
     expect(second.nextCursor, isNull);
-    final invalid = await repo.readApplications(admin.id,
-        status: DriverApprovalStatus.pending, limit: 51);
-    expect(invalid,
-        isA<DriverAdminDenied<DriverAdminPage<DriverApplicationView>>>());
+    final invalid = await repo.readApplications(
+      admin.id,
+      status: DriverApprovalStatus.pending,
+      limit: 51,
+    );
+    expect(
+      invalid,
+      isA<DriverAdminDenied<DriverAdminPage<DriverApplicationView>>>(),
+    );
   });
 
   test('M03 Trips use canonical fields; Cash cannot be inferred', () async {
@@ -228,12 +289,18 @@ void main() {
             .value
             .items;
     expect(visible.map((t) => t.id).toList(), ['t1']);
-    expect(await repo.readTrip(driver.id, 't2'),
-        isA<DriverAdminDenied<DriverAdminTripView>>());
-    expect(await repo.readTrip(admin.id, 't2'),
-        isA<DriverAdminSuccess<DriverAdminTripView>>());
-    expect(await repo.readTrip(admin.id, 'unknown'),
-        isA<DriverAdminDenied<DriverAdminTripView>>());
+    expect(
+      await repo.readTrip(driver.id, 't2'),
+      isA<DriverAdminDenied<DriverAdminTripView>>(),
+    );
+    expect(
+      await repo.readTrip(admin.id, 't2'),
+      isA<DriverAdminSuccess<DriverAdminTripView>>(),
+    );
+    expect(
+      await repo.readTrip(admin.id, 'unknown'),
+      isA<DriverAdminDenied<DriverAdminTripView>>(),
+    );
   });
 
   test('M03 Trip keyset pagination advances without repeats', () async {
@@ -241,8 +308,11 @@ void main() {
       actors: [admin, driver],
       trips: [
         for (var i = 0; i < 24; i++)
-          trip('t${i.toString().padLeft(2, '0')}', driver.id,
-              created: DateTime.utc(2026, 12, 3)),
+          trip(
+            't${i.toString().padLeft(2, '0')}',
+            driver.id,
+            created: DateTime.utc(2026, 12, 3),
+          ),
       ],
     );
     final controller = DriverAdminController(repo);
@@ -261,13 +331,14 @@ void main() {
 
   test('M03 canonical Cash only comes from separate Admin read', () async {
     final cash = DriverAdminCashView(
-        paymentId: 'pay-1',
-        bookingRequestId: 'booking-1',
-        tripId: 't1',
-        finalAmountFils: 4200,
-        currency: 'JOD',
-        status: CashPaymentStatus.cashSelected,
-        version: 1);
+      paymentId: 'pay-1',
+      bookingRequestId: 'booking-1',
+      tripId: 't1',
+      finalAmountFils: 4200,
+      currency: 'JOD',
+      status: CashPaymentStatus.cashSelected,
+      version: 1,
+    );
     final repo = FakeDriverAdminRepository(
       actors: [admin, driver],
       trips: [trip('t1', driver.id)],
@@ -286,7 +357,9 @@ void main() {
 
   test('session expiry wipes all prior visible information', () async {
     final repo = FakeDriverAdminRepository(
-        actors: [driver], trips: [trip('t1', driver.id)]);
+      actors: [driver],
+      trips: [trip('t1', driver.id)],
+    );
     final controller = DriverAdminController(repo);
     controller.switchSession(driver.id);
     await controller.load();
