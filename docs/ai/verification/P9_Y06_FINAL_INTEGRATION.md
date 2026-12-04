@@ -98,3 +98,15 @@ All Flutter tests below ran serially on the local checkout.
 - No Y07 regression remains locally. Phase 9 is technically ready for a reviewed PR to `main`; final merge readiness still depends on a fresh CI run and normal team review. Do not treat the unrelated Card-only or Deno permission failures as passing checks.
 
 **Final P9-Y07 status: PASS. Phase 9 local regression status: PASS; external CI refresh/review remains pending.**
+
+## P9-Y08 Final PR and CI Verification
+
+- Draft PR: [#179 — feat(p9): complete authenticated Phase 9 integration](https://github.com/Omar59687/RideX/pull/179). Base is `main`; head is `feature/p9-yousuf-backend`.
+- PR source SHA at creation: `fe9bf17f752cfdfbd8cf969d6071eaa8837ad202`. Target/main SHA and merge base: `2a6d3d1fd3fd256bf61ca466ceae47a2db3d547e`. Git reports no local merge-tree conflicts; PR metadata reported mergeable. The branch contains 19 commits since main, including Y01–Y07.
+- PR #174 and draft PR #178 by Sanad remain open and unchanged. Their Notifications/Ratings source is incorporated here. Recommendation: keep both open pending Sanad/team review, then have the owners agree on supersession after #179's review and checks; do not merge or close them automatically.
+- Initial PR #179 Actions at head `fe9bf17` started: Flutter offline tests, Phase 7 cloud validation, and Phase 7 Android integration build were all `in_progress` when checked. These are not yet passing results. They were triggered before this Y08 documentation update; the pushed documentation commit will trigger fresh checks on its new head.
+- New isolated database replay attempt: **BLOCKED** before database startup because Docker timed out after 60 seconds creating the disposable Postgres container. This is an environment capacity/startup timeout, not a test result. The previous two-pass 51-migration replay and 508 focused pgTAP assertions remain prior local evidence only.
+- PR is intentionally **Draft** while the latest head's checks and team review are pending. No reviewers had yet submitted a review at the last check. Sanad's GitHub login is known from PR #174; Moath's distinct reviewer login was not established from the available PR metadata.
+- The branch and `main` were not merged. No hosted database, production deployment, Card/Stripe activation, or paid resource was used.
+
+**P9-Y08 readiness: PENDING.** Local regression evidence is green, but final merge readiness requires fresh Actions on the latest PR head and team review. Do not convert the draft to ready or merge without that evidence and approval.
