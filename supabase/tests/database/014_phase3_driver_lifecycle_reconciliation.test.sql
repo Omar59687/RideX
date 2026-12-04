@@ -2,6 +2,7 @@ begin;
 
 create extension if not exists pgtap with schema extensions;
 select no_plan();
+create table auth.sessions(id uuid primary key, user_id uuid not null, not_after timestamptz);
 
 insert into auth.users (instance_id, id, aud, role, email, encrypted_password, email_confirmed_at, raw_app_meta_data, raw_user_meta_data, created_at, updated_at, confirmation_token, email_change, email_change_token_new, recovery_token)
 values
@@ -10,10 +11,12 @@ values
   ('00000000-0000-0000-0000-000000000000', 'a4000000-0000-0000-0000-000000000003', 'authenticated', 'authenticated', 'admin-014@example.com', '', now(), '{"provider":"email","providers":["email"]}', '{"display_name":"Admin"}', now(), now(), '', '', '', '');
 update public.users set role = 'admin' where id = 'a4000000-0000-0000-0000-000000000003';
 delete from public.rider_profiles where user_id = 'a4000000-0000-0000-0000-000000000003';
+insert into auth.sessions(id,user_id) values ('a4000000-0000-4000-8000-000000000003','a4000000-0000-0000-0000-000000000003');
 
 set local role authenticated;
 select set_config('request.jwt.claim.sub', 'a4000000-0000-0000-0000-000000000003', true);
 select set_config('request.jwt.claim.role', 'authenticated', true);
+select set_config('request.jwt.claims', '{"sub":"a4000000-0000-0000-0000-000000000003","role":"authenticated","session_id":"a4000000-0000-4000-8000-000000000003","exp":4102444800}', true);
 select lives_ok($$select public.admin_promote_user_to_driver('a4000000-0000-0000-0000-000000000002')$$, 'promotion creates a Driver');
 select is((select state::text from public.driver_availability where driver_id = 'a4000000-0000-0000-0000-000000000002'), 'offline', 'promotion creates canonical offline availability');
 select lives_ok($$select public.admin_approve_driver('a4000000-0000-0000-0000-000000000002')$$, 'approval reconciles availability');
@@ -47,6 +50,7 @@ reset role;
 set local role authenticated;
 select set_config('request.jwt.claim.sub', 'a4000000-0000-0000-0000-000000000003', true);
 select set_config('request.jwt.claim.role', 'authenticated', true);
+select set_config('request.jwt.claims', '{"sub":"a4000000-0000-0000-0000-000000000003","role":"authenticated","session_id":"a4000000-0000-4000-8000-000000000003","exp":4102444800}', true);
 select lives_ok($$select public.admin_reject_driver('a4000000-0000-0000-0000-000000000002', 'Documents incomplete')$$, 'rejection succeeds');
 select is((select state::text from public.driver_availability where driver_id = 'a4000000-0000-0000-0000-000000000002'), 'offline', 'rejection clears availability references');
 select lives_ok($$select public.admin_set_user_blocked('a4000000-0000-0000-0000-000000000002', true, 'Safety review')$$, 'blocking succeeds');

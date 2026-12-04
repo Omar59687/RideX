@@ -16,6 +16,12 @@ values
   ('00000000-0000-0000-0000-000000000000', 'f9000000-0000-0000-0000-000000000002', 'authenticated', 'authenticated', 'driver-019@example.com', '', now(), '{}', '{"display_name":"Driver"}', now(), now(), '', '', '', ''),
   ('00000000-0000-0000-0000-000000000000', 'f9000000-0000-0000-0000-000000000003', 'authenticated', 'authenticated', 'admin-019@example.com', '', now(), '{}', '{"display_name":"Admin"}', now(), now(), '', '', '', ''),
   ('00000000-0000-0000-0000-000000000000', 'f9000000-0000-0000-0000-000000000004', 'authenticated', 'authenticated', 'blocked-019@example.com', '', now(), '{}', '{"display_name":"Blocked"}', now(), now(), '', '', '', '');
+create table auth.sessions(id uuid primary key, user_id uuid not null, not_after timestamptz);
+insert into auth.sessions(id,user_id) values
+ ('f9000000-0000-0000-0000-000000000101','f9000000-0000-0000-0000-000000000001'),
+ ('f9000000-0000-0000-0000-000000000102','f9000000-0000-0000-0000-000000000002'),
+ ('f9000000-0000-0000-0000-000000000103','f9000000-0000-0000-0000-000000000003'),
+ ('f9000000-0000-0000-0000-000000000104','f9000000-0000-0000-0000-000000000004');
 update public.users set role = 'driver' where id = 'f9000000-0000-0000-0000-000000000002';
 update public.users set role = 'admin' where id = 'f9000000-0000-0000-0000-000000000003';
 update public.users set is_blocked = true where id = 'f9000000-0000-0000-0000-000000000004';
@@ -33,6 +39,7 @@ insert into public.payment_attempts (payment_id, type, status, requested_amount_
 set local role authenticated;
 select set_config('request.jwt.claim.sub', 'f9000000-0000-0000-0000-000000000001', true);
 select set_config('request.jwt.claim.role', 'authenticated', true);
+select set_config('request.jwt.claims','{"sub":"f9000000-0000-0000-0000-000000000001","role":"authenticated","session_id":"f9000000-0000-0000-0000-000000000101","exp":4102444800}',true);
 select is((select amount_fils from public.user_payment_summary('f9200000-0000-0000-0000-000000000005')), 1000, 'Rider receives the safe Payment summary');
 select is((select count(*) from public.user_payment_attempt_summaries('f9200000-0000-0000-0000-000000000005')), 1::bigint, 'Rider receives PaymentAttempt summaries');
 select is_empty($$select provider_name from public.payments where id = 'f9200000-0000-0000-0000-000000000005'$$, 'Rider cannot read provider-sensitive Payment columns directly');
@@ -44,6 +51,7 @@ reset role;
 set local role authenticated;
 select set_config('request.jwt.claim.sub', 'f9000000-0000-0000-0000-000000000002', true);
 select set_config('request.jwt.claim.role', 'authenticated', true);
+select set_config('request.jwt.claims','{"sub":"f9000000-0000-0000-0000-000000000002","role":"authenticated","session_id":"f9000000-0000-0000-0000-000000000102","exp":4102444800}',true);
 select throws_ok($$select public.user_payment_summary('f9200000-0000-0000-0000-000000000005')$$, 'P0002', 'Payment was not found.', 'assigned Driver cannot read Payment summaries');
 reset role;
 

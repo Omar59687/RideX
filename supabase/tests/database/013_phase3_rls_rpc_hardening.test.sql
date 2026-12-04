@@ -74,14 +74,15 @@ select is(
      and coalesce(array_to_string(functions.proconfig, ','), '') not in ('search_path=""', 'search_path=')),
   0::bigint, 'public and private functions use an empty search path'
 );
--- Current authorized backend inventory, including Phase 6 additions. Match all
--- signatures before checking privileges so missing, unexpected or overloaded
--- RPCs cannot hide behind a matching count or a privilege-filtered query.
--- The fenced recorder was added by migration 20261028140221; no new grant is
--- authorized by this test. Production dispatch remains outside this contract.
+-- Current authorized backend inventory. The exact set covers functions that
+-- the service role can execute. Disabled caller-asserted helpers are excluded
+-- from this RPC set and are checked separately below. Match all signatures so
+-- missing, unexpected, or overloaded service RPCs cannot hide behind a count.
 create temporary table expected_backend_rpcs (signature regprocedure primary key);
 insert into expected_backend_rpcs(signature) values
+  ('public.backend_acquire_test_webhook_admission()'),
   ('public.backend_apply_trip_fare_adjustment(uuid,integer,integer)'),
+  ('public.backend_card_matching_enabled()'),
   ('public.backend_calculate_fare_quote(uuid,integer,integer,integer,text)'),
   ('public.backend_claim_stripe_test_preparation(uuid,uuid,uuid,uuid,integer,integer,text)'),
   ('public.backend_complete_payment_attempt(uuid,payment_attempt_status,text,text)'),
@@ -95,22 +96,42 @@ insert into expected_backend_rpcs(signature) values
   ('public.backend_find_nearby_driver_candidates(uuid,integer,integer,integer)'),
   ('public.backend_issue_receipt(uuid)'),
   ('public.backend_lock_fare_quote(uuid,integer,integer)'),
+  ('public.backend_inspect_quarantined_test_event(text)'),
   ('public.backend_price_trip_change_request(uuid,integer,integer,integer,text)'),
   ('public.backend_price_trip_change_request_remaining(uuid,integer,integer,integer,integer,integer,text)'),
   ('public.backend_purge_expired_driver_locations()'),
+  ('public.backend_prepare_card_authorization_for_session(uuid,uuid,bigint,uuid,uuid,integer,integer,text)'),
+  ('public.backend_quarantine_test_webhook(text,text,text,text,uuid,uuid,uuid,integer,text)'),
   ('public.backend_read_stripe_test_preparation(uuid,uuid)'),
   ('public.backend_record_payment_attempt(uuid,payment_attempt_type,integer,text,text)'),
   ('public.backend_record_processed_webhook_event(text,text,uuid)'),
   ('public.backend_record_refund_attempt(uuid,text,text)'),
   ('public.backend_record_stripe_test_preparation(uuid,uuid,text)'),
   ('public.backend_record_stripe_test_preparation_fenced(uuid,uuid,text)'),
+  ('public.backend_release_test_webhook_admission(uuid)'),
   ('public.backend_transition_payment(uuid,integer,cash_payment_status,card_payment_status)');
 select results_eq(
   $$select functions.oid from pg_proc as functions
     where functions.pronamespace = 'public'::regnamespace
-      and starts_with(functions.proname, 'backend_') order by functions.oid$$,
+      and starts_with(functions.proname, 'backend_')
+      and has_function_privilege('service_role', functions.oid, 'execute')
+    order by functions.oid$$,
   $$select signature::oid from expected_backend_rpcs order by signature::oid$$,
   'backend RPC signatures exactly match the authorized inventory'
+);
+create temporary table expected_disabled_backend_rpcs (
+  signature regprocedure primary key
+);
+insert into expected_disabled_backend_rpcs(signature) values
+  ('public.backend_prepare_card_command(uuid,uuid,uuid,integer,integer,text,text,text)');
+select results_eq(
+  $$select functions.oid from pg_proc as functions
+    where functions.pronamespace = 'public'::regnamespace
+      and starts_with(functions.proname, 'backend_')
+      and not has_function_privilege('service_role', functions.oid, 'execute')
+    order by functions.oid$$,
+  $$select signature::oid from expected_disabled_backend_rpcs order by signature::oid$$,
+  'disabled backend helpers exactly match the locked inventory'
 );
 select ok(
   (select bool_and(
@@ -120,6 +141,14 @@ select ok(
     and not has_function_privilege('authenticated', signature::oid, 'execute')
   ) from expected_backend_rpcs),
   'every expected backend RPC is executable only by service_role among API roles'
+);
+select ok(
+  to_regprocedure('public.backend_prepare_card_command(uuid,uuid,uuid,integer,integer,text,text,text)') is not null
+  and not has_function_privilege('service_role', 'public.backend_prepare_card_command(uuid,uuid,uuid,integer,integer,text,text,text)', 'execute')
+  and not has_function_privilege('public', 'public.backend_prepare_card_command(uuid,uuid,uuid,integer,integer,text,text,text)', 'execute')
+  and not has_function_privilege('anon', 'public.backend_prepare_card_command(uuid,uuid,uuid,integer,integer,text,text,text)', 'execute')
+  and not has_function_privilege('authenticated', 'public.backend_prepare_card_command(uuid,uuid,uuid,integer,integer,text,text,text)', 'execute'),
+  'caller-asserted Card helper remains present but disabled for all API roles'
 );
 select ok(not has_schema_privilege('authenticated', 'private', 'USAGE'), 'clients cannot resolve private helpers');
 select ok(not has_function_privilege('authenticated', 'private.refresh_driver_rating_aggregate()', 'execute'), 'rating aggregate helper is private');
@@ -135,6 +164,13 @@ values
   ('00000000-0000-0000-0000-000000000000', 'd1000000-0000-0000-0000-000000000011', 'authenticated', 'authenticated', 'hardening-driver@example.com', '', now(), '{"provider":"email","providers":["email"]}', '{"display_name":"Hardening Driver"}', now(), now(), '', '', '', ''),
   ('00000000-0000-0000-0000-000000000000', 'd1000000-0000-0000-0000-000000000020', 'authenticated', 'authenticated', 'hardening-admin@example.com', '', now(), '{"provider":"email","providers":["email"]}', '{"display_name":"Hardening Admin"}', now(), now(), '', '', '', ''),
   ('00000000-0000-0000-0000-000000000000', 'd1000000-0000-0000-0000-000000000030', 'authenticated', 'authenticated', 'hardening-blocked@example.com', '', now(), '{"provider":"email","providers":["email"]}', '{"display_name":"Hardening Blocked"}', now(), now(), '', '', '', '');
+create table auth.sessions(id uuid primary key,user_id uuid not null,not_after timestamptz);
+insert into auth.sessions(id,user_id) values
+ ('d1000000-0000-0000-0000-000000000101','d1000000-0000-0000-0000-000000000001'),
+ ('d1000000-0000-0000-0000-000000000102','d1000000-0000-0000-0000-000000000002'),
+ ('d1000000-0000-0000-0000-000000000111','d1000000-0000-0000-0000-000000000011'),
+ ('d1000000-0000-0000-0000-000000000120','d1000000-0000-0000-0000-000000000020'),
+ ('d1000000-0000-0000-0000-000000000130','d1000000-0000-0000-0000-000000000030');
 update public.users set role = 'driver' where id = 'd1000000-0000-0000-0000-000000000011';
 update public.users set role = 'admin' where id = 'd1000000-0000-0000-0000-000000000020';
 update public.users set is_blocked = true where id = 'd1000000-0000-0000-0000-000000000030';
@@ -165,6 +201,8 @@ values ('d1200000-0000-0000-0000-000000000005', 'd1200000-0000-0000-0000-0000000
 set local role authenticated;
 select set_config('request.jwt.claim.sub', 'd1000000-0000-0000-0000-000000000001', true);
 select set_config('request.jwt.claim.role', 'authenticated', true);
+select set_config('request.jwt.claims','{"sub":"d1000000-0000-0000-0000-000000000001","role":"authenticated","session_id":"d1000000-0000-0000-0000-000000000101","exp":4102444800}',true);
+select set_config('request.jwt.claims','{"sub":"d1000000-0000-0000-0000-000000000001","role":"authenticated","session_id":"d1000000-0000-0000-0000-000000000101","exp":4102444800}',true);
 select lives_ok($$select public.rider_create_rating('d1200000-0000-0000-0000-000000000004', 5::smallint, 'Excellent', '["safe_driver"]'::jsonb)$$, 'first Rating succeeds');
 reset role;
 select is((select rating_average from public.driver_profiles where user_id = 'd1000000-0000-0000-0000-000000000011'), 5.00::numeric, 'first Rating initializes the trusted average');
@@ -172,13 +210,15 @@ select is((select rating_count from public.driver_profiles where user_id = 'd100
 set local role authenticated;
 select set_config('request.jwt.claim.sub', 'd1000000-0000-0000-0000-000000000001', true);
 select set_config('request.jwt.claim.role', 'authenticated', true);
-select lives_ok($$select public.rider_create_rating('d1200000-0000-0000-0000-000000000004', 5::smallint, ' Excellent ', '["safe_driver"]'::jsonb)$$, 'identical normalized Rating retry returns the existing row');
-select throws_ok($$select public.rider_create_rating('d1200000-0000-0000-0000-000000000004', 4::smallint, 'Excellent', '["safe_driver"]'::jsonb)$$, '55000', 'Rating retry does not match the existing Rating.', 'mismatched Rating retry fails closed');
+select set_config('request.jwt.claims','{"sub":"d1000000-0000-0000-0000-000000000001","role":"authenticated","session_id":"d1000000-0000-0000-0000-000000000101","exp":4102444800}',true);
+select throws_ok($$select public.rider_create_rating('d1200000-0000-0000-0000-000000000004', 5::smallint, ' Excellent ', '["safe_driver"]'::jsonb)$$, 'PT409', 'rating_duplicate', 'identical retry is rejected as duplicate');
+select throws_ok($$select public.rider_create_rating('d1200000-0000-0000-0000-000000000004', 4::smallint, 'Excellent', '["safe_driver"]'::jsonb)$$, 'PT409', 'rating_duplicate', 'different-score retry is rejected as duplicate');
 reset role;
 select is((select rating_count from public.driver_profiles where user_id = 'd1000000-0000-0000-0000-000000000011'), 1, 'Rating retries do not double-count');
 set local role authenticated;
 select set_config('request.jwt.claim.sub', 'd1000000-0000-0000-0000-000000000002', true);
 select set_config('request.jwt.claim.role', 'authenticated', true);
+select set_config('request.jwt.claims','{"sub":"d1000000-0000-0000-0000-000000000002","role":"authenticated","session_id":"d1000000-0000-0000-0000-000000000102","exp":4102444800}',true);
 select lives_ok($$select public.rider_create_rating('d1200000-0000-0000-0000-000000000014', 3::smallint, null, '[]'::jsonb)$$, 'second Rating succeeds');
 reset role;
 select is((select rating_average from public.driver_profiles where user_id = 'd1000000-0000-0000-0000-000000000011'), 4.00::numeric, 'multiple Ratings refresh the trusted average');
@@ -187,9 +227,10 @@ select is((select rating_count from public.driver_profiles where user_id = 'd100
 set local role authenticated;
 select set_config('request.jwt.claim.sub', 'd1000000-0000-0000-0000-000000000001', true);
 select set_config('request.jwt.claim.role', 'authenticated', true);
+select set_config('request.jwt.claims','{"sub":"d1000000-0000-0000-0000-000000000001","role":"authenticated","session_id":"d1000000-0000-0000-0000-000000000101","exp":4102444800}',true);
 select lives_ok($$select public.user_create_help_request('trip', 'Late pickup', 'The driver arrived late.', 'normal', 'd1200000-0000-0000-0000-000000000004', 'd1200000-0000-0000-0000-000000000005', 'hardening-help')$$, 'same HelpRequest payload is repeat-safe');
 select lives_ok($$select public.user_create_help_request(' trip ', ' Late pickup ', ' The driver arrived late. ', 'normal', 'd1200000-0000-0000-0000-000000000004', 'd1200000-0000-0000-0000-000000000005', ' hardening-help ')$$, 'normalized HelpRequest retry is repeat-safe');
-select throws_ok($$select public.user_create_help_request('trip', 'Different subject', 'The driver arrived late.', 'normal', 'd1200000-0000-0000-0000-000000000004', 'd1200000-0000-0000-0000-000000000005', 'hardening-help')$$, '55000', 'HelpRequest retry does not match the existing HelpRequest.', 'mismatched HelpRequest retry fails closed');
+select throws_ok($$select public.user_create_help_request('trip', 'Different subject', 'The driver arrived late.', 'normal', 'd1200000-0000-0000-0000-000000000004', 'd1200000-0000-0000-0000-000000000005', 'hardening-help')$$, 'PT409', 'help_request_idempotency_conflict', 'mismatched HelpRequest retry fails closed');
 select is((select count(*) from public.help_requests), 1::bigint, 'HelpRequest mismatch cannot create or mutate a request');
 reset role;
 
@@ -209,9 +250,10 @@ select throws_ok($$select private.write_audit_record(null, 'unsafe.audit', null,
 set local role authenticated;
 select set_config('request.jwt.claim.sub', 'd1000000-0000-0000-0000-000000000030', true);
 select set_config('request.jwt.claim.role', 'authenticated', true);
+select set_config('request.jwt.claims','{"sub":"d1000000-0000-0000-0000-000000000030","role":"authenticated","session_id":"d1000000-0000-0000-0000-000000000130","exp":4102444800}',true);
 select is((select count(*) from public.ratings), 0::bigint, 'blocked users receive no Rating rows');
 select is((select count(*) from public.notifications), 0::bigint, 'blocked users receive no Notification rows');
-select throws_ok($$select public.user_create_help_request('other', 'Blocked', 'No access.', 'normal')$$, '42501', 'Only a non-blocked Rider or Driver can create help requests.', 'blocked users cannot execute guarded commands');
+select throws_ok($$select public.user_create_help_request('other', 'Blocked', 'No access.', 'normal')$$, '42501', 'Active non-blocked Rider or Driver session required.', 'blocked users cannot execute guarded commands');
 reset role;
 set local role anon;
 select throws_ok($$select count(*) from public.trips$$, '42501', null, 'anonymous users cannot read Phase 3 participant data');

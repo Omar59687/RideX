@@ -24,6 +24,7 @@ class RouteNames {
   static const tripCompletion = 'tripCompletion';
   static const rating = 'rating';
   static const riderProfile = 'riderProfile';
+  static const riderProfileHelp = 'riderProfileHelp';
   static const driverProfile = 'driverProfile';
   static const tripHistory = 'tripHistory';
   static const tripDetails = 'tripDetails';
@@ -35,4 +36,11 @@ class RouteNames {
   static const driverArrival = 'driverArrival';
   static const driverTrip = 'driverTrip';
   static const driverCanonicalTrip = 'driverCanonicalTrip';
+  static const driverAdminWorkspace = 'driverAdminWorkspace';
+  static const adminDriverAdminWorkspace = 'adminDriverAdminWorkspace';
+  static const riderEngagementNotifications = 'riderEngagementNotifications';
+  static const driverEngagementNotifications = 'driverEngagementNotifications';
+  static const riderRatingHistory = 'riderRatingHistory';
+  static const driverRatingHistory = 'driverRatingHistory';
+  static const p9RatingSubmission = 'p9RatingSubmission';
 }

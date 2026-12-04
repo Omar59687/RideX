@@ -242,7 +242,10 @@ select throws_ok($$update public.trip_status_events set reason_code = 'rewritten
 select throws_ok($$delete from public.trip_status_events where sequence = 1$$, '55000', 'Trip status events are append-only.', 'trusted writers cannot delete events');
 select throws_ok($$update public.trips set destination = '{"latitude":31,"longitude":36}' where status = 'completed'$$, '55000', 'Terminal Trips are immutable.', 'terminal Trip snapshots cannot be changed');
 
--- Reuse Driver Two to prove Card route/fare immutability and Admin termination.
+-- Card matching is disabled in the Cash-only graduation scope. Keep the Card
+-- booking/offer fixture to prove the gate fails closed without creating a Trip,
+-- payment, or audit event. Card lifecycle/payment assertions cannot be reached
+-- until Card is explicitly enabled by a separate product decision.
 insert into public.driver_match_offers (
   id, booking_request_id, fare_quote_id, driver_id, vehicle_id, radius_meters
 ) values (
@@ -253,82 +256,23 @@ insert into public.driver_match_offers (
 set local role authenticated;
 select set_config('request.jwt.claim.sub', '50000000-0000-0000-0000-000000000012', true);
 select set_config('request.jwt.claim.role', 'authenticated', true);
-select lives_ok($$select public.driver_transition_trip('54000000-0000-0000-0000-000000000003', 'accepted', 1, 'accept-card')$$, 'Driver accepts Card Trip');
 select throws_ok(
-  $$select public.driver_transition_trip((select id from public.trips where payment_method = 'card'), 'driverArriving', 1, 'card-arriving-before-auth')$$,
-  '55000', 'Card Trip progression requires a verified authorized Payment.',
-  'Card Driver cannot start arriving before verified authorization'
+  $$select public.driver_transition_trip('54000000-0000-0000-0000-000000000003', 'accepted', 1, 'accept-card')$$,
+  '55000', 'Card matching is disabled.',
+  'Driver cannot accept a Card offer while matching is disabled'
 );
+select is((select status::text from public.driver_match_offers where id = '54000000-0000-0000-0000-000000000003'), 'offered', 'denied Card acceptance leaves offer unchanged');
+select is((select version from public.driver_match_offers where id = '54000000-0000-0000-0000-000000000003'), 1, 'denied Card acceptance does not advance offer version');
+select is((select count(*) from public.trips where booking_request_id = '52000000-0000-0000-0000-000000000002'), 0::bigint, 'denied Card acceptance creates no Trip');
+select is((select count(*) from public.payments where booking_request_id = '52000000-0000-0000-0000-000000000002'), 0::bigint, 'denied Card acceptance creates no Payment');
 reset role;
-select public.backend_record_payment_attempt(
-  (select id from public.payments where trip_id = (select id from public.trips where payment_method = 'card')),
-  'initialAuthorization', 2500, '008-card-auth', 'provider'
-);
-select public.backend_complete_payment_attempt(
-  (select id from public.payment_attempts where idempotency_key = '008-card-auth'),
-  'succeeded', '008-card-provider-auth'
-);
-select public.backend_transition_payment(
-  (select id from public.payments where trip_id = (select id from public.trips where payment_method = 'card')),
-  1, null, 'cardPaymentAuthorized'
-);
-set local role authenticated;
-select set_config('request.jwt.claim.sub', '50000000-0000-0000-0000-000000000012', true);
-select set_config('request.jwt.claim.role', 'authenticated', true);
-select lives_ok($$select public.driver_transition_trip((select id from public.trips where payment_method = 'card'), 'driverArriving', 1, 'card-arriving')$$, 'Card Driver starts arriving');
-select lives_ok($$select public.driver_transition_trip((select id from public.trips where payment_method = 'card'), 'driverArrived', 2, 'card-arrived')$$, 'Card Driver arrives');
-select lives_ok($$select public.driver_transition_trip((select id from public.trips where payment_method = 'card'), 'inProgress', 3, 'card-start')$$, 'Card Trip starts');
-reset role;
-set local role authenticated;
-select set_config('request.jwt.claim.sub', '50000000-0000-0000-0000-000000000001', true);
-select set_config('request.jwt.claim.role', 'authenticated', true);
-select throws_ok(
-  $$select public.rider_create_trip_change_request(
-    (select id from public.trips where payment_method = 'card'), 4,
-    '{"latitude":32.03,"longitude":36.03}', '[]', null
-  )$$, '55000', 'In-progress Trip changes are Cash-only.', 'Card Trips reject in-progress route changes'
-);
-reset role;
-select throws_ok(
-  $$update public.trips set current_fare_fils = current_fare_fils + 50 where payment_method = 'card'$$,
-  '55000', 'Card Trip route and fare snapshots are fixed.', 'Card fare cannot be adjusted even by a trusted table writer'
-);
 
 set local role authenticated;
 select set_config('request.jwt.claim.sub', '50000000-0000-0000-0000-000000000020', true);
 select set_config('request.jwt.claim.role', 'authenticated', true);
-select is((select count(*) from public.trips), 2::bigint, 'non-blocked Admin has restricted Trip read access');
-select throws_ok(
-  $$select public.admin_terminate_trip(
-    (select id from public.trips where payment_method = 'card'), 4,
-    'cancelledByAdmin', 'safety_exception'
-  )$$,
-  '55000',
-  'Card Payment requires a verified current-cycle void before cancellation.',
-  'Admin Card termination fails closed before provider reconciliation'
-);
-select is(
-  (select status::text from public.trips where payment_method = 'card'),
-  'inProgress',
-  'failed Admin Card termination leaves the Trip unchanged'
-);
+select is((select count(*) from public.trips), 1::bigint, 'non-blocked Admin has restricted Trip read access and sees only the Cash Trip');
 reset role;
-select throws_ok(
-  $$select public.backend_transition_payment(
-    (select id from public.payments where trip_id = (select id from public.trips where payment_method = 'card')),
-    2, null, 'paymentCancelled'
-  )$$,
-  '55000', 'Payment cancellation requires a terminal cancelled Trip.',
-  'trusted Payment service cannot cancel Card while Trip remains active'
-);
-select is(
-  (select status::text from public.trips where payment_method = 'card'),
-  'inProgress',
-  'blocked Payment cancellation leaves active Card Trip unchanged'
-);
-reset role;
-select is((select current_fare_fils from public.trips where payment_method = 'card'), 2500, 'Admin termination does not create a partial Card charge');
-select is((select status::text from public.trips where payment_method = 'card'), 'inProgress', 'blocked Admin termination preserves the active Trip state');
+select is((select count(*) from public.audit_records where action = 'trip.accepted' and request_context ->> 'match_offer_id' = '54000000-0000-0000-0000-000000000003'), 0::bigint, 'denied Card acceptance creates no audit event');
 
 set local role authenticated;
 select set_config('request.jwt.claim.sub', '50000000-0000-0000-0000-000000000002', true);
@@ -384,7 +328,7 @@ select is(
   ) and array_to_string(proconfig, ',') in ('search_path=""', 'search_path=')),
   8::bigint, 'all public Checkpoint 3.4 command functions have empty search paths'
 );
-select is((select count(*) from public.audit_records where action = 'trip.accepted'), 2::bigint, 'Trip acceptance is audited once per Trip despite replay');
+select is((select count(*) from public.audit_records where action = 'trip.accepted'), 1::bigint, 'Cash Trip acceptance is audited once and denied Card acceptance is not audited');
 select is((select count(*) from public.audit_records where action = 'trip.terminated_by_admin'), 0::bigint, 'blocked Admin termination creates no terminal audit record');
 
 select * from finish();

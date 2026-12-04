@@ -1,4 +1,3 @@
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -6,6 +5,7 @@ import 'package:ridex/core/models/app_user.dart';
 import 'package:ridex/core/models/driver_approval_status.dart';
 import 'package:ridex/core/models/ride_role.dart';
 import 'package:ridex/core/providers/session_providers.dart';
+import 'package:ridex/features/driver_flow/domain/driver_completion_handoff.dart';
 import 'package:ridex/features/driver_flow/application/driver_completion_handoff_controller.dart';
 import 'package:ridex/features/driver_flow/presentation/providers/driver_completion_handoff_provider.dart';
 import 'package:ridex/features/driver_flow/presentation/screens/driver_completion_status_screen.dart';
@@ -32,7 +32,9 @@ void main() {
   ) async {
     await tester.pumpWidget(
       ProviderScope(
-        overrides: [sessionControllerProvider.overrideWith(_ApprovedDriverSession.new)],
+        overrides: [
+          sessionControllerProvider.overrideWith(_ApprovedDriverSession.new)
+        ],
         child: const MaterialApp(
           home: DriverCompletionStatusScreen(tripId: f.tripId),
         ),
@@ -64,7 +66,7 @@ void main() {
       connected: connected,
       authorityInvalidations: invalidations,
     );
-    addTearDown(controller.dispose);
+    // The auto-dispose provider owns the injected controller.
     addTearDown(connected.dispose);
     addTearDown(invalidations.dispose);
 
@@ -104,7 +106,7 @@ void main() {
       connected: connected,
       authorityInvalidations: invalidations,
     );
-    addTearDown(controller.dispose);
+    // The auto-dispose provider owns the injected controller.
     addTearDown(connected.dispose);
     addTearDown(invalidations.dispose);
 
@@ -139,7 +141,7 @@ void main() {
       connected: connected,
       authorityInvalidations: invalidations,
     );
-    addTearDown(controller.dispose);
+    // The auto-dispose provider owns the injected controller.
     addTearDown(connected.dispose);
     addTearDown(invalidations.dispose);
     const foreignTrip = 'a9000000-0000-4000-8000-000000000099';

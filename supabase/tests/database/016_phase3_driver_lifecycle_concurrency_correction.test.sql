@@ -1,6 +1,7 @@
 create extension if not exists dblink with schema extensions;
 
 select no_plan();
+create table auth.sessions(id uuid primary key, user_id uuid not null, not_after timestamptz);
 
 create or replace function pg_temp.wait_for_lock(target_pid integer)
 returns boolean
@@ -48,6 +49,13 @@ begin
   perform extensions.dblink_exec(
     connection_name,
     'set request.jwt.claim.role = ''authenticated'''
+  );
+  perform extensions.dblink_exec(
+    connection_name,
+    format('set request.jwt.claims = %L', jsonb_build_object(
+      'sub', subject_id::text, 'role', 'authenticated',
+      'session_id', subject_id::text, 'exp', 4102444800
+    )::text)
   );
   perform extensions.dblink_exec(connection_name, 'set statement_timeout = ''10s''');
   perform extensions.dblink_exec(connection_name, 'set lock_timeout = ''8s''');
@@ -108,6 +116,10 @@ where id between 'b6000000-0000-0000-0000-000000000002'
   and 'b6000000-0000-0000-0000-000000000006';
 update public.users set role = 'admin'
 where id = 'b6000000-0000-0000-0000-000000000007';
+insert into auth.sessions(id,user_id)
+select id,id from public.users
+where id between 'b6000000-0000-0000-0000-000000000001'
+  and 'b6000000-0000-0000-0000-000000000007';
 delete from public.rider_profiles
 where user_id between 'b6000000-0000-0000-0000-000000000002'
   and 'b6000000-0000-0000-0000-000000000007';

@@ -17,6 +17,11 @@ void main() {
 
     test('feature UI does not import provider SDKs directly', () {
       for (final file in _dartFilesUnder('lib/features')) {
+        // The Yousuf-owned P9 backend namespace is an explicit infrastructure
+        // boundary; feature presentation and contracts remain SDK-neutral.
+        if (_supabaseInfrastructureFiles.contains(_relativePath(file))) {
+          continue;
+        }
         final directives = _providerDirectives(file);
         expect(directives, isEmpty, reason: _relativePath(file));
       }
@@ -136,6 +141,11 @@ const _supabaseInfrastructureFiles = {
   // The R03 receipt RPC remains inside this verified infrastructure adapter.
   'lib/core/repositories/supabase_driver_cash_completion_composition.dart',
   'lib/core/repositories/supabase_profile_repository.dart',
+  // Phase 8 explicit read adapters; both keep provider SDK usage out of
+  // presentation and use authenticated, scoped database reads.
+  'lib/core/repositories/supabase_driver_trip_history_repository.dart',
+  'lib/core/repositories/supabase_rider_history_summary_repository.dart',
+  'lib/features/rider_payments/data/supabase_rider_financial_reader.dart',
   'lib/core/services/driver_location/supabase_driver_location_service.dart',
   'lib/core/services/driver_location/supabase_driver_tracking_connection.dart',
   'lib/core/services/fare/supabase_fare_lock_reader.dart',
@@ -145,9 +155,23 @@ const _supabaseInfrastructureFiles = {
   'lib/core/services/supabase/profile_service.dart',
   'lib/core/services/supabase/supabase_client_provider.dart',
   'lib/core/services/supabase/supabase_initialization_provenance.dart',
-    // P7-D02/D04: authenticated, read-only Realtime infrastructure adapters.
+  // P7-D02/D04: authenticated, read-only Realtime infrastructure adapters.
   'lib/core/services/trips/supabase_trip_realtime_source.dart',
   'lib/core/services/trips/supabase_rider_trip_location_source.dart',
+  // P9-Y01 concrete adapter; presentation contracts remain SDK-neutral.
+  'lib/features/p9_backend/supabase_rider_profile_adapter.dart',
+  // P9-Y02 through Y05 adapters are concrete infrastructure; feature
+  // presentation contracts remain SDK-neutral.
+  'lib/features/p9_backend/supabase_notification_adapter.dart',
+  'lib/features/p9_backend/supabase_rating_adapter.dart',
+  'lib/features/p9_backend/supabase_help_request_adapter.dart',
+  'lib/features/p9_backend/supabase_admin_adapter.dart',
+  'lib/features/p9_backend/supabase_driver_admin_bridge.dart',
+  // P9-Y06B bridges bind Sanad's presentation API to authenticated backend
+  // adapters and resolve role/session state from Supabase infrastructure.
+  'lib/features/p9_backend/engagement_actor_source.dart',
+  'lib/features/p9_backend/supabase_engagement_notification_bridge.dart',
+  'lib/features/p9_backend/supabase_trip_rating_bridge.dart',
 };
 
 Iterable<File> _dartFilesUnder(String relativeDirectory) {

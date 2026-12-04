@@ -12,6 +12,15 @@ values
   ('00000000-0000-0000-0000-000000000000', 'c1000000-0000-0000-0000-000000000020', 'authenticated', 'authenticated', 'support-admin@example.com', '', now(), '{"provider":"email","providers":["email"]}', '{"display_name":"Support Admin"}', now(), now(), '', '', '', ''),
   ('00000000-0000-0000-0000-000000000000', 'c1000000-0000-0000-0000-000000000021', 'authenticated', 'authenticated', 'support-other-admin@example.com', '', now(), '{"provider":"email","providers":["email"]}', '{"display_name":"Other Admin"}', now(), now(), '', '', '', ''),
   ('00000000-0000-0000-0000-000000000000', 'c1000000-0000-0000-0000-000000000030', 'authenticated', 'authenticated', 'support-blocked@example.com', '', now(), '{"provider":"email","providers":["email"]}', '{"display_name":"Blocked Rider"}', now(), now(), '', '', '', '');
+create table auth.sessions(id uuid primary key, user_id uuid not null, not_after timestamptz);
+insert into auth.sessions(id,user_id) values
+ ('c1000000-0000-0000-0000-000000000101','c1000000-0000-0000-0000-000000000001'),
+ ('c1000000-0000-0000-0000-000000000102','c1000000-0000-0000-0000-000000000002'),
+ ('c1000000-0000-0000-0000-000000000111','c1000000-0000-0000-0000-000000000011'),
+ ('c1000000-0000-0000-0000-000000000112','c1000000-0000-0000-0000-000000000012'),
+ ('c1000000-0000-0000-0000-000000000120','c1000000-0000-0000-0000-000000000020'),
+ ('c1000000-0000-0000-0000-000000000121','c1000000-0000-0000-0000-000000000021'),
+ ('c1000000-0000-0000-0000-000000000130','c1000000-0000-0000-0000-000000000030');
 update public.users set role = 'driver' where id in ('c1000000-0000-0000-0000-000000000011', 'c1000000-0000-0000-0000-000000000012');
 update public.users set role = 'admin' where id in ('c1000000-0000-0000-0000-000000000020', 'c1000000-0000-0000-0000-000000000021');
 update public.users set is_blocked = true where id = 'c1000000-0000-0000-0000-000000000030';
@@ -53,33 +62,37 @@ select ok((select relrowsecurity from pg_class where oid = 'public.help_requests
 set local role authenticated;
 select set_config('request.jwt.claim.sub', 'c1000000-0000-0000-0000-000000000001', true);
 select set_config('request.jwt.claim.role', 'authenticated', true);
+select set_config('request.jwt.claims', '{"sub":"c1000000-0000-0000-0000-000000000001","role":"authenticated","session_id":"c1000000-0000-0000-0000-000000000101","exp":4102444800}', true);
 select lives_ok($$select public.rider_create_rating('c1200000-0000-0000-0000-000000000004', 5::smallint, 'Excellent trip', '["clean_car","safe_driver"]'::jsonb)$$, 'completed Trip Rider creates a Rating');
 select is((select count(*) from public.ratings), 1::bigint, 'Rider reads submitted rating');
 select is((select ratee_user_id from public.ratings), 'c1000000-0000-0000-0000-000000000011'::uuid, 'assigned Driver is the only ratee');
-select lives_ok($$select public.rider_create_rating('c1200000-0000-0000-0000-000000000004', 5::smallint, 'Excellent trip', '["clean_car","safe_driver"]'::jsonb)$$, 'duplicate rating is repeat-safe');
-select is((select count(*) from public.ratings), 1::bigint, 'repeat-safe Rating does not duplicate');
-select throws_ok($$select public.rider_create_rating('c1200000-0000-0000-0000-000000000004', 0::smallint, null, '[]'::jsonb)$$, '22023', 'Rating score or feedback tags are invalid.', 'score below one is denied');
-select throws_ok($$select public.rider_create_rating('c1200000-0000-0000-0000-000000000004', 6::smallint, null, '[]'::jsonb)$$, '22023', 'Rating score or feedback tags are invalid.', 'score above five is denied');
+select throws_ok($$select public.rider_create_rating('c1200000-0000-0000-0000-000000000004', 5::smallint, 'Excellent trip', '["clean_car","safe_driver"]'::jsonb)$$, 'PT409', 'rating_duplicate', 'duplicate Rating is rejected with a conflict');
+select is((select count(*) from public.ratings), 1::bigint, 'rejected duplicate does not create another Rating');
+select throws_ok($$select public.rider_create_rating('c1200000-0000-0000-0000-000000000004', 0::smallint, null, '[]'::jsonb)$$, '22023', 'Rating score is invalid.', 'score below one is denied');
+select throws_ok($$select public.rider_create_rating('c1200000-0000-0000-0000-000000000004', 6::smallint, null, '[]'::jsonb)$$, '22023', 'Rating score is invalid.', 'score above five is denied');
 select throws_ok($$select public.rider_create_rating('c1200000-0000-0000-0000-000000000004', 5::smallint, repeat('x', 1001), '[]'::jsonb)$$, '22023', 'Rating comment is invalid.', 'rating comment is bounded');
-select throws_ok($$select public.rider_create_rating('c1200000-0000-0000-0000-000000000004', 5::smallint, null, '["bad tag"]'::jsonb)$$, '22023', 'Rating score or feedback tags are invalid.', 'rating tags are structurally validated');
+select throws_ok($$select public.rider_create_rating('c1200000-0000-0000-0000-000000000004', 5::smallint, null, '["bad tag"]'::jsonb)$$, '22023', 'Rating feedback tags are invalid.', 'rating tags are structurally validated');
 select throws_ok($$insert into public.ratings (trip_id, rater_user_id, ratee_user_id, score) values ('c1200000-0000-0000-0000-000000000014', auth.uid(), 'c1000000-0000-0000-0000-000000000012', 5)$$, '42501', null, 'direct Rating insert is denied');
 select throws_ok($$update public.ratings set score = 1$$, '42501', null, 'direct Rating update is denied');
 reset role;
 set local role authenticated;
 select set_config('request.jwt.claim.sub', 'c1000000-0000-0000-0000-000000000002', true);
 select set_config('request.jwt.claim.role', 'authenticated', true);
+select set_config('request.jwt.claims', '{"sub":"c1000000-0000-0000-0000-000000000002","role":"authenticated","session_id":"c1000000-0000-0000-0000-000000000102","exp":4102444800}', true);
 select throws_ok($$select public.rider_create_rating('c1200000-0000-0000-0000-000000000004', 5::smallint, null, '[]'::jsonb)$$, '42501', 'Only the completed Trip Rider can create this Rating.', 'wrong Rider is denied');
 select throws_ok($$select public.rider_create_rating('c1200000-0000-0000-0000-000000000014', 5::smallint, null, '[]'::jsonb)$$, '42501', 'Only the completed Trip Rider can create this Rating.', 'non-completed Trip is denied');
 reset role;
 set local role authenticated;
 select set_config('request.jwt.claim.sub', 'c1000000-0000-0000-0000-000000000011', true);
 select set_config('request.jwt.claim.role', 'authenticated', true);
+select set_config('request.jwt.claims', '{"sub":"c1000000-0000-0000-0000-000000000011","role":"authenticated","session_id":"c1000000-0000-0000-0000-000000000111","exp":4102444800}', true);
 select is((select count(*) from public.ratings), 1::bigint, 'Driver reads received Rating only');
-select throws_ok($$select public.rider_create_rating('c1200000-0000-0000-0000-000000000004', 5::smallint, null, '[]'::jsonb)$$, '42501', 'Only a non-blocked Rider can manage bookings.', 'Driver-to-Rider ratings are impossible');
+select throws_ok($$select public.rider_create_rating('c1200000-0000-0000-0000-000000000004', 5::smallint, null, '[]'::jsonb)$$, '42501', 'Active non-blocked Rider session required.', 'Driver-to-Rider ratings are impossible');
 reset role;
 set local role authenticated;
 select set_config('request.jwt.claim.sub', 'c1000000-0000-0000-0000-000000000020', true);
 select set_config('request.jwt.claim.role', 'authenticated', true);
+select set_config('request.jwt.claims', '{"sub":"c1000000-0000-0000-0000-000000000020","role":"authenticated","session_id":"c1000000-0000-0000-0000-000000000120","exp":4102444800}', true);
 select is((select count(*) from public.ratings), 1::bigint, 'Admin has Rating moderation visibility');
 reset role;
 
@@ -91,6 +104,7 @@ reset role;
 set local role authenticated;
 select set_config('request.jwt.claim.sub', 'c1000000-0000-0000-0000-000000000001', true);
 select set_config('request.jwt.claim.role', 'authenticated', true);
+select set_config('request.jwt.claims', '{"sub":"c1000000-0000-0000-0000-000000000001","role":"authenticated","session_id":"c1000000-0000-0000-0000-000000000101","exp":4102444800}', true);
 select is((select count(*) from public.notifications), 1::bigint, 'recipient reads own notification');
 select throws_ok($$select public.backend_create_notification(auth.uid(), 'test', 'Title', 'Body')$$, '42501', null, 'notification creation is backend-only');
 select lives_ok($$select public.user_mark_notification_read((select id from public.notifications))$$, 'recipient marks notification read');
@@ -101,22 +115,25 @@ reset role;
 set local role authenticated;
 select set_config('request.jwt.claim.sub', 'c1000000-0000-0000-0000-000000000002', true);
 select set_config('request.jwt.claim.role', 'authenticated', true);
+select set_config('request.jwt.claims', '{"sub":"c1000000-0000-0000-0000-000000000002","role":"authenticated","session_id":"c1000000-0000-0000-0000-000000000102","exp":4102444800}', true);
 select is((select count(*) from public.notifications), 0::bigint, 'notification cross-user reads are isolated');
-select throws_ok($$select public.user_mark_notification_read((select id from public.notifications limit 1))$$, '42501', 'Notification does not belong to this user.', 'cross-user mark-read is denied');
+select throws_ok($$select public.user_mark_notification_read((select id from public.notifications limit 1))$$, '42501', 'Notification is unavailable to this user.', 'cross-user mark-read is denied');
 reset role;
 set local role authenticated;
 select set_config('request.jwt.claim.sub', 'c1000000-0000-0000-0000-000000000020', true);
 select set_config('request.jwt.claim.role', 'authenticated', true);
+select set_config('request.jwt.claims', '{"sub":"c1000000-0000-0000-0000-000000000020","role":"authenticated","session_id":"c1000000-0000-0000-0000-000000000120","exp":4102444800}', true);
 select is((select count(*) from public.notifications), 1::bigint, 'Admin has restricted notification visibility');
 reset role;
 
 set local role authenticated;
 select set_config('request.jwt.claim.sub', 'c1000000-0000-0000-0000-000000000001', true);
 select set_config('request.jwt.claim.role', 'authenticated', true);
+select set_config('request.jwt.claims', '{"sub":"c1000000-0000-0000-0000-000000000001","role":"authenticated","session_id":"c1000000-0000-0000-0000-000000000101","exp":4102444800}', true);
 select lives_ok($$select public.user_create_help_request('trip', 'Late pickup', 'The driver arrived late.', 'normal', 'c1200000-0000-0000-0000-000000000004', 'c1200000-0000-0000-0000-000000000005', 'help-1')$$, 'Rider creates own linked HelpRequest');
 select lives_ok($$select public.user_create_help_request('trip', 'Late pickup', 'The driver arrived late.', 'normal', 'c1200000-0000-0000-0000-000000000004', 'c1200000-0000-0000-0000-000000000005', 'help-1')$$, 'HelpRequest creation is idempotent');
 select is((select count(*) from public.help_requests), 1::bigint, 'HelpRequest idempotency prevents duplicates');
-select throws_ok($$select public.user_create_help_request('trip', repeat('x', 161), 'Message', 'normal')$$, '23514', null, 'HelpRequest fields are bounded');
+select throws_ok($$select public.user_create_help_request('trip', repeat('x', 161), 'Message', 'normal')$$, '22023', 'HelpRequest fields are invalid.', 'HelpRequest fields are bounded');
 select throws_ok($$select public.user_create_help_request('trip', 'Other trip', 'Message', 'normal', 'c1200000-0000-0000-0000-000000000014')$$, '42501', 'Help request Trip must belong to the requester.', 'unrelated Trip is rejected');
 select throws_ok($$insert into public.help_requests (requester_user_id, category_code, subject, message) values (auth.uid(), 'trip', 'Direct', 'Direct write')$$, '42501', null, 'direct HelpRequest insert is denied');
 select is((select count(*) from public.help_requests), 1::bigint, 'Rider reads own HelpRequest');
@@ -124,6 +141,7 @@ reset role;
 set local role authenticated;
 select set_config('request.jwt.claim.sub', 'c1000000-0000-0000-0000-000000000011', true);
 select set_config('request.jwt.claim.role', 'authenticated', true);
+select set_config('request.jwt.claims', '{"sub":"c1000000-0000-0000-0000-000000000011","role":"authenticated","session_id":"c1000000-0000-0000-0000-000000000111","exp":4102444800}', true);
 select lives_ok($$select public.user_create_help_request('safety', 'Safety concern', 'I need support.', 'high', 'c1200000-0000-0000-0000-000000000004', null, 'driver-help-1')$$, 'Driver creates own HelpRequest');
 select throws_ok($$select public.user_create_help_request('payment', 'Payment issue', 'I cannot access this payment.', 'normal', null, 'c1200000-0000-0000-0000-000000000005')$$, '42501', 'Help request Payment must belong to the requester.', 'Driver cannot link a Rider-only Payment');
 select is((select count(*) from public.help_requests), 1::bigint, 'Driver reads only own HelpRequest');
@@ -131,12 +149,14 @@ reset role;
 set local role authenticated;
 select set_config('request.jwt.claim.sub', 'c1000000-0000-0000-0000-000000000002', true);
 select set_config('request.jwt.claim.role', 'authenticated', true);
+select set_config('request.jwt.claims', '{"sub":"c1000000-0000-0000-0000-000000000002","role":"authenticated","session_id":"c1000000-0000-0000-0000-000000000102","exp":4102444800}', true);
 select is((select count(*) from public.help_requests), 0::bigint, 'HelpRequest cross-user reads are isolated');
 select throws_ok($$select public.admin_assign_help_request('c1300000-0000-0000-0000-000000000001', 1, auth.uid())$$, '42501', 'Only a non-blocked Admin can manage Drivers.', 'non-Admin assignment is denied');
 reset role;
 set local role authenticated;
 select set_config('request.jwt.claim.sub', 'c1000000-0000-0000-0000-000000000020', true);
 select set_config('request.jwt.claim.role', 'authenticated', true);
+select set_config('request.jwt.claims', '{"sub":"c1000000-0000-0000-0000-000000000020","role":"authenticated","session_id":"c1000000-0000-0000-0000-000000000120","exp":4102444800}', true);
 select lives_ok($$select public.admin_assign_help_request((select id from public.help_requests where requester_user_id = 'c1000000-0000-0000-0000-000000000001'), 1, 'c1000000-0000-0000-0000-000000000021')$$, 'Admin assigns open HelpRequest');
 select throws_ok($$select public.admin_resolve_help_request((select id from public.help_requests where requester_user_id = 'c1000000-0000-0000-0000-000000000001'), 1, 'Resolved')$$, '40001', 'Help request version is stale.', 'stale HelpRequest version is denied');
 select throws_ok($$select public.admin_resolve_help_request((select id from public.help_requests where requester_user_id = 'c1000000-0000-0000-0000-000000000001'), 2, '')$$, '22023', 'A bounded resolution summary is required.', 'resolution summary is required');
@@ -149,8 +169,9 @@ select is((select count(*) from public.audit_records where action in ('help_requ
 set local role authenticated;
 select set_config('request.jwt.claim.sub', 'c1000000-0000-0000-0000-000000000030', true);
 select set_config('request.jwt.claim.role', 'authenticated', true);
-select throws_ok($$select public.user_create_help_request('other', 'Blocked', 'No access.', 'normal')$$, '42501', 'Only a non-blocked Rider or Driver can create help requests.', 'blocked user is denied HelpRequest access');
-select throws_ok($$select public.user_mark_notification_read('c1300000-0000-0000-0000-000000000001')$$, '42501', 'Only a non-blocked authenticated user can read notifications.', 'blocked user is denied notification access');
+select set_config('request.jwt.claims', '{"sub":"c1000000-0000-0000-0000-000000000030","role":"authenticated","session_id":"c1000000-0000-0000-0000-000000000130","exp":4102444800}', true);
+select throws_ok($$select public.user_create_help_request('other', 'Blocked', 'No access.', 'normal')$$, '42501', 'Active non-blocked Rider or Driver session required.', 'blocked user is denied HelpRequest access');
+select throws_ok($$select public.user_mark_notification_read('c1300000-0000-0000-0000-000000000001')$$, '42501', 'Active authenticated session required.', 'blocked user is denied notification access');
 reset role;
 set local role anon;
 select throws_ok($$select public.rider_create_rating('c1200000-0000-0000-0000-000000000004', 5::smallint, null, '[]'::jsonb)$$, '42501', null, 'anonymous Rating creation is denied');

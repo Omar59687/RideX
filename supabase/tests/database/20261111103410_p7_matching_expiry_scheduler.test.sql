@@ -38,5 +38,5 @@ select is((select count(*) from public.audit_records where action='matching.offe
 select ok(has_function_privilege('service_role','public.backend_expire_due_booking_matches(integer)','execute'),'service role may execute RPC');
 select ok(not has_function_privilege('authenticated','public.backend_expire_due_booking_matches(integer)','execute'),'authenticated cannot execute RPC');
 select ok(not has_function_privilege('anon','public.backend_expire_due_booking_matches(integer)','execute'),'anon cannot execute RPC');
-select is((select count(*) from supabase_migrations.schema_migrations),36::bigint,'complete migration chain present');
+select is((select count(*) from supabase_migrations.schema_migrations),51::bigint,'complete migration chain present');
 select * from finish(); rollback;

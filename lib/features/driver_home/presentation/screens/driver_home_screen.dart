@@ -95,6 +95,18 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen> {
                 builder: (_) => const DriverAvailabilityScreen())),
             icon: const Icon(Icons.tune)),
         IconButton(
+            tooltip: 'Driver workspace',
+            onPressed: () => context.push('/driver/admin'),
+            icon: const Icon(Icons.dashboard_outlined)),
+        IconButton(
+            tooltip: 'Persistent notifications',
+            onPressed: () => context.push('/driver/notifications'),
+            icon: const Icon(Icons.notifications_active_outlined)),
+        IconButton(
+            tooltip: 'Trip rating history',
+            onPressed: () => context.push('/driver/ratings'),
+            icon: const Icon(Icons.star_outline)),
+        IconButton(
             onPressed: () => context.push('/notifications'),
             icon: const Icon(Icons.notifications_none_rounded))
       ],

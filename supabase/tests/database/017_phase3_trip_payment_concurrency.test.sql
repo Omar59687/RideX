@@ -236,62 +236,16 @@ select is(
   'Cash completion replay cannot duplicate the Receipt'
 );
 
-insert into test_trips values (2, pg_temp.assign_trip(2));
+-- Card offers are retained as fixtures, but cannot create lifecycle Trips in
+-- the Cash-only scope. Verify exact rejection and absence of partial records.
 select throws_ok(
-  format(
-    $$select pg_temp.driver_transition(%L, 'driverArriving', 1, '017-card-denied')$$,
-    (select trip_id from test_trips where sequence_number = 2)
-  ),
-  '55000',
-  'Card Trip progression requires a verified authorized Payment.',
-  'Card progression is denied before verified authorization'
+  $$select pg_temp.assign_trip(2)$$,
+  '55000', 'Card matching is disabled.',
+  'Card matching gate rejects Trip assignment'
 );
-
-select public.backend_record_payment_attempt(
-  (select id from public.payments
-   where trip_id = (select trip_id from test_trips where sequence_number = 2)),
-  'initialAuthorization', 2000, '017-card-auth', 'provider'
-);
-select public.backend_complete_payment_attempt(
-  (select id from public.payment_attempts where idempotency_key = '017-card-auth'),
-  'succeeded', '017-provider-auth'
-);
-select public.backend_transition_payment(
-  (select id from public.payments
-   where trip_id = (select trip_id from test_trips where sequence_number = 2)),
-  1, null, 'cardPaymentAuthorized'
-);
-select lives_ok(
-  format(
-    $$select pg_temp.driver_transition(%L, 'driverArriving', 1, '017-card-arriving')$$,
-    (select trip_id from test_trips where sequence_number = 2)
-  ),
-  'Card progression succeeds after verified authorization'
-);
-select pg_temp.driver_transition(
-  (select trip_id from test_trips where sequence_number = 2),
-  'driverArrived', 2, '017-card-arrived'
-);
-select pg_temp.driver_transition(
-  (select trip_id from test_trips where sequence_number = 2),
-  'inProgress', 3, '017-card-progress'
-);
-select pg_temp.driver_transition(
-  (select trip_id from test_trips where sequence_number = 2),
-  'completed', 4, '017-card-complete'
-);
-select is(
-  (select card_status::text from public.payments
-   where trip_id = (select trip_id from test_trips where sequence_number = 2)),
-  'cardPaymentAuthorized',
-  'Card Trip completion does not fabricate Capture settlement'
-);
-select is(
-  (select count(*) from public.receipts
-   where trip_id = (select trip_id from test_trips where sequence_number = 2)),
-  0::bigint,
-  'Card Trip completion does not fabricate a paid Receipt'
-);
+select is((select count(*) from public.trips where booking_request_id = 'c7200000-0000-0000-0000-000000000002'), 0::bigint, 'rejected Card assignment creates no Trip');
+select is((select count(*) from public.payments where booking_request_id = 'c7200000-0000-0000-0000-000000000002'), 0::bigint, 'rejected Card assignment creates no Payment');
+select is((select count(*) from public.audit_records where action = 'trip.accepted' and request_context ->> 'match_offer_id' = 'c7400000-0000-0000-0000-000000000002'), 0::bigint, 'rejected Card assignment creates no acceptance audit');
 
 insert into test_trips values (3, pg_temp.assign_trip(3));
 select pg_temp.as_user('c7000000-0000-0000-0000-000000000001');
@@ -305,66 +259,18 @@ select is(
   'Rider cancellation atomically cancels a Cash Payment'
 );
 
-insert into test_trips values (4, pg_temp.assign_trip(4));
-select pg_temp.as_user('c7000000-0000-0000-0000-000000000001');
-select public.rider_cancel_trip(
-  (select trip_id from test_trips where sequence_number = 4), 1, 'changed_mind'
-);
-select is(
-  (select card_status::text from public.payments
-   where trip_id = (select trip_id from test_trips where sequence_number = 4)),
-  'paymentCancelled',
-  'Rider cancellation atomically cancels an unauthorised Card Payment'
-);
-
-insert into test_trips values (5, pg_temp.assign_trip(5));
-select public.backend_record_payment_attempt(
-  (select id from public.payments
-   where trip_id = (select trip_id from test_trips where sequence_number = 5)),
-  'initialAuthorization', 2000, '017-cancel-auth', 'provider'
-);
-select public.backend_complete_payment_attempt(
-  (select id from public.payment_attempts where idempotency_key = '017-cancel-auth'),
-  'succeeded', '017-cancel-provider-auth'
-);
-select public.backend_transition_payment(
-  (select id from public.payments
-   where trip_id = (select trip_id from test_trips where sequence_number = 5)),
-  1, null, 'cardPaymentAuthorized'
-);
-select pg_temp.as_user('c7000000-0000-0000-0000-000000000001');
 select throws_ok(
-  format(
-    $$select public.rider_cancel_trip(%L, 1, 'changed_mind')$$,
-    (select trip_id from test_trips where sequence_number = 5)
-  ),
-  '55000',
-  'Card Payment requires a verified current-cycle void before cancellation.',
-  'Authorized Card cancellation fails closed pending provider reconciliation'
+  $$select pg_temp.assign_trip(4)$$,
+  '55000', 'Card matching is disabled.',
+  'second Card offer remains unavailable in Cash-only scope'
 );
-select is(
-  (select status::text from public.trips
-   where id = (select trip_id from test_trips where sequence_number = 5)),
-  'accepted',
-  'Failed Card cancellation rolls back the Trip transition'
+select is((select count(*) from public.trips where booking_request_id = 'c7200000-0000-0000-0000-000000000004'), 0::bigint, 'second rejected Card offer creates no Trip');
+select throws_ok(
+  $$select pg_temp.assign_trip(5)$$,
+  '55000', 'Card matching is disabled.',
+  'third Card offer remains unavailable in Cash-only scope'
 );
-select public.backend_record_payment_attempt(
-  (select id from public.payments
-    where trip_id = (select trip_id from test_trips where sequence_number = 5)),
-  'voidAuthorization', 2000, '017-cancel-void', 'provider'
-);
-select public.backend_complete_payment_attempt(
-  (select id from public.payment_attempts where idempotency_key = '017-cancel-void'),
-  'succeeded', '017-cancel-provider-void'
-);
-select pg_temp.as_user('c7000000-0000-0000-0000-000000000001');
-select lives_ok(
-  format(
-    $$select public.rider_cancel_trip(%L, 1, 'changed_mind')$$,
-    (select trip_id from test_trips where sequence_number = 5)
-  ),
-  'Card Trip cancellation succeeds after verified provider release'
-);
+select is((select count(*) from public.payments where booking_request_id = 'c7200000-0000-0000-0000-000000000005'), 0::bigint, 'third rejected Card offer creates no Payment');
 
 insert into test_trips values (6, pg_temp.assign_trip(6));
 select pg_temp.as_user('c7000000-0000-0000-0000-000000000003');
