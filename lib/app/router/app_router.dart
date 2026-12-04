@@ -46,6 +46,8 @@ import 'package:ridex/features/trips/presentation/screens/rider_active_trip_scre
 import 'package:ridex/features/trips/presentation/screens/canonical_rider_trip_screen.dart';
 import 'package:ridex/features/trips/presentation/screens/trip_completion_screen.dart';
 import 'package:ridex/features/p9_backend/p9_rider_profile_help_route.dart';
+import 'package:ridex/features/p9_backend/p9_driver_admin_route.dart';
+import 'package:ridex/core/models/ride_role.dart';
 
 final appRouterProvider = Provider<GoRouter>((ref) {
   return GoRouter(
@@ -93,6 +95,12 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           path: '/admin',
           name: RouteNames.admin,
           builder: (_, __) => const AdminPlaceholderScreen()),
+      GoRoute(
+        path: '/admin/driver-admin',
+        name: RouteNames.adminDriverAdminWorkspace,
+        builder: (_, __) =>
+            const P9DriverAdminRoute(requiredRole: RideRole.admin),
+      ),
       GoRoute(
           path: '/rider/home',
           name: RouteNames.riderHome,
@@ -210,6 +218,12 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           path: '/driver/home',
           name: RouteNames.driverHome,
           builder: (_, __) => const DriverHomeScreen()),
+      GoRoute(
+        path: '/driver/admin',
+        name: RouteNames.driverAdminWorkspace,
+        builder: (_, __) =>
+            const P9DriverAdminRoute(requiredRole: RideRole.driver),
+      ),
       GoRoute(
           path: '/driver/application',
           name: RouteNames.driverApplication,

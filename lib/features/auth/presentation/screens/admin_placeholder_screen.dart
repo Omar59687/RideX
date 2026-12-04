@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:ridex/app/theme/app_spacing.dart';
 import 'package:ridex/core/providers/session_providers.dart';
 import 'package:ridex/core/widgets/app_button.dart';
@@ -32,6 +33,12 @@ class AdminPlaceholderScreen extends ConsumerWidget {
             textAlign: TextAlign.center,
           ),
           const SizedBox(height: AppSpacing.xl),
+          AppButton(
+            label: 'Driver applications and Admin workspace',
+            variant: AppButtonVariant.secondary,
+            onPressed: () => context.push('/admin/driver-admin'),
+          ),
+          const SizedBox(height: AppSpacing.sm),
           AppButton(
             label: 'Sign out',
             variant: AppButtonVariant.secondary,

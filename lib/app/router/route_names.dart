@@ -36,4 +36,6 @@ class RouteNames {
   static const driverArrival = 'driverArrival';
   static const driverTrip = 'driverTrip';
   static const driverCanonicalTrip = 'driverCanonicalTrip';
+  static const driverAdminWorkspace = 'driverAdminWorkspace';
+  static const adminDriverAdminWorkspace = 'adminDriverAdminWorkspace';
 }

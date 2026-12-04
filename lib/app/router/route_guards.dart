@@ -75,6 +75,8 @@ _RoutePolicy _policyForLocation(String location) {
 
   return switch (location) {
     '/admin' => _RoutePolicy.admin,
+    '/admin/driver-admin' => _RoutePolicy.admin,
+    '/driver/admin' => _RoutePolicy.driver,
     '/driver/application' => _RoutePolicy.applicationStatus,
     '/account-blocked' => _RoutePolicy.blocked,
     '/profile-error' => _RoutePolicy.profileError,

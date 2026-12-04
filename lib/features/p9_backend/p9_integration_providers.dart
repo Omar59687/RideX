@@ -18,7 +18,6 @@ import 'package:ridex/features/p9_backend/supabase_rider_profile_adapter.dart';
 import 'package:ridex/features/p9_rider/rider_profile_help_contract.dart';
 import 'package:ridex/features/p9_engagement/trip_rating_contract.dart'
     as engagement_ratings;
-import 'package:ridex/features/p9_driver_admin/driver_admin_contract.dart';
 
 final p9HelpRequestRepositoryProvider = Provider<HelpRequestRepository?>(
   (ref) {
@@ -36,7 +35,8 @@ final p9HelpRequestRepositoryProvider = Provider<HelpRequestRepository?>(
   },
 );
 
-final p9DriverAdminRepositoryProvider = Provider<DriverAdminRepository?>((ref) {
+final p9DriverAdminRepositoryProvider =
+    Provider<SupabaseDriverAdminBridge?>((ref) {
   final state = ref.watch(sessionControllerProvider);
   final client = ref.watch(supabaseClientProvider);
   if (state.status != SessionStatus.authenticated ||
