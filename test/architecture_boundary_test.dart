@@ -161,6 +161,7 @@ const _supabaseInfrastructureFiles = {
   'lib/features/p9_backend/supabase_rating_adapter.dart',
   'lib/features/p9_backend/supabase_help_request_adapter.dart',
   'lib/features/p9_backend/supabase_admin_adapter.dart',
+  'lib/features/p9_backend/supabase_driver_admin_bridge.dart',
   // P9-Y06B bridges bind Sanad's presentation API to authenticated backend
   // adapters and resolve role/session state from Supabase infrastructure.
   'lib/features/p9_backend/engagement_actor_source.dart',

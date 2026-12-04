@@ -24,6 +24,7 @@ class RouteNames {
   static const tripCompletion = 'tripCompletion';
   static const rating = 'rating';
   static const riderProfile = 'riderProfile';
+  static const riderProfileHelp = 'riderProfileHelp';
   static const driverProfile = 'driverProfile';
   static const tripHistory = 'tripHistory';
   static const tripDetails = 'tripDetails';

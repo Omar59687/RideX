@@ -45,6 +45,7 @@ import 'package:ridex/features/trips/presentation/screens/driver_trip_request_sc
 import 'package:ridex/features/trips/presentation/screens/rider_active_trip_screen.dart';
 import 'package:ridex/features/trips/presentation/screens/canonical_rider_trip_screen.dart';
 import 'package:ridex/features/trips/presentation/screens/trip_completion_screen.dart';
+import 'package:ridex/features/p9_backend/p9_rider_profile_help_route.dart';
 
 final appRouterProvider = Provider<GoRouter>((ref) {
   return GoRouter(
@@ -174,6 +175,11 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           path: '/rider/profile',
           name: RouteNames.riderProfile,
           builder: (_, __) => const RiderProfileScreen()),
+      GoRoute(
+        path: '/rider/profile-help',
+        name: RouteNames.riderProfileHelp,
+        builder: (_, __) => const P9RiderProfileHelpRoute(),
+      ),
       GoRoute(
           path: '/driver/profile',
           name: RouteNames.driverProfile,

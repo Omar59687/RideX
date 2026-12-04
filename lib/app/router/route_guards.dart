@@ -68,8 +68,7 @@ _RoutePolicy _policyForLocation(String location) {
   if (_publicLocations.contains(location)) return _RoutePolicy.public;
   if (_riderLocations.contains(location)) return _RoutePolicy.rider;
   if (_driverLocations.contains(location)) return _RoutePolicy.driver;
-  if (_sharedLocations.contains(location) ||
-      _isTripDetailsLocation(location)) {
+  if (_sharedLocations.contains(location) || _isTripDetailsLocation(location)) {
     return _RoutePolicy.shared;
   }
   if (_isRiderPaymentStatusLocation(location)) return _RoutePolicy.rider;
@@ -118,6 +117,7 @@ const _riderLocations = {
   '/rider/completed',
   '/rider/rating',
   '/rider/profile',
+  '/rider/profile-help',
 };
 
 const _driverLocations = {

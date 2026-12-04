@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:ridex/core/models/app_user.dart';
 import 'package:ridex/core/models/ride_role.dart';
 import 'package:ridex/features/p9_rider/rider_profile_help_contract.dart';
+import 'package:ridex/features/p9_backend/rider_profile_help_bridge.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 enum RiderProfileTransportFailure { expired, unauthorized, unavailable }
@@ -113,7 +114,7 @@ final class SupabaseRiderProfileTransport implements RiderProfileTransport {
 /// Supabase implementation of the profile operations in Omar's
 /// [RiderProfileHelpRepository] contract. Help operations remain outside
 /// P9-Y01 and are composed by the final integration owner.
-final class SupabaseRiderProfileAdapter {
+final class SupabaseRiderProfileAdapter implements RiderProfileBackend {
   SupabaseRiderProfileAdapter(SupabaseClient client)
       : _transport = SupabaseRiderProfileTransport(client);
 
@@ -125,6 +126,7 @@ final class SupabaseRiderProfileAdapter {
   /// Reads only the caller's profile. RLS provides a second owner boundary.
   /// Blocked accounts retain only the existing self-read required by auth
   /// restoration; this feature operation reports them as unauthorized.
+  @override
   Future<RiderResult<AppUser>> readProfile(String riderId) async {
     if (!_isUuid(riderId)) {
       return const RiderFailure(RiderFeatureFailure.unauthorized);
@@ -160,6 +162,7 @@ final class SupabaseRiderProfileAdapter {
   /// Updates only `display_name`, the mutable field exposed by the existing
   /// RiderProfileEdit contract. Database grants keep `photo_url` as a legacy
   /// permitted field for existing clients but this operation cannot write it.
+  @override
   Future<RiderResult<AppUser>> editProfile(
     String riderId,
     RiderProfileEdit edit,
