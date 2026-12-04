@@ -114,3 +114,27 @@ All Flutter tests below ran serially on the local checkout.
 - The branch and `main` were not merged. No hosted database, production deployment, Card/Stripe activation, or paid resource was used.
 
 **P9-Y08 readiness: PENDING.** Fresh offline Flutter, navigation, Android, migration, test 013, and corrected P7 concurrency checks pass. The cloud Actions still fail on two Cash-only Card assertions and the Deno harness setup blocker. Team review is outstanding. Keep the PR Draft; do not merge without explicit approval and disposition of these CI blockers.
+
+## P9-Y09 Final CI Blocker Resolution
+
+### Database test 008
+
+The two failures were chained expectations in the legacy Card Trip scenario. The first called `driver_transition_trip(..., 'accepted', ...)` under a Card booking, but the existing migration `20261119141631_p8_a02_local_gated_card_matching.sql` intentionally raises SQLSTATE `55000` with `Card matching is disabled.` The later progression assertion then had no Trip to load and raised `P0002` (`Payment was not found`), so it was testing a downstream artifact of the expected disabled gate.
+
+Updated only the pgTAP scenario in `008_phase3_trip_cash_change_foundation.test.sql`: it now asserts the exact Card matching rejection and verifies that offer status/version do not change, no Trip or Payment is created, and no acceptance audit is written. Admin visibility now expects only the Cash Trip. Existing Cash assertions continue checking terminal Trip immutability, append-only status events, unauthorized access, and no unauthorized command execution. No Card eligibility, payment logic, RPC privilege, RLS, or migration changed. The isolated local test could not complete because `docker run` exceeded its 60-second timeout before PostgreSQL became available. Its invocation-specific container appeared in `Created` state; subsequent Docker inspect/removal calls also timed out, so cleanup could not be confirmed. No pre-existing container was reused, stopped, or reset. The updated harness includes bounded cleanup for an invocation-specific target after confirming its isolation label and network mode. Fresh CI execution is pending.
+
+### Deno webhook integration harness
+
+The old Deno job ran all tests without environment/process/network permissions or the target required by `http_integration_test.ts`. The test deliberately rejects anything except a network-none disposable container named `ridex-r06-x2-<12 hex>` and a cloned database named `r06_x2_test_<10 hex>`. CI now runs ordinary Edge Function unit tests while explicitly excluding that one integration file, then runs it through the existing `p8_a03_webhook_http_test.py` isolated harness. The harness applies all migrations, creates synthetic local-only fixtures, grants Deno only loopback networking, Docker execution, and the two required environment variables, and removes only the uniquely named container it created in `finally`. Startup timeout cleanup is also bounded to the UUID-named invocation container after confirming the disposable label and network-none mode. No hosted database, Stripe credential, or external financial service is used.
+
+### Verification and disposition
+
+- Deno Edge Function unit suite with the integration file explicitly separated: **235 passed, 0 failed** locally.
+- Python syntax compilation for both webhook and shared disposable harness scripts: **passed**.
+- Existing offline activation-contract suite: **7/7 passed**.
+- `git diff --check`: **passed**.
+- Corrected database test 008 and the real HTTP/PostgreSQL integration: **NOT RUN locally**; Docker timed out during fresh container creation, and cleanup could not be confirmed because inspection/removal calls also timed out. No existing container was reused, stopped, or reset. The disposable HTTP harness and explicit 008/013/P9-Y01–Y05 pgTAP steps are now required in GitHub Actions for fresh execution.
+- Previous full Flutter evidence remains 3,363 passed, 6 skipped, 0 failed; no Flutter files changed in Y09. Fresh Flutter and Android Actions for the new source revision are pending.
+- Team review remains outstanding. PR #179 stays Draft; no main merge or hosted deployment occurred.
+
+**P9-Y09 status: PARTIAL pending fresh GitHub Actions and review.** Do not mark the PR ready to merge until the corrected 008, test 013, P9 security suites, 51-migration replay, and isolated webhook HTTP gate pass on the pushed revision.

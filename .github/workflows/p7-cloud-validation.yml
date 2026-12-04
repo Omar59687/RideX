@@ -47,9 +47,14 @@ jobs:
       - uses: denoland/setup-deno@v2
         with:
           deno-version: v2.x
-      - name: Edge Function unit tests
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Edge Function unit tests (HTTP integration runs against isolated harness below)
         working-directory: supabase/functions
-        run: deno test --node-modules-dir=auto
+        run: deno test --no-lock --node-modules-dir=auto --ignore=./stripe-test-webhook/http_integration_test.ts
+      - name: Stripe test webhook HTTP integration on isolated PostgreSQL
+        run: python supabase/tests/ops/p8_a03_webhook_http_test.py
       - name: Relevant function and matching type checks
         run: >-
           deno check --no-config --node-modules-dir=auto
@@ -76,6 +81,20 @@ jobs:
         run: supabase db reset --local
       - name: D05 participant RLS pgTAP
         run: supabase test db supabase/tests/database/p7_d05_realtime_rls.test.sql
+      - name: Phase 3 Trip and Cash-only Card gate pgTAP
+        run: supabase test db supabase/tests/database/008_phase3_trip_cash_change_foundation.test.sql
+      - name: Phase 3 exact RPC inventory pgTAP
+        run: supabase test db supabase/tests/database/013_phase3_rls_rpc_hardening.test.sql
+      - name: P9-Y01 profile authorization pgTAP
+        run: supabase test db supabase/tests/database/20261203120000_p9_y01_profile_authorization.test.sql
+      - name: P9-Y02 notification authorization pgTAP
+        run: supabase test db supabase/tests/database/20261203140000_p9_y02_notification_contracts.test.sql
+      - name: P9-Y03 rating security pgTAP
+        run: supabase test db supabase/tests/database/20261203140600_p9_y03_ratings.test.sql
+      - name: P9-Y04 help request security pgTAP
+        run: supabase test db supabase/tests/database/20261203150100_p9_y04_help_requests.test.sql
+      - name: P9-Y05 Admin security pgTAP
+        run: supabase test db supabase/tests/database/20261203160100_p9_y05_admin_contracts.test.sql
       - name: Pull isolated PostgreSQL test image
         run: docker pull public.ecr.aws/supabase/postgres:17.11.0.006
       - name: Offline activation contract tests

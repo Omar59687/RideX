@@ -49,16 +49,30 @@ def expand(path: Path) -> str:
 
 def create_cluster() -> str:
     name = "ridex-r06-x2-" + uuid.uuid4().hex[:12]
-    result = docker("run", "-d", "--name", name, "--label", "ridex.r06-x2.disposable=true",
-                    "--network", "none", "--user", "postgres", "--entrypoint", "sh", IMAGE, "-c",
-                    "initdb -D /tmp/r06-x2-data --auth=trust --no-locale > /tmp/r06-x2-init.log && "
-                    "exec postgres -D /tmp/r06-x2-data -k /tmp -c listen_addresses= -c log_statement=none")
+    try:
+        result = docker("run", "-d", "--name", name, "--label", "ridex.r06-x2.disposable=true",
+                        "--network", "none", "--user", "postgres", "--entrypoint", "sh", IMAGE, "-c",
+                        "initdb -D /tmp/r06-x2-data --auth=trust --no-locale > /tmp/r06-x2-init.log && "
+                        "exec postgres -D /tmp/r06-x2-data -k /tmp -c listen_addresses= -c log_statement=none")
+    except subprocess.TimeoutExpired:
+        # docker run can time out after the daemon has created its UUID-named
+        # container. Inspect and remove only that invocation's labeled target.
+        inspected = docker("inspect", name, timeout=10)
+        if inspected.returncode == 0:
+            details = json.loads(inspected.stdout)[0]
+            labels = details.get("Config", {}).get("Labels") or {}
+            if (details["HostConfig"]["NetworkMode"] == "none"
+                    and labels.get("ridex.r06-x2.disposable") == "true"):
+                docker("rm", "-f", name, timeout=10)
+        raise RuntimeError("Docker timed out creating the isolated PostgreSQL container") from None
     if result.returncode:
         raise RuntimeError("Could not create a new isolated PostgreSQL container")
     for _ in range(100):
-        if docker("exec", name, "pg_isready", "-h", "/tmp", "-U", "postgres").returncode == 0:
+        if docker("exec", name, "pg_isready", "-h", "/tmp", "-U", "postgres", timeout=5).returncode == 0:
             return name
         time.sleep(0.1)
+    # This exact UUID-derived name was created by this invocation only.
+    docker("rm", "-f", name)
     raise RuntimeError("New disposable PostgreSQL cluster failed to start")
 
 
