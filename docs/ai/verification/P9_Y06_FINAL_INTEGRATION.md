@@ -129,6 +129,8 @@ The original failure was missing test target and permission setup. After adding 
 
 The database job also exposed that direct `supabase test db` invocation of test 013 tries to create `auth.sessions`, which is forbidden in the local Supabase stack's protected `auth` schema. This test and the P9 pgTAP files use a disposable test-owned Auth schema fixture. CI now runs tests 008, 013, and P9-Y01–Y05 through the existing network-none PostgreSQL harness (`p9_y05_local_test.py`), whose bootstrap owns the synthetic `auth` schema; the suite replays all migrations twice and retains the exact RPC inventory assertion. The workflow keeps the ordinary Supabase D05 RLS test separate. The P9 harness now removes only its UUID-named disposable container in `finally`. No hosted database, Stripe credential, or external financial service is used.
 
+The next database run confirmed this harness works: 51 migrations replayed twice; focused Phase 3/P9 security reported **648 assertions passed, zero failures**, including test 008 (**111**) and test 013 (**47**). The broader legacy P7 matrix then reported 1,292 passing assertions but two incomplete files: test 017 attempted to continue a Card Trip after the Cash-only gate denied assignment, and test 022's Admin HelpRequest fixture lacked a live Auth session. Updated test 017 to assert the exact Card gate and no Trip/Payment/audit side effects for its Card offers while retaining the Cash lifecycle and rollback assertions. Updated test 022 to seed isolated active sessions and set the matching `session_id`/expiry claims for Rider, Driver, and Admin actors. These are fixture/expectation corrections only; no production policy, payment flow, or migration changed.
+
 ### Verification and disposition
 
 - Deno Edge Function unit suite with the integration file explicitly separated: **235 passed, 0 failed** locally.
@@ -136,6 +138,7 @@ The database job also exposed that direct `supabase test db` invocation of test 
 - Existing offline activation-contract suite: **7/7 passed**.
 - `git diff --check`: **passed**.
 - Corrected database test 008 and the real HTTP/PostgreSQL integration: **NOT RUN locally**; Docker timed out during fresh container creation, and cleanup could not be confirmed because inspection/removal calls also timed out. No existing container was reused, stopped, or reset. Fresh CI on the current revision is required for both harnesses.
+- Latest CI: Deno webhook failure was resolved in its harness revision; the database job's focused migration/P9 harness passed **648/648**, but the broad legacy matrix was incomplete on tests 017 and 022. The current test-fixture corrections are pushed for a fresh run.
 - Previous full Flutter evidence remains 3,363 passed, 6 skipped, 0 failed; no Flutter files changed in Y09. Fresh Flutter and Android Actions for the new source revision are pending.
 - Team review remains outstanding. PR #179 stays Draft; no main merge or hosted deployment occurred.
 

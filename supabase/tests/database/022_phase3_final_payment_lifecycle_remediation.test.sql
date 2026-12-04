@@ -11,6 +11,10 @@ insert into auth.users (
   ('00000000-0000-0000-0000-000000000000', '22000000-0000-0000-0000-000000000001', 'authenticated', 'authenticated', 'rider-022@example.com', '', now(), '{}', '{"display_name":"Rider"}', now(), now(), '', '', '', ''),
   ('00000000-0000-0000-0000-000000000000', '22000000-0000-0000-0000-000000000002', 'authenticated', 'authenticated', 'driver-022@example.com', '', now(), '{}', '{"display_name":"Driver"}', now(), now(), '', '', '', ''),
   ('00000000-0000-0000-0000-000000000000', '22000000-0000-0000-0000-000000000003', 'authenticated', 'authenticated', 'admin-022@example.com', '', now(), '{}', '{"display_name":"Admin"}', now(), now(), '', '', '', '');
+insert into auth.sessions (id, user_id) values
+  ('22000000-0000-4000-8000-000000000101', '22000000-0000-0000-0000-000000000001'),
+  ('22000000-0000-4000-8000-000000000102', '22000000-0000-0000-0000-000000000002'),
+  ('22000000-0000-4000-8000-000000000103', '22000000-0000-0000-0000-000000000003');
 update public.users set role = 'driver'
 where id = '22000000-0000-0000-0000-000000000002';
 update public.users set role = 'admin'
@@ -71,10 +75,26 @@ select
 from generate_series(1, 7) as n;
 
 \ir ../fixtures/p7_matching_fixture_drivers.sql
+
+create function pg_temp.set_022_actor(actor_id uuid, session_id uuid)
+returns void language plpgsql as $$
+begin
+  perform set_config('request.jwt.claim.sub', actor_id::text, true);
+  perform set_config('request.jwt.claim.role', 'authenticated', true);
+  perform set_config('request.jwt.claims', jsonb_build_object(
+    'sub', actor_id,
+    'role', 'authenticated',
+    'session_id', session_id,
+    'exp', 4102444800
+  )::text, true);
+end;
+$$;
 select pg_temp.add_matching_fixture_driver(
  ('22000000-0000-0000-0000-'||lpad((100+n)::text,12,'0'))::uuid,
  ('22100000-0000-0000-0000-'||lpad((100+n)::text,12,'0'))::uuid)
 from generate_series(1,7) n where n <> 4;
+insert into auth.sessions (id, user_id)
+values ('22000000-0000-4000-8000-000000000205', '22000000-0000-0000-0000-000000000105');
 
 insert into public.trips (
   id, booking_request_id, fare_quote_id, rider_id, driver_id, vehicle_id,
@@ -188,8 +208,7 @@ select throws_ok(
 );
 
 set local role authenticated;
-select set_config('request.jwt.claim.sub', '22000000-0000-0000-0000-000000000001', true);
-select set_config('request.jwt.claim.role', 'authenticated', true);
+select pg_temp.set_022_actor('22000000-0000-0000-0000-000000000001', '22000000-0000-4000-8000-000000000101');
 select throws_ok(
   $$select public.rider_cancel_trip(
     '22400000-0000-0000-0000-000000000001', 1, 'changed_mind'
@@ -500,8 +519,7 @@ set state = 'onTrip',
     active_trip_id = '22400000-0000-0000-0000-000000000004'
 where driver_id = '22000000-0000-0000-0000-000000000002';
 set local role authenticated;
-select set_config('request.jwt.claim.sub', '22000000-0000-0000-0000-000000000002', true);
-select set_config('request.jwt.claim.role', 'authenticated', true);
+select pg_temp.set_022_actor('22000000-0000-0000-0000-000000000002', '22000000-0000-4000-8000-000000000102');
 select lives_ok(
   $$select public.driver_transition_trip(
     '22400000-0000-0000-0000-000000000004',
@@ -543,8 +561,7 @@ create trigger reject_022_receipt
 before insert on public.receipts
 for each row execute function pg_temp.reject_022_receipt();
 set local role authenticated;
-select set_config('request.jwt.claim.sub', '22000000-0000-0000-0000-000000000105', true);
-select set_config('request.jwt.claim.role', 'authenticated', true);
+select pg_temp.set_022_actor('22000000-0000-0000-0000-000000000105', '22000000-0000-4000-8000-000000000205');
 select throws_ok(
   $$select public.driver_transition_trip(
     '22400000-0000-0000-0000-000000000005',
@@ -607,8 +624,7 @@ insert into public.help_requests (
   'payment', 'Payment support', 'Please review my payment issue.'
 );
 set local role authenticated;
-select set_config('request.jwt.claim.sub', '22000000-0000-0000-0000-000000000003', true);
-select set_config('request.jwt.claim.role', 'authenticated', true);
+select pg_temp.set_022_actor('22000000-0000-0000-0000-000000000003', '22000000-0000-4000-8000-000000000103');
 select public.admin_assign_help_request(
   '22700000-0000-0000-0000-000000000001', 1,
   '22000000-0000-0000-0000-000000000003'
