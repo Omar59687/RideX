@@ -511,6 +511,684 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Switch language'**
   String get switchLanguageTooltip;
+
+  /// No description provided for @navHome.
+  ///
+  /// In en, this message translates to:
+  /// **'Home'**
+  String get navHome;
+
+  /// No description provided for @navHistory.
+  ///
+  /// In en, this message translates to:
+  /// **'History'**
+  String get navHistory;
+
+  /// No description provided for @navProfile.
+  ///
+  /// In en, this message translates to:
+  /// **'Profile'**
+  String get navProfile;
+
+  /// No description provided for @navSettings.
+  ///
+  /// In en, this message translates to:
+  /// **'Settings'**
+  String get navSettings;
+
+  /// No description provided for @navActivity.
+  ///
+  /// In en, this message translates to:
+  /// **'Activity'**
+  String get navActivity;
+
+  /// No description provided for @navSaved.
+  ///
+  /// In en, this message translates to:
+  /// **'Saved'**
+  String get navSaved;
+
+  /// No description provided for @navAccount.
+  ///
+  /// In en, this message translates to:
+  /// **'Account'**
+  String get navAccount;
+
+  /// No description provided for @goodMorning.
+  ///
+  /// In en, this message translates to:
+  /// **'Good morning, {name}.'**
+  String goodMorning(String name);
+
+  /// No description provided for @whereTo.
+  ///
+  /// In en, this message translates to:
+  /// **'Where to?'**
+  String get whereTo;
+
+  /// No description provided for @change.
+  ///
+  /// In en, this message translates to:
+  /// **'Change'**
+  String get change;
+
+  /// No description provided for @yourPlaces.
+  ///
+  /// In en, this message translates to:
+  /// **'Your places'**
+  String get yourPlaces;
+
+  /// No description provided for @recentDestinations.
+  ///
+  /// In en, this message translates to:
+  /// **'Recent destinations'**
+  String get recentDestinations;
+
+  /// No description provided for @viewAll.
+  ///
+  /// In en, this message translates to:
+  /// **'View all'**
+  String get viewAll;
+
+  /// No description provided for @aroundYou.
+  ///
+  /// In en, this message translates to:
+  /// **'Around you'**
+  String get aroundYou;
+
+  /// No description provided for @expandMap.
+  ///
+  /// In en, this message translates to:
+  /// **'Expand map'**
+  String get expandMap;
+
+  /// No description provided for @collapseMap.
+  ///
+  /// In en, this message translates to:
+  /// **'Collapse map'**
+  String get collapseMap;
+
+  /// No description provided for @yourArea.
+  ///
+  /// In en, this message translates to:
+  /// **'Your area'**
+  String get yourArea;
+
+  /// No description provided for @placeHome.
+  ///
+  /// In en, this message translates to:
+  /// **'Home'**
+  String get placeHome;
+
+  /// No description provided for @placeWork.
+  ///
+  /// In en, this message translates to:
+  /// **'Work'**
+  String get placeWork;
+
+  /// No description provided for @pickupNotSelected.
+  ///
+  /// In en, this message translates to:
+  /// **'Pickup not selected'**
+  String get pickupNotSelected;
+
+  /// No description provided for @chooseDestination.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose destination'**
+  String get chooseDestination;
+
+  /// No description provided for @planYourRideSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose your destination and any stops.'**
+  String get planYourRideSubtitle;
+
+  /// No description provided for @addStop.
+  ///
+  /// In en, this message translates to:
+  /// **'Add a stop'**
+  String get addStop;
+
+  /// No description provided for @intermediateStops.
+  ///
+  /// In en, this message translates to:
+  /// **'Intermediate stops'**
+  String get intermediateStops;
+
+  /// No description provided for @noStopsYet.
+  ///
+  /// In en, this message translates to:
+  /// **'No stops yet. Add up to 3 places along your route.'**
+  String get noStopsYet;
+
+  /// No description provided for @clearStops.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear stops'**
+  String get clearStops;
+
+  /// No description provided for @chooseOnMap.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose on map'**
+  String get chooseOnMap;
+
+  /// No description provided for @choosePickup.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose pickup'**
+  String get choosePickup;
+
+  /// No description provided for @resolvingDestination.
+  ///
+  /// In en, this message translates to:
+  /// **'Resolving destination...'**
+  String get resolvingDestination;
+
+  /// No description provided for @pickupLocation.
+  ///
+  /// In en, this message translates to:
+  /// **'Pickup location'**
+  String get pickupLocation;
+
+  /// No description provided for @confirmPickupPoint.
+  ///
+  /// In en, this message translates to:
+  /// **'Confirm pickup point'**
+  String get confirmPickupPoint;
+
+  /// No description provided for @resolvingPickup.
+  ///
+  /// In en, this message translates to:
+  /// **'Resolving pickup...'**
+  String get resolvingPickup;
+
+  /// No description provided for @calculatingRoute.
+  ///
+  /// In en, this message translates to:
+  /// **'Calculating route...'**
+  String get calculatingRoute;
+
+  /// No description provided for @chooseYourRide.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose your ride'**
+  String get chooseYourRide;
+
+  /// No description provided for @routeAndVehicleTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Route & Vehicle Selection'**
+  String get routeAndVehicleTitle;
+
+  /// No description provided for @paymentLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Payment'**
+  String get paymentLabel;
+
+  /// No description provided for @cashLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Cash'**
+  String get cashLabel;
+
+  /// No description provided for @cardLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Card'**
+  String get cardLabel;
+
+  /// No description provided for @promoLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Promo'**
+  String get promoLabel;
+
+  /// No description provided for @noSurgeNote.
+  ///
+  /// In en, this message translates to:
+  /// **'No surge. Demo prices stay fixed.'**
+  String get noSurgeNote;
+
+  /// No description provided for @reviewBooking.
+  ///
+  /// In en, this message translates to:
+  /// **'Review booking'**
+  String get reviewBooking;
+
+  /// No description provided for @confirmAndFindDriver.
+  ///
+  /// In en, this message translates to:
+  /// **'Confirm & find a driver'**
+  String get confirmAndFindDriver;
+
+  /// No description provided for @findingYourDriver.
+  ///
+  /// In en, this message translates to:
+  /// **'Finding your best match'**
+  String get findingYourDriver;
+
+  /// No description provided for @searchingNearPickup.
+  ///
+  /// In en, this message translates to:
+  /// **'Matching you with a nearby driver'**
+  String get searchingNearPickup;
+
+  /// No description provided for @cancelRide.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancel'**
+  String get cancelRide;
+
+  /// No description provided for @noDriverAvailable.
+  ///
+  /// In en, this message translates to:
+  /// **'No driver available'**
+  String get noDriverAvailable;
+
+  /// No description provided for @returnHome.
+  ///
+  /// In en, this message translates to:
+  /// **'Return home'**
+  String get returnHome;
+
+  /// No description provided for @meetAtPickup.
+  ///
+  /// In en, this message translates to:
+  /// **'Meet at your pickup'**
+  String get meetAtPickup;
+
+  /// No description provided for @arrivingIn.
+  ///
+  /// In en, this message translates to:
+  /// **'Arriving in'**
+  String get arrivingIn;
+
+  /// No description provided for @driverArrived.
+  ///
+  /// In en, this message translates to:
+  /// **'Driver has arrived'**
+  String get driverArrived;
+
+  /// No description provided for @onTheWayToDestination.
+  ///
+  /// In en, this message translates to:
+  /// **'On the way to destination'**
+  String get onTheWayToDestination;
+
+  /// No description provided for @timeLeft.
+  ///
+  /// In en, this message translates to:
+  /// **'Time left'**
+  String get timeLeft;
+
+  /// No description provided for @callDriver.
+  ///
+  /// In en, this message translates to:
+  /// **'Call'**
+  String get callDriver;
+
+  /// No description provided for @messageDriver.
+  ///
+  /// In en, this message translates to:
+  /// **'Message'**
+  String get messageDriver;
+
+  /// No description provided for @howWasYourRide.
+  ///
+  /// In en, this message translates to:
+  /// **'How was your ride with {name}?'**
+  String howWasYourRide(String name);
+
+  /// No description provided for @tagProfessional.
+  ///
+  /// In en, this message translates to:
+  /// **'Professional'**
+  String get tagProfessional;
+
+  /// No description provided for @tagOnTime.
+  ///
+  /// In en, this message translates to:
+  /// **'On time'**
+  String get tagOnTime;
+
+  /// No description provided for @tagCleanCar.
+  ///
+  /// In en, this message translates to:
+  /// **'Clean car'**
+  String get tagCleanCar;
+
+  /// No description provided for @tagFriendly.
+  ///
+  /// In en, this message translates to:
+  /// **'Friendly'**
+  String get tagFriendly;
+
+  /// No description provided for @cashToDriver.
+  ///
+  /// In en, this message translates to:
+  /// **'Cash (to driver)'**
+  String get cashToDriver;
+
+  /// No description provided for @finalFare.
+  ///
+  /// In en, this message translates to:
+  /// **'Final fare'**
+  String get finalFare;
+
+  /// No description provided for @viewTripReceipt.
+  ///
+  /// In en, this message translates to:
+  /// **'View trip receipt'**
+  String get viewTripReceipt;
+
+  /// No description provided for @tripDetailsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Trip details'**
+  String get tripDetailsTitle;
+
+  /// No description provided for @yourJourney.
+  ///
+  /// In en, this message translates to:
+  /// **'Your journey'**
+  String get yourJourney;
+
+  /// No description provided for @durationLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Duration'**
+  String get durationLabel;
+
+  /// No description provided for @distanceLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Distance'**
+  String get distanceLabel;
+
+  /// No description provided for @rideTypeLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Ride type'**
+  String get rideTypeLabel;
+
+  /// No description provided for @cashPaymentLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Cash payment'**
+  String get cashPaymentLabel;
+
+  /// No description provided for @viewFareBreakdown.
+  ///
+  /// In en, this message translates to:
+  /// **'View fare breakdown'**
+  String get viewFareBreakdown;
+
+  /// No description provided for @downloadReceipt.
+  ///
+  /// In en, this message translates to:
+  /// **'Download receipt'**
+  String get downloadReceipt;
+
+  /// No description provided for @getHelpWithTrip.
+  ///
+  /// In en, this message translates to:
+  /// **'Get help with this trip'**
+  String get getHelpWithTrip;
+
+  /// No description provided for @activitySubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Your previous rides.'**
+  String get activitySubtitle;
+
+  /// No description provided for @filterAll.
+  ///
+  /// In en, this message translates to:
+  /// **'All'**
+  String get filterAll;
+
+  /// No description provided for @filterCompleted.
+  ///
+  /// In en, this message translates to:
+  /// **'Completed'**
+  String get filterCompleted;
+
+  /// No description provided for @filterCancelled.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancelled'**
+  String get filterCancelled;
+
+  /// No description provided for @savedPlacesTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Saved places'**
+  String get savedPlacesTitle;
+
+  /// No description provided for @savedPlacesSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Your favourite destinations.'**
+  String get savedPlacesSubtitle;
+
+  /// No description provided for @rideHere.
+  ///
+  /// In en, this message translates to:
+  /// **'Ride here'**
+  String get rideHere;
+
+  /// No description provided for @addAPlace.
+  ///
+  /// In en, this message translates to:
+  /// **'Add a place'**
+  String get addAPlace;
+
+  /// No description provided for @notificationsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Notifications'**
+  String get notificationsTitle;
+
+  /// No description provided for @markAllRead.
+  ///
+  /// In en, this message translates to:
+  /// **'Mark all read'**
+  String get markAllRead;
+
+  /// No description provided for @filterUnread.
+  ///
+  /// In en, this message translates to:
+  /// **'Unread'**
+  String get filterUnread;
+
+  /// No description provided for @completedRidesLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Completed rides'**
+  String get completedRidesLabel;
+
+  /// No description provided for @memberSinceLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Member since'**
+  String get memberSinceLabel;
+
+  /// No description provided for @yourAccountSection.
+  ///
+  /// In en, this message translates to:
+  /// **'Your account'**
+  String get yourAccountSection;
+
+  /// No description provided for @personalInformation.
+  ///
+  /// In en, this message translates to:
+  /// **'Personal information'**
+  String get personalInformation;
+
+  /// No description provided for @paymentMethods.
+  ///
+  /// In en, this message translates to:
+  /// **'Payment methods'**
+  String get paymentMethods;
+
+  /// No description provided for @helpAndSupport.
+  ///
+  /// In en, this message translates to:
+  /// **'Help & support'**
+  String get helpAndSupport;
+
+  /// No description provided for @aboutRideX.
+  ///
+  /// In en, this message translates to:
+  /// **'About RideX'**
+  String get aboutRideX;
+
+  /// No description provided for @settingsSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Make RideX work your way.'**
+  String get settingsSubtitle;
+
+  /// No description provided for @appearanceSection.
+  ///
+  /// In en, this message translates to:
+  /// **'Appearance'**
+  String get appearanceSection;
+
+  /// No description provided for @themeLight.
+  ///
+  /// In en, this message translates to:
+  /// **'Light'**
+  String get themeLight;
+
+  /// No description provided for @themeDark.
+  ///
+  /// In en, this message translates to:
+  /// **'Dark'**
+  String get themeDark;
+
+  /// No description provided for @themeSystem.
+  ///
+  /// In en, this message translates to:
+  /// **'System'**
+  String get themeSystem;
+
+  /// No description provided for @preferencesSection.
+  ///
+  /// In en, this message translates to:
+  /// **'Preferences'**
+  String get preferencesSection;
+
+  /// No description provided for @languageLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Language'**
+  String get languageLabel;
+
+  /// No description provided for @becomeADriver.
+  ///
+  /// In en, this message translates to:
+  /// **'Become a driver'**
+  String get becomeADriver;
+
+  /// No description provided for @becomeADriverPhase5Note.
+  ///
+  /// In en, this message translates to:
+  /// **'Driver onboarding is coming in the next release.'**
+  String get becomeADriverPhase5Note;
+
+  /// No description provided for @privacyAndSecurity.
+  ///
+  /// In en, this message translates to:
+  /// **'Privacy & security'**
+  String get privacyAndSecurity;
+
+  /// No description provided for @locationPermissions.
+  ///
+  /// In en, this message translates to:
+  /// **'Location permissions'**
+  String get locationPermissions;
+
+  /// No description provided for @changePassword.
+  ///
+  /// In en, this message translates to:
+  /// **'Change password'**
+  String get changePassword;
+
+  /// No description provided for @privacyPolicy.
+  ///
+  /// In en, this message translates to:
+  /// **'Privacy policy'**
+  String get privacyPolicy;
+
+  /// No description provided for @howCanWeHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'How can we help?'**
+  String get howCanWeHelp;
+
+  /// No description provided for @helpSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'We\'re here for your journey.'**
+  String get helpSubtitle;
+
+  /// No description provided for @searchForHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Search for help'**
+  String get searchForHelp;
+
+  /// No description provided for @yourLatestRide.
+  ///
+  /// In en, this message translates to:
+  /// **'Your latest ride'**
+  String get yourLatestRide;
+
+  /// No description provided for @helpTopics.
+  ///
+  /// In en, this message translates to:
+  /// **'Help topics'**
+  String get helpTopics;
+
+  /// No description provided for @topicTripIssues.
+  ///
+  /// In en, this message translates to:
+  /// **'Trip & ride issues'**
+  String get topicTripIssues;
+
+  /// No description provided for @topicPaymentsFares.
+  ///
+  /// In en, this message translates to:
+  /// **'Payments & fares'**
+  String get topicPaymentsFares;
+
+  /// No description provided for @topicAccountSecurity.
+  ///
+  /// In en, this message translates to:
+  /// **'Account & security'**
+  String get topicAccountSecurity;
+
+  /// No description provided for @topicLostBelongings.
+  ///
+  /// In en, this message translates to:
+  /// **'Lost belongings'**
+  String get topicLostBelongings;
+
+  /// No description provided for @contactSupport.
+  ///
+  /// In en, this message translates to:
+  /// **'Contact support'**
+  String get contactSupport;
+
+  /// No description provided for @viewSupportRequests.
+  ///
+  /// In en, this message translates to:
+  /// **'View my support requests'**
+  String get viewSupportRequests;
 }
 
 class _AppLocalizationsDelegate

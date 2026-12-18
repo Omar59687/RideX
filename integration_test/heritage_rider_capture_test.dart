@@ -1,0 +1,191 @@
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:integration_test/integration_test.dart';
+import 'package:ridex/app/theme/app_theme.dart';
+import 'package:ridex/core/mocks/mock_data.dart';
+import 'package:ridex/core/models/app_user.dart';
+import 'package:ridex/core/models/booking_draft.dart';
+import 'package:ridex/core/models/current_location_state.dart';
+import 'package:ridex/core/models/driver_approval_status.dart';
+import 'package:ridex/core/models/location_point.dart';
+import 'package:ridex/core/models/ride_role.dart';
+import 'package:ridex/core/models/route_models.dart';
+import 'package:ridex/core/providers/location_providers.dart';
+import 'package:ridex/core/providers/repositories_providers.dart';
+import 'package:ridex/core/providers/session_providers.dart';
+import 'package:ridex/core/repositories/location_repository.dart';
+import 'package:ridex/core/repositories/route_repository.dart';
+import 'package:ridex/features/booking/presentation/screens/destination_selection_screen.dart';
+import 'package:ridex/features/booking/presentation/screens/fare_estimate_screen.dart';
+import 'package:ridex/features/booking/presentation/screens/pickup_selection_screen.dart';
+import 'package:ridex/features/booking/presentation/screens/ride_request_searching_screen.dart';
+import 'package:ridex/features/booking/presentation/screens/vehicle_type_selection_screen.dart';
+import 'package:ridex/features/rider_home/presentation/screens/rider_home_screen.dart';
+import 'package:ridex/l10n/generated/app_localizations.dart';
+
+class _FixedSessionController extends SessionController {
+  @override
+  SessionState build() => SessionState.fromUser(
+        const AppUser(
+          id: 'rider-heritage-demo',
+          name: 'Omar Ahmad',
+          email: 'omar@ridex.jo',
+          role: RideRole.rider,
+          driverApprovalStatus: DriverApprovalStatus.approved,
+        ),
+      );
+}
+
+class _FakeLocationRepository implements LocationRepository {
+  @override
+  Future<CurrentLocationState> inspectCurrentLocation() async {
+    return CurrentLocationState(
+      status: CurrentLocationStatus.available,
+      permission: LocationPermissionStatus.granted,
+      point: LocationPoint(latitude: 31.9690, longitude: 35.9106),
+    );
+  }
+
+  @override
+  Future<CurrentLocationState> requestPermissionAndLocate() =>
+      inspectCurrentLocation();
+
+  @override
+  Future<bool> openAppSettings() async => false;
+
+  @override
+  Future<bool> openLocationSettings() async => false;
+}
+
+class _FakeRouteRepository implements RouteRepository {
+  @override
+  Future<RouteResult> calculateRoute(RouteRequest request) async {
+    return RouteResult(
+      request: request,
+      geometry: [
+        request.origin,
+        request.destination,
+      ],
+      distanceMeters: 7900,
+      durationSeconds: 1260,
+    );
+  }
+}
+
+class _SeededBookingController extends BookingController {
+  _SeededBookingController(this._initial);
+
+  final BookingDraft _initial;
+
+  @override
+  BookingDraft build() => _initial;
+}
+
+void main() {
+  final binding = IntegrationTestWidgetsFlutterBinding.ensureInitialized();
+  var surfaceConverted = false;
+
+  Future<void> captureScreen(
+    WidgetTester tester, {
+    required String name,
+    required Widget child,
+    required ThemeMode themeMode,
+    required Locale locale,
+    BookingDraft? bookingDraft,
+  }) async {
+    final draft = bookingDraft ??
+        BookingDraft(
+          pickup: MockData.locations[0],
+          destination: MockData.locations[1],
+          stops: [MockData.locations[2]],
+          vehicleType: MockData.vehicleTypes[1],
+          estimatedFare: 3.65,
+        );
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          sessionControllerProvider.overrideWith(_FixedSessionController.new),
+          locationRepositoryProvider
+              .overrideWithValue(_FakeLocationRepository()),
+          routeRepositoryProvider.overrideWithValue(_FakeRouteRepository()),
+          bookingControllerProvider
+              .overrideWith(() => _SeededBookingController(draft)),
+        ],
+        child: MaterialApp(
+          debugShowCheckedModeBanner: false,
+          locale: locale,
+          supportedLocales: AppLocalizations.supportedLocales,
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          theme: AppTheme.light(locale: locale),
+          darkTheme: AppTheme.dark(locale: locale),
+          themeMode: themeMode,
+          home: child,
+        ),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pump(const Duration(milliseconds: 500));
+    if (Platform.isAndroid && !surfaceConverted) {
+      await binding.convertFlutterSurfaceToImage();
+      surfaceConverted = true;
+      await tester.pump();
+    }
+    await binding.takeScreenshot(name);
+  }
+
+  testWidgets('capture Phase 2A Heritage Rider screens', (tester) async {
+    final variants = [
+      (prefix: 'light_en', theme: ThemeMode.light, locale: const Locale('en')),
+      (prefix: 'dark_ar', theme: ThemeMode.dark, locale: const Locale('ar')),
+    ];
+
+    for (final v in variants) {
+      await captureScreen(
+        tester,
+        name: '${v.prefix}_10_rider_home',
+        child: const RiderHomeScreen(),
+        themeMode: v.theme,
+        locale: v.locale,
+      );
+      await captureScreen(
+        tester,
+        name: '${v.prefix}_11_plan_your_ride',
+        child: const DestinationSelectionScreen(),
+        themeMode: v.theme,
+        locale: v.locale,
+      );
+      await captureScreen(
+        tester,
+        name: '${v.prefix}_12_pickup_confirmation',
+        child: const PickupSelectionScreen(),
+        themeMode: v.theme,
+        locale: v.locale,
+      );
+      await captureScreen(
+        tester,
+        name: '${v.prefix}_13_route_vehicle',
+        child: const VehicleTypeSelectionScreen(),
+        themeMode: v.theme,
+        locale: v.locale,
+      );
+      await captureScreen(
+        tester,
+        name: '${v.prefix}_13b_fare_estimate',
+        child: const FareEstimateScreen(),
+        themeMode: v.theme,
+        locale: v.locale,
+      );
+      await captureScreen(
+        tester,
+        name: '${v.prefix}_14_driver_matching',
+        child: const RideRequestSearchingScreen(),
+        themeMode: v.theme,
+        locale: v.locale,
+      );
+    }
+  });
+}

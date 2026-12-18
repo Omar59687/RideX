@@ -224,4 +224,348 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get switchLanguageTooltip => 'Switch language';
+
+  @override
+  String get navHome => 'Home';
+
+  @override
+  String get navHistory => 'History';
+
+  @override
+  String get navProfile => 'Profile';
+
+  @override
+  String get navSettings => 'Settings';
+
+  @override
+  String get navActivity => 'Activity';
+
+  @override
+  String get navSaved => 'Saved';
+
+  @override
+  String get navAccount => 'Account';
+
+  @override
+  String goodMorning(String name) {
+    return 'Good morning, $name.';
+  }
+
+  @override
+  String get whereTo => 'Where to?';
+
+  @override
+  String get change => 'Change';
+
+  @override
+  String get yourPlaces => 'Your places';
+
+  @override
+  String get recentDestinations => 'Recent destinations';
+
+  @override
+  String get viewAll => 'View all';
+
+  @override
+  String get aroundYou => 'Around you';
+
+  @override
+  String get expandMap => 'Expand map';
+
+  @override
+  String get collapseMap => 'Collapse map';
+
+  @override
+  String get yourArea => 'Your area';
+
+  @override
+  String get placeHome => 'Home';
+
+  @override
+  String get placeWork => 'Work';
+
+  @override
+  String get pickupNotSelected => 'Pickup not selected';
+
+  @override
+  String get chooseDestination => 'Choose destination';
+
+  @override
+  String get planYourRideSubtitle => 'Choose your destination and any stops.';
+
+  @override
+  String get addStop => 'Add a stop';
+
+  @override
+  String get intermediateStops => 'Intermediate stops';
+
+  @override
+  String get noStopsYet => 'No stops yet. Add up to 3 places along your route.';
+
+  @override
+  String get clearStops => 'Clear stops';
+
+  @override
+  String get chooseOnMap => 'Choose on map';
+
+  @override
+  String get choosePickup => 'Choose pickup';
+
+  @override
+  String get resolvingDestination => 'Resolving destination...';
+
+  @override
+  String get pickupLocation => 'Pickup location';
+
+  @override
+  String get confirmPickupPoint => 'Confirm pickup point';
+
+  @override
+  String get resolvingPickup => 'Resolving pickup...';
+
+  @override
+  String get calculatingRoute => 'Calculating route...';
+
+  @override
+  String get chooseYourRide => 'Choose your ride';
+
+  @override
+  String get routeAndVehicleTitle => 'Route & Vehicle Selection';
+
+  @override
+  String get paymentLabel => 'Payment';
+
+  @override
+  String get cashLabel => 'Cash';
+
+  @override
+  String get cardLabel => 'Card';
+
+  @override
+  String get promoLabel => 'Promo';
+
+  @override
+  String get noSurgeNote => 'No surge. Demo prices stay fixed.';
+
+  @override
+  String get reviewBooking => 'Review booking';
+
+  @override
+  String get confirmAndFindDriver => 'Confirm & find a driver';
+
+  @override
+  String get findingYourDriver => 'Finding your best match';
+
+  @override
+  String get searchingNearPickup => 'Matching you with a nearby driver';
+
+  @override
+  String get cancelRide => 'Cancel';
+
+  @override
+  String get noDriverAvailable => 'No driver available';
+
+  @override
+  String get returnHome => 'Return home';
+
+  @override
+  String get meetAtPickup => 'Meet at your pickup';
+
+  @override
+  String get arrivingIn => 'Arriving in';
+
+  @override
+  String get driverArrived => 'Driver has arrived';
+
+  @override
+  String get onTheWayToDestination => 'On the way to destination';
+
+  @override
+  String get timeLeft => 'Time left';
+
+  @override
+  String get callDriver => 'Call';
+
+  @override
+  String get messageDriver => 'Message';
+
+  @override
+  String howWasYourRide(String name) {
+    return 'How was your ride with $name?';
+  }
+
+  @override
+  String get tagProfessional => 'Professional';
+
+  @override
+  String get tagOnTime => 'On time';
+
+  @override
+  String get tagCleanCar => 'Clean car';
+
+  @override
+  String get tagFriendly => 'Friendly';
+
+  @override
+  String get cashToDriver => 'Cash (to driver)';
+
+  @override
+  String get finalFare => 'Final fare';
+
+  @override
+  String get viewTripReceipt => 'View trip receipt';
+
+  @override
+  String get tripDetailsTitle => 'Trip details';
+
+  @override
+  String get yourJourney => 'Your journey';
+
+  @override
+  String get durationLabel => 'Duration';
+
+  @override
+  String get distanceLabel => 'Distance';
+
+  @override
+  String get rideTypeLabel => 'Ride type';
+
+  @override
+  String get cashPaymentLabel => 'Cash payment';
+
+  @override
+  String get viewFareBreakdown => 'View fare breakdown';
+
+  @override
+  String get downloadReceipt => 'Download receipt';
+
+  @override
+  String get getHelpWithTrip => 'Get help with this trip';
+
+  @override
+  String get activitySubtitle => 'Your previous rides.';
+
+  @override
+  String get filterAll => 'All';
+
+  @override
+  String get filterCompleted => 'Completed';
+
+  @override
+  String get filterCancelled => 'Cancelled';
+
+  @override
+  String get savedPlacesTitle => 'Saved places';
+
+  @override
+  String get savedPlacesSubtitle => 'Your favourite destinations.';
+
+  @override
+  String get rideHere => 'Ride here';
+
+  @override
+  String get addAPlace => 'Add a place';
+
+  @override
+  String get notificationsTitle => 'Notifications';
+
+  @override
+  String get markAllRead => 'Mark all read';
+
+  @override
+  String get filterUnread => 'Unread';
+
+  @override
+  String get completedRidesLabel => 'Completed rides';
+
+  @override
+  String get memberSinceLabel => 'Member since';
+
+  @override
+  String get yourAccountSection => 'Your account';
+
+  @override
+  String get personalInformation => 'Personal information';
+
+  @override
+  String get paymentMethods => 'Payment methods';
+
+  @override
+  String get helpAndSupport => 'Help & support';
+
+  @override
+  String get aboutRideX => 'About RideX';
+
+  @override
+  String get settingsSubtitle => 'Make RideX work your way.';
+
+  @override
+  String get appearanceSection => 'Appearance';
+
+  @override
+  String get themeLight => 'Light';
+
+  @override
+  String get themeDark => 'Dark';
+
+  @override
+  String get themeSystem => 'System';
+
+  @override
+  String get preferencesSection => 'Preferences';
+
+  @override
+  String get languageLabel => 'Language';
+
+  @override
+  String get becomeADriver => 'Become a driver';
+
+  @override
+  String get becomeADriverPhase5Note =>
+      'Driver onboarding is coming in the next release.';
+
+  @override
+  String get privacyAndSecurity => 'Privacy & security';
+
+  @override
+  String get locationPermissions => 'Location permissions';
+
+  @override
+  String get changePassword => 'Change password';
+
+  @override
+  String get privacyPolicy => 'Privacy policy';
+
+  @override
+  String get howCanWeHelp => 'How can we help?';
+
+  @override
+  String get helpSubtitle => 'We\'re here for your journey.';
+
+  @override
+  String get searchForHelp => 'Search for help';
+
+  @override
+  String get yourLatestRide => 'Your latest ride';
+
+  @override
+  String get helpTopics => 'Help topics';
+
+  @override
+  String get topicTripIssues => 'Trip & ride issues';
+
+  @override
+  String get topicPaymentsFares => 'Payments & fares';
+
+  @override
+  String get topicAccountSecurity => 'Account & security';
+
+  @override
+  String get topicLostBelongings => 'Lost belongings';
+
+  @override
+  String get contactSupport => 'Contact support';
+
+  @override
+  String get viewSupportRequests => 'View my support requests';
 }
