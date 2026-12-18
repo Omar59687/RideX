@@ -25,8 +25,16 @@ import 'package:ridex/features/booking/presentation/screens/pickup_selection_scr
 import 'package:ridex/features/booking/presentation/screens/ride_request_searching_screen.dart';
 import 'package:ridex/features/booking/presentation/screens/vehicle_type_selection_screen.dart';
 import 'package:ridex/features/history/presentation/screens/trip_details_screen.dart';
+import 'package:ridex/features/history/presentation/screens/trip_history_screen.dart';
+import 'package:ridex/features/notifications/presentation/screens/notifications_screen.dart';
+import 'package:ridex/features/p9_rider/fake_rider_profile_help_repository.dart';
+import 'package:ridex/features/p9_rider/rider_profile_help_screen.dart';
+import 'package:ridex/features/p9_rider/rider_workspace_controller.dart';
+import 'package:ridex/features/profile/presentation/screens/rider_profile_screen.dart';
 import 'package:ridex/features/ratings/presentation/screens/rating_screen.dart';
 import 'package:ridex/features/rider_home/presentation/screens/rider_home_screen.dart';
+import 'package:ridex/features/rider_home/presentation/screens/saved_places_screen.dart';
+import 'package:ridex/features/settings/presentation/screens/settings_screen.dart';
 import 'package:ridex/features/trips/presentation/screens/rider_active_trip_screen.dart';
 import 'package:ridex/l10n/generated/app_localizations.dart';
 
@@ -248,6 +256,63 @@ void main() {
         tester,
         name: '${v.prefix}_18_trip_details',
         child: TripDetailsScreen(tripId: MockData.history().first.id),
+        themeMode: v.theme,
+        locale: v.locale,
+      );
+      await captureScreen(
+        tester,
+        name: '${v.prefix}_19_activity',
+        child: const TripHistoryScreen(),
+        themeMode: v.theme,
+        locale: v.locale,
+      );
+      await captureScreen(
+        tester,
+        name: '${v.prefix}_20_saved_places',
+        child: const SavedPlacesScreen(),
+        themeMode: v.theme,
+        locale: v.locale,
+      );
+      await captureScreen(
+        tester,
+        name: '${v.prefix}_21_notifications',
+        child: const NotificationsScreen(),
+        themeMode: v.theme,
+        locale: v.locale,
+      );
+      await captureScreen(
+        tester,
+        name: '${v.prefix}_22_account',
+        child: const RiderProfileScreen(),
+        themeMode: v.theme,
+        locale: v.locale,
+      );
+      await captureScreen(
+        tester,
+        name: '${v.prefix}_23_settings',
+        child: const SettingsScreen(),
+        themeMode: v.theme,
+        locale: v.locale,
+      );
+      await captureScreen(
+        tester,
+        name: '${v.prefix}_24_help_support',
+        child: ProviderScope(
+          overrides: [
+            riderWorkspaceProvider.overrideWith((ref) {
+              final repo = FakeRiderProfileHelpRepository();
+              return RiderWorkspaceController(
+                repository: repo,
+                session: () => const RiderWorkspaceSession(
+                  riderId: 'rider-heritage-demo',
+                  email: 'omar@ridex.jo',
+                  name: 'Omar Ahmad',
+                ),
+              )..load();
+            }),
+          ],
+          child: const RiderProfileHelpScreen(),
+        ),
         themeMode: v.theme,
         locale: v.locale,
       );

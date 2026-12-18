@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:ridex/app/l10n/l10n_extensions.dart';
+import 'package:ridex/app/l10n/locale_provider.dart';
 import 'package:ridex/app/theme/app_colors.dart';
 import 'package:ridex/app/theme/app_radii.dart';
 import 'package:ridex/app/theme/app_spacing.dart';
@@ -52,6 +54,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       );
     }
 
+    final l10n = context.l10n;
+    final locale = ref.watch(appLocaleProvider);
     final preferences = ref.watch(notificationPreferencesProvider);
     return AppScaffold(
       title: 'Settings',
@@ -61,7 +65,29 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         key: const Key('rider-settings-content'),
         padding: const EdgeInsets.only(bottom: 96),
         children: [
+          Text(
+            l10n.settingsSubtitle,
+            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
+          ),
+          const SizedBox(height: AppSpacing.md),
+          _SectionLabel(l10n.appearanceSection.toUpperCase()),
           const SizedBox(height: AppSpacing.sm),
+          _SettingsGroup(
+            children: [
+              _AppearanceSettingsRow(
+                themeMode: themeMode,
+                onTap: _showAppearancePicker,
+              ),
+            ],
+          ),
+          const SizedBox(height: AppSpacing.xs),
+          _HeritageAppearanceStrip(
+            selectedMode: themeMode,
+            onSelected: _saveThemeMode,
+          ),
+          const SizedBox(height: AppSpacing.lg),
           const _SectionLabel('NOTIFICATIONS'),
           const SizedBox(height: AppSpacing.sm),
           _SettingsGroup(
@@ -112,28 +138,47 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           const SizedBox(height: AppSpacing.sm),
           _SettingsGroup(
             children: [
-              _AppearanceSettingsRow(
-                themeMode: themeMode,
-                onTap: _showAppearancePicker,
+              SettingsRow(
+                key: const Key('settings-language-toggle'),
+                icon: Icons.language_rounded,
+                title: l10n.languageLabel,
+                subtitle: locale.languageCode == 'ar'
+                    ? l10n.languageArabic
+                    : l10n.languageEnglish,
+                onTap: () => ref
+                    .read(appLocaleProvider.notifier)
+                    .setLocale(
+                      locale.languageCode == 'ar'
+                          ? const Locale('en')
+                          : const Locale('ar'),
+                    ),
               ),
               const Divider(height: 1),
               SettingsRow(
+                key: const Key('settings-become-driver'),
+                icon: Icons.directions_car_outlined,
+                title: l10n.becomeADriver,
+                subtitle: l10n.becomeADriverPhase5Note,
+                onTap: _showBecomeDriverSheet,
+              ),
+              const Divider(height: 1),
+              const SettingsRow(
                 icon: Icons.shield_outlined,
                 title: 'Security',
                 subtitle: 'Password and trusted devices',
                 enabled: false,
                 trailing: _ComingSoonLabel(),
               ),
-              Divider(height: 1),
-              SettingsRow(
-                icon: Icons.language_rounded,
-                title: 'Language',
-                subtitle: 'English; Arabic is coming soon',
+              const Divider(height: 1),
+              const SettingsRow(
+                icon: Icons.privacy_tip_outlined,
+                title: 'Privacy policy',
+                subtitle: 'Data handling and terms',
                 enabled: false,
                 trailing: _ComingSoonLabel(),
               ),
-              Divider(height: 1),
-              SettingsRow(
+              const Divider(height: 1),
+              const SettingsRow(
                 icon: Icons.support_agent_rounded,
                 title: 'Contact & support',
                 subtitle: 'Help with your rides',
@@ -177,11 +222,50 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           ),
           const SizedBox(height: AppSpacing.sm),
           Text(
-            'RideX V2 · Urban Aurora',
+            'RideX · Version 1.0',
             textAlign: TextAlign.center,
             style: Theme.of(context).textTheme.bodySmall,
           ),
         ],
+      ),
+    );
+  }
+
+  void _showBecomeDriverSheet() {
+    final l10n = context.l10n;
+    showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      useSafeArea: true,
+      builder: (sheetContext) => Padding(
+        padding: const EdgeInsets.fromLTRB(
+          AppSpacing.lg,
+          AppSpacing.xs,
+          AppSpacing.lg,
+          AppSpacing.xl,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              l10n.becomeADriver,
+              style: Theme.of(sheetContext).textTheme.titleLarge?.copyWith(
+                    fontWeight: FontWeight.w800,
+                  ),
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            Text(
+              l10n.becomeADriverPhase5Note,
+              style: Theme.of(sheetContext).textTheme.bodyMedium,
+            ),
+            const SizedBox(height: AppSpacing.lg),
+            AppButton(
+              label: l10n.done,
+              onPressed: () => Navigator.of(sheetContext).pop(),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -248,6 +332,103 @@ String _themeModeLabel(ThemeMode mode) => switch (mode) {
       ThemeMode.dark => 'Dark',
       ThemeMode.system => 'System default',
     };
+
+class _HeritageAppearanceStrip extends StatelessWidget {
+  const _HeritageAppearanceStrip({
+    required this.selectedMode,
+    required this.onSelected,
+  });
+
+  final ThemeMode selectedMode;
+  final ValueChanged<ThemeMode> onSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final options = [
+      (
+        mode: ThemeMode.light,
+        label: '${l10n.themeLight} UI',
+        icon: Icons.light_mode_outlined,
+      ),
+      (
+        mode: ThemeMode.dark,
+        label: '${l10n.themeDark} UI',
+        icon: Icons.dark_mode_outlined,
+      ),
+      (
+        mode: ThemeMode.system,
+        label: l10n.themeSystem,
+        icon: Icons.brightness_auto_outlined,
+      ),
+    ];
+
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: scheme.surface,
+        borderRadius: BorderRadius.circular(AppRadii.card),
+        border: Border.all(color: scheme.outline),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(AppSpacing.sm),
+        child: Row(
+          children: [
+            for (var i = 0; i < options.length; i++) ...[
+              if (i > 0) const SizedBox(width: AppSpacing.xs),
+              Expanded(
+                child: InkWell(
+                  key: ValueKey('settings-theme-card-${options[i].mode.name}'),
+                  onTap: () => onSelected(options[i].mode),
+                  borderRadius: BorderRadius.circular(14),
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 160),
+                    padding: const EdgeInsets.symmetric(vertical: 12),
+                    decoration: BoxDecoration(
+                      color: selectedMode == options[i].mode
+                          ? scheme.primaryContainer.withValues(alpha: 0.6)
+                          : scheme.surfaceContainerLow,
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(
+                        color: selectedMode == options[i].mode
+                            ? scheme.primary
+                            : scheme.outline.withValues(alpha: 0.5),
+                        width: selectedMode == options[i].mode ? 1.6 : 1,
+                      ),
+                    ),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          options[i].icon,
+                          size: 20,
+                          color: selectedMode == options[i].mode
+                              ? scheme.primary
+                              : scheme.onSurfaceVariant,
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          options[i].label,
+                          style: theme.textTheme.labelMedium?.copyWith(
+                            color: selectedMode == options[i].mode
+                                ? scheme.primary
+                                : scheme.onSurface,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
 
 class _SectionLabel extends StatelessWidget {
   const _SectionLabel(this.label);

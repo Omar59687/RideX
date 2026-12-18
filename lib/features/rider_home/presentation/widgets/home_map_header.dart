@@ -42,9 +42,16 @@ class HomeMapHeader extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              const RideXHeritageWordmark(fontSize: 24),
-              const Spacer(),
+              const Flexible(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: AlignmentDirectional.centerStart,
+                  child: RideXHeritageWordmark(fontSize: 24),
+                ),
+              ),
+              const SizedBox(width: AppSpacing.sm),
               _NotificationButton(
                 count: unreadCount,
                 onPressed: onNotifications,
@@ -63,6 +70,7 @@ class HomeMapHeader extends StatelessWidget {
           ),
           const SizedBox(height: AppSpacing.xxs),
           Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Container(
                 width: 9,

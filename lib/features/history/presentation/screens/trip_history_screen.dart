@@ -1,8 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:ridex/app/l10n/l10n_extensions.dart';
 import 'package:ridex/app/theme/app_colors.dart';
+import 'package:ridex/app/theme/app_radii.dart';
 import 'package:ridex/app/theme/app_spacing.dart';
+import 'package:ridex/app/theme/ridex_theme.dart';
 import 'package:ridex/core/models/mock_trip.dart';
 import 'package:ridex/core/models/ride_role.dart';
 import 'package:ridex/core/providers/repositories_providers.dart';
@@ -95,6 +98,9 @@ class _RiderHistory extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
     final filtered = trips.where((trip) {
       return switch (filter) {
         _HistoryFilter.all => true,
@@ -106,6 +112,13 @@ class _RiderHistory extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        Text(
+          l10n.activitySubtitle,
+          style: theme.textTheme.bodyMedium?.copyWith(
+            color: scheme.onSurfaceVariant,
+          ),
+        ),
+        const SizedBox(height: AppSpacing.md),
         SingleChildScrollView(
           scrollDirection: Axis.horizontal,
           child: Row(
@@ -115,6 +128,13 @@ class _RiderHistory extends StatelessWidget {
                   key: Key('history-filter-${option.name}'),
                   label: Text(_filterLabel(option)),
                   selected: filter == option,
+                  selectedColor: scheme.primary,
+                  labelStyle: theme.textTheme.labelLarge?.copyWith(
+                    color: filter == option
+                        ? scheme.onPrimary
+                        : scheme.onSurface,
+                  ),
+                  showCheckmark: false,
                   onSelected: (_) => onFilterChanged(option),
                 ),
                 if (option != _HistoryFilter.values.last)

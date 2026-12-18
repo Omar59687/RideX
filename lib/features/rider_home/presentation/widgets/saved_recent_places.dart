@@ -64,14 +64,15 @@ class SavedRecentPlaces extends StatelessWidget {
           },
         ),
         const SizedBox(height: AppSpacing.xl),
-        Row(
+        Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: AppSpacing.xs,
           children: [
-            Expanded(
-              child: Text(
-                l10n.recentDestinations,
-                style: theme.textTheme.titleMedium?.copyWith(
-                  fontWeight: FontWeight.w700,
-                ),
+            Text(
+              l10n.recentDestinations,
+              style: theme.textTheme.titleMedium?.copyWith(
+                fontWeight: FontWeight.w700,
               ),
             ),
             TextButton(

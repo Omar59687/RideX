@@ -54,9 +54,11 @@ class _VehicleTypeSelectionScreenState
 
     return AppScaffold(
       title: l10n.chooseYourRide,
-      body: ListView(
+      body: SingleChildScrollView(
         padding: const EdgeInsets.only(bottom: AppSpacing.xl),
-        children: [
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
           if (_mapExpanded) ...[
             Container(
               height: 200,
@@ -112,54 +114,35 @@ class _VehicleTypeSelectionScreenState
                         ),
                       ),
                       const SizedBox(width: AppSpacing.sm),
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.end,
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
                         children: [
-                          if (routeResult != null) ...[
-                            Text(
-                              '${(routeResult.distanceMeters / 1000).toStringAsFixed(1)} km',
-                              style: theme.textTheme.labelLarge,
+                          TextButton(
+                            onPressed: () => context.go('/rider/destination'),
+                            style: TextButton.styleFrom(
+                              minimumSize: const Size(44, 30),
+                              padding:
+                                  const EdgeInsets.symmetric(horizontal: 4),
+                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                             ),
-                            Text(
-                              '~ ${(routeResult.durationSeconds / 60).ceil()} min',
-                              style: theme.textTheme.bodySmall?.copyWith(
-                                color: scheme.onSurfaceVariant,
-                              ),
+                            child: Text(l10n.change),
+                          ),
+                          IconButton(
+                            key: const ValueKey('vehicle-map-toggle'),
+                            tooltip: _mapExpanded
+                                ? l10n.collapseMap
+                                : l10n.expandMap,
+                            onPressed: () => setState(
+                              () => _mapExpanded = !_mapExpanded,
                             ),
-                          ],
-                          Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              TextButton(
-                                onPressed: () =>
-                                    context.go('/rider/destination'),
-                                style: TextButton.styleFrom(
-                                  minimumSize: const Size(44, 30),
-                                  padding: const EdgeInsets.symmetric(
-                                      horizontal: 4),
-                                  tapTargetSize:
-                                      MaterialTapTargetSize.shrinkWrap,
-                                ),
-                                child: Text(l10n.change),
-                              ),
-                              IconButton(
-                                key: const ValueKey('vehicle-map-toggle'),
-                                tooltip: _mapExpanded
-                                    ? l10n.collapseMap
-                                    : l10n.expandMap,
-                                onPressed: () => setState(
-                                  () => _mapExpanded = !_mapExpanded,
-                                ),
-                                icon: Icon(
-                                  _mapExpanded
-                                      ? Icons.map_rounded
-                                      : Icons.map_outlined,
-                                  size: 20,
-                                  color: scheme.primary,
-                                ),
-                                visualDensity: VisualDensity.compact,
-                              ),
-                            ],
+                            icon: Icon(
+                              _mapExpanded
+                                  ? Icons.map_rounded
+                                  : Icons.map_outlined,
+                              size: 20,
+                              color: scheme.primary,
+                            ),
+                            visualDensity: VisualDensity.compact,
                           ),
                         ],
                       ),
@@ -292,7 +275,8 @@ class _VehicleTypeSelectionScreenState
                     if (context.mounted) context.push('/rider/fare');
                   },
           ),
-        ],
+          ],
+        ),
       ),
     );
   }

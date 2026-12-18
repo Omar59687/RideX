@@ -68,26 +68,30 @@ class DriverInfoCard extends StatelessWidget {
                           overflow: TextOverflow.ellipsis,
                         ),
                         const SizedBox(height: 2),
-                        Row(
-                          mainAxisSize: MainAxisSize.min,
+                        Wrap(
+                          spacing: AppSpacing.xs,
+                          runSpacing: 4,
+                          crossAxisAlignment: WrapCrossAlignment.center,
                           children: [
-                            Icon(
-                              Icons.star_rounded,
-                              color: rideXTheme.warning,
-                              size: 16,
+                            Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  Icons.star_rounded,
+                                  color: rideXTheme.warning,
+                                  size: 16,
+                                ),
+                                const SizedBox(width: 3),
+                                Text(
+                                  '${driver.rating}',
+                                  style: theme.textTheme.labelLarge,
+                                ),
+                              ],
                             ),
-                            const SizedBox(width: 3),
-                            Text(
-                              '${driver.rating}',
-                              style: theme.textTheme.labelLarge,
-                            ),
-                            const SizedBox(width: AppSpacing.xs),
-                            Flexible(
-                              child: StatusChip(
-                                label: '${driver.etaMinutes} min away',
-                                tone: StatusChipTone.information,
-                                icon: Icons.access_time_rounded,
-                              ),
+                            StatusChip(
+                              label: '${driver.etaMinutes} min away',
+                              tone: StatusChipTone.information,
+                              icon: Icons.access_time_rounded,
                             ),
                           ],
                         ),
@@ -95,9 +99,13 @@ class DriverInfoCard extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(width: AppSpacing.sm),
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.end,
-                    children: [
+                  Flexible(
+                    flex: 0,
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 112),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.end,
+                        children: [
                       const VehicleSilhouette(
                         type: VehicleSilhouetteType.car,
                         width: 64,
@@ -132,7 +140,9 @@ class DriverInfoCard extends StatelessWidget {
                           color: scheme.onSurfaceVariant,
                         ),
                       ),
-                    ],
+                        ],
+                      ),
+                    ),
                   ),
                 ],
               ),

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:ridex/app/l10n/l10n_extensions.dart';
 import 'package:ridex/app/theme/app_colors.dart';
 import 'package:ridex/app/theme/app_radii.dart';
 import 'package:ridex/app/theme/app_spacing.dart';
@@ -12,11 +13,22 @@ import 'package:ridex/core/widgets/app_scaffold.dart';
 import 'package:ridex/core/widgets/mock_bottom_nav_bar.dart';
 import 'package:ridex/core/widgets/ride_x_bottom_navigation.dart';
 
-class NotificationsScreen extends ConsumerWidget {
+class NotificationsScreen extends ConsumerStatefulWidget {
   const NotificationsScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<NotificationsScreen> createState() =>
+      _NotificationsScreenState();
+}
+
+class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
+  bool _unreadOnly = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
     final notifications = ref.watch(notificationsControllerProvider);
     final role = ref.watch(sessionControllerProvider).role ?? RideRole.rider;
     if (role == RideRole.driver) {
@@ -24,8 +36,11 @@ class NotificationsScreen extends ConsumerWidget {
     }
 
     final unreadCount = notifications.where((item) => !item.isRead).length;
+    final visible = _unreadOnly
+        ? notifications.where((item) => !item.isRead).toList()
+        : notifications;
     return AppScaffold(
-      title: 'Notifications',
+      title: l10n.notificationsTitle,
       maxContentWidth: 600,
       bottomNavigationBar: const RideXBottomNavigation(currentIndex: 0),
       actions: [
@@ -36,7 +51,7 @@ class NotificationsScreen extends ConsumerWidget {
               : () => ref
                   .read(notificationsControllerProvider.notifier)
                   .markAllRead(),
-          child: const Text('Mark all read'),
+          child: Text(l10n.markAllRead),
         ),
       ],
       body: notifications.isEmpty
@@ -47,29 +62,71 @@ class NotificationsScreen extends ConsumerWidget {
           : ListView(
               padding: const EdgeInsets.only(bottom: 96),
               children: [
-                const SizedBox(height: AppSpacing.sm),
+                const SizedBox(height: AppSpacing.xs),
                 _NotificationsSummary(unreadCount: unreadCount),
+                const SizedBox(height: AppSpacing.md),
+                Row(
+                  children: [
+                    Expanded(
+                      child: ChoiceChip(
+                        key: const ValueKey('notifications-filter-all'),
+                        label: Center(child: Text(l10n.filterAll)),
+                        selected: !_unreadOnly,
+                        selectedColor: scheme.primary,
+                        labelStyle: theme.textTheme.labelLarge?.copyWith(
+                          color: !_unreadOnly
+                              ? scheme.onPrimary
+                              : scheme.onSurface,
+                        ),
+                        showCheckmark: false,
+                        onSelected: (_) => setState(() => _unreadOnly = false),
+                      ),
+                    ),
+                    const SizedBox(width: AppSpacing.sm),
+                    Expanded(
+                      child: ChoiceChip(
+                        key: const ValueKey('notifications-filter-unread'),
+                        label: Center(child: Text(l10n.filterUnread)),
+                        selected: _unreadOnly,
+                        selectedColor: scheme.primary,
+                        labelStyle: theme.textTheme.labelLarge?.copyWith(
+                          color: _unreadOnly
+                              ? scheme.onPrimary
+                              : scheme.onSurface,
+                        ),
+                        showCheckmark: false,
+                        onSelected: (_) => setState(() => _unreadOnly = true),
+                      ),
+                    ),
+                  ],
+                ),
                 const SizedBox(height: AppSpacing.lg),
                 Text(
                   'RIDE UPDATES',
-                  style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                        color: Theme.of(context).colorScheme.onSurfaceVariant,
-                        letterSpacing: 1.1,
-                      ),
+                  style: theme.textTheme.labelMedium?.copyWith(
+                    color: scheme.onSurfaceVariant,
+                    letterSpacing: 1.1,
+                  ),
                 ),
                 const SizedBox(height: AppSpacing.sm),
-                for (var index = 0; index < notifications.length; index++) ...[
-                  _NotificationCard(
-                    notification: notifications[index],
-                    onTap: notifications[index].isRead
-                        ? null
-                        : () => ref
-                            .read(notificationsControllerProvider.notifier)
-                            .markRead(notifications[index].id),
-                  ),
-                  if (index != notifications.length - 1)
-                    const SizedBox(height: AppSpacing.sm),
-                ],
+                if (visible.isEmpty)
+                  const AppEmptyView(
+                    title: 'No unread notifications',
+                    message: 'You are all caught up.',
+                  )
+                else
+                  for (var index = 0; index < visible.length; index++) ...[
+                    _NotificationCard(
+                      notification: visible[index],
+                      onTap: visible[index].isRead
+                          ? null
+                          : () => ref
+                              .read(notificationsControllerProvider.notifier)
+                              .markRead(visible[index].id),
+                    ),
+                    if (index != visible.length - 1)
+                      const SizedBox(height: AppSpacing.sm),
+                  ],
               ],
             ),
     );

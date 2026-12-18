@@ -37,6 +37,7 @@ import 'package:ridex/features/profile/presentation/screens/rider_profile_screen
 import 'package:ridex/features/rider_payments/presentation/screens/rider_payment_status_screen.dart';
 import 'package:ridex/features/ratings/presentation/screens/rating_screen.dart';
 import 'package:ridex/features/rider_home/presentation/screens/rider_home_screen.dart';
+import 'package:ridex/features/rider_home/presentation/screens/saved_places_screen.dart';
 import 'package:ridex/features/settings/presentation/screens/settings_screen.dart';
 import 'package:ridex/features/splash/presentation/screens/splash_screen.dart';
 import 'package:ridex/features/trips/presentation/screens/driver_active_trip_screen.dart';
@@ -144,6 +145,10 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           path: '/rider/home',
           name: RouteNames.riderHome,
           builder: (_, __) => const RiderHomeScreen()),
+      GoRoute(
+          path: '/rider/saved-places',
+          name: RouteNames.riderSavedPlaces,
+          builder: (_, __) => const SavedPlacesScreen()),
       GoRoute(
           path: '/rider/canonical-payment',
           name: RouteNames.riderCanonicalPayment,

@@ -12,6 +12,7 @@ class RouteNames {
   static const profileError = 'profileError';
   static const admin = 'admin';
   static const riderHome = 'riderHome';
+  static const riderSavedPlaces = 'riderSavedPlaces';
   static const riderCanonicalPayment = 'riderCanonicalPayment';
   static const riderPaymentStatus = 'riderPaymentStatus';
   static const pickup = 'pickup';

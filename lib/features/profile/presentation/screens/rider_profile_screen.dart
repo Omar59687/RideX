@@ -155,6 +155,30 @@ class _ProfileContent extends StatelessWidget {
                     title: 'Email',
                     subtitle: user.email,
                   ),
+                  const Divider(height: 1),
+                  SettingsRow(
+                    key: const ValueKey('profile-open-saved-places'),
+                    icon: Icons.bookmark_border_rounded,
+                    title: 'Saved places hub',
+                    subtitle: 'Quick destinations for your trips',
+                    onTap: () => context.push('/rider/saved-places'),
+                  ),
+                  const Divider(height: 1),
+                  SettingsRow(
+                    key: const ValueKey('profile-open-help-support'),
+                    icon: Icons.headset_mic_outlined,
+                    title: 'Help & support',
+                    subtitle: 'Profile edits and support requests',
+                    onTap: () => context.push('/rider/profile-help'),
+                  ),
+                  const Divider(height: 1),
+                  SettingsRow(
+                    key: const ValueKey('profile-open-settings'),
+                    icon: Icons.settings_outlined,
+                    title: 'Settings',
+                    subtitle: 'Theme, language, and preferences',
+                    onTap: () => context.go('/settings'),
+                  ),
                 ],
               ),
               const SizedBox(height: AppSpacing.xl),
@@ -193,10 +217,11 @@ class _ProfileHero extends StatelessWidget {
         AppSpacing.xxl,
       ),
       decoration: BoxDecoration(
-        color: context.rideXTheme.brandedPanel,
-        borderRadius: BorderRadius.vertical(
+        gradient: context.rideXTheme.brandGradient,
+        borderRadius: const BorderRadius.vertical(
           bottom: Radius.circular(AppRadii.sheet),
         ),
+        boxShadow: context.rideXTheme.floatingShadows,
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,

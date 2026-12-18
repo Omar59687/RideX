@@ -118,6 +118,7 @@ const _publicLocations = {
 
 const _riderLocations = {
   '/rider/home',
+  '/rider/saved-places',
   '/rider/canonical-payment',
   '/rider/pickup',
   '/rider/destination',
