@@ -557,7 +557,7 @@ abstract class AppLocalizations {
   /// No description provided for @goodMorning.
   ///
   /// In en, this message translates to:
-  /// **'Good morning, {name}.'**
+  /// **'Good morning, {name}'**
   String goodMorning(String name);
 
   /// No description provided for @whereTo.

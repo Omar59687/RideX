@@ -248,7 +248,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String goodMorning(String name) {
-    return 'Good morning, $name.';
+    return 'Good morning, $name';
   }
 
   @override

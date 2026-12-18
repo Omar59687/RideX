@@ -134,14 +134,16 @@ class _TripDetailsContentState extends State<_TripDetailsContent> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: AppSpacing.xs,
+            runSpacing: AppSpacing.xs,
             children: [
-              Expanded(
-                child: Text(
-                  _formatTripDate(trip.occurredAt),
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: scheme.onSurfaceVariant,
-                  ),
+              Text(
+                _formatTripDate(trip.occurredAt),
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: scheme.onSurfaceVariant,
                 ),
               ),
               StatusChip(
@@ -270,13 +272,14 @@ class _TripDetailsContentState extends State<_TripDetailsContent> {
                       ),
                       child: Row(
                         children: [
-                          Text(
-                            l10n.viewFareBreakdown,
-                            style: theme.textTheme.labelLarge?.copyWith(
-                              color: scheme.primary,
+                          Expanded(
+                            child: Text(
+                              l10n.viewFareBreakdown,
+                              style: theme.textTheme.labelLarge?.copyWith(
+                                color: scheme.primary,
+                              ),
                             ),
                           ),
-                          const Spacer(),
                           Icon(
                             _showBreakdown
                                 ? Icons.keyboard_arrow_up_rounded

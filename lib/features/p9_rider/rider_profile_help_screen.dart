@@ -65,9 +65,11 @@ class _RiderProfileHelpScreenState
                     onPressed: controller.load, child: const Text('Retry')),
               ]),
             ),
-          RiderWorkspacePhase.ready => ListView(
+          RiderWorkspacePhase.ready => SingleChildScrollView(
               padding: const EdgeInsets.all(20),
-              children: [
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
                 Text(
                   context.l10n.howCanWeHelp,
                   style: Theme.of(context).textTheme.headlineMedium?.copyWith(
@@ -140,42 +142,7 @@ class _RiderProfileHelpScreenState
                     ),
                   ),
                 ),
-                const SizedBox(height: AppSpacing.lg),
-                Text(
-                  context.l10n.helpTopics,
-                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.w700,
-                      ),
-                ),
-                const SizedBox(height: AppSpacing.xs),
-                Wrap(
-                  spacing: AppSpacing.xs,
-                  runSpacing: AppSpacing.xs,
-                  children: [
-                    ActionChip(
-                      avatar: const Icon(Icons.directions_car_outlined, size: 16),
-                      label: Text(context.l10n.topicTripIssues),
-                      onPressed: () => setState(
-                        () => _category = RiderHelpCategory.trip,
-                      ),
-                    ),
-                    ActionChip(
-                      avatar: const Icon(Icons.payments_outlined, size: 16),
-                      label: Text(context.l10n.topicPaymentsFares),
-                      onPressed: () => setState(
-                        () => _category = RiderHelpCategory.payment,
-                      ),
-                    ),
-                    ActionChip(
-                      avatar: const Icon(Icons.person_outline_rounded, size: 16),
-                      label: Text(context.l10n.topicAccountSecurity),
-                      onPressed: () => setState(
-                        () => _category = RiderHelpCategory.account,
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: AppSpacing.lg),
+                const SizedBox(height: AppSpacing.md),
                 Text('Help requests',
                     style: Theme.of(context).textTheme.titleLarge),
                 for (final request in state.requests)
@@ -222,6 +189,41 @@ class _RiderProfileHelpScreenState
                     ),
                   ),
                 const SizedBox(height: 20),
+                Text(
+                  context.l10n.helpTopics,
+                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
+                ),
+                const SizedBox(height: AppSpacing.xs),
+                Wrap(
+                  spacing: AppSpacing.xs,
+                  runSpacing: AppSpacing.xs,
+                  children: [
+                    ActionChip(
+                      avatar: const Icon(Icons.directions_car_outlined, size: 16),
+                      label: Text(context.l10n.topicTripIssues),
+                      onPressed: () => setState(
+                        () => _category = RiderHelpCategory.trip,
+                      ),
+                    ),
+                    ActionChip(
+                      avatar: const Icon(Icons.payments_outlined, size: 16),
+                      label: Text(context.l10n.topicPaymentsFares),
+                      onPressed: () => setState(
+                        () => _category = RiderHelpCategory.payment,
+                      ),
+                    ),
+                    ActionChip(
+                      avatar: const Icon(Icons.person_outline_rounded, size: 16),
+                      label: Text(context.l10n.topicAccountSecurity),
+                      onPressed: () => setState(
+                        () => _category = RiderHelpCategory.account,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: AppSpacing.md),
                 Text('Request help',
                     style: Theme.of(context).textTheme.titleLarge),
                 DropdownButtonFormField<RiderHelpCategory>(
@@ -318,6 +320,7 @@ class _RiderProfileHelpScreenState
                 const Text(
                     'Offline preview only. Local requests are not sent to support.'),
               ],
+              ),
             ),
         },
       ),

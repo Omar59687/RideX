@@ -4,6 +4,7 @@ import 'package:ridex/app/theme/app_radii.dart';
 import 'package:ridex/app/theme/app_spacing.dart';
 import 'package:ridex/app/theme/ridex_theme.dart';
 import 'package:ridex/core/models/booking_draft.dart';
+import 'package:ridex/core/widgets/ride_current_location_map.dart';
 import 'package:ridex/core/widgets/ride_x_brand.dart';
 
 class HomeMapHeader extends StatelessWidget {
@@ -15,6 +16,7 @@ class HomeMapHeader extends StatelessWidget {
     required this.onNotifications,
     required this.onPlanRide,
     this.onChangePickup,
+    this.showCompactMap = true,
   });
 
   final String firstName;
@@ -23,6 +25,7 @@ class HomeMapHeader extends StatelessWidget {
   final VoidCallback onNotifications;
   final VoidCallback onPlanRide;
   final VoidCallback? onChangePickup;
+  final bool showCompactMap;
 
   @override
   Widget build(BuildContext context) {
@@ -159,6 +162,14 @@ class HomeMapHeader extends StatelessWidget {
               ),
             ),
           ),
+          if (showCompactMap) ...[
+            const SizedBox(height: AppSpacing.md),
+            const RideCurrentLocationMap(
+              height: 120,
+              borderRadius: AppRadii.card,
+              semanticLabel: 'Rider map showing current location',
+            ),
+          ],
         ],
       ),
     );

@@ -76,7 +76,7 @@
   "navActivity": "Activity",
   "navSaved": "Saved",
   "navAccount": "Account",
-  "goodMorning": "Good morning, {name}.",
+  "goodMorning": "Good morning, {name}",
   "@goodMorning": {
     "placeholders": {
       "name": {

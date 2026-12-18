@@ -49,16 +49,19 @@ class _RiderHomeScreenState extends ConsumerState<RiderHomeScreen> {
       padding: EdgeInsets.zero,
       maxContentWidth: 720,
       bottomNavigationBar: const RideXBottomNavigation(currentIndex: 0),
-      body: ListView(
+      body: SingleChildScrollView(
         key: const ValueKey('rider-home-scroll'),
         padding: const EdgeInsets.only(bottom: AppSpacing.xxl),
-        children: [
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
           HomeMapHeader(
             firstName: firstName,
             pickup: booking.pickup,
             unreadCount: unreadCount,
             onNotifications: () => context.push('/notifications'),
             onChangePickup: () => context.push('/rider/pickup'),
+            showCompactMap: false,
             onPlanRide: () {
               _startNewBooking();
               context.push('/rider/destination');
@@ -175,6 +178,7 @@ class _RiderHomeScreenState extends ConsumerState<RiderHomeScreen> {
             ),
           ),
         ],
+        ),
       ),
     );
   }

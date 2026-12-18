@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:ridex/app/theme/app_theme.dart';
 import 'package:ridex/core/mocks/mock_data.dart';
@@ -16,6 +17,7 @@ import 'package:ridex/core/models/ride_role.dart';
 import 'package:ridex/core/models/route_models.dart';
 import 'package:ridex/core/providers/location_providers.dart';
 import 'package:ridex/core/providers/repositories_providers.dart';
+import 'package:ridex/core/providers/route_providers.dart';
 import 'package:ridex/core/providers/session_providers.dart';
 import 'package:ridex/core/repositories/location_repository.dart';
 import 'package:ridex/core/repositories/route_repository.dart';
@@ -105,6 +107,26 @@ class _SeededActiveTripController extends ActiveTripController {
   MockTrip? build() => _initial;
 }
 
+class _SeededRouteController extends RouteController {
+  _SeededRouteController(this._draft);
+
+  final BookingDraft _draft;
+
+  @override
+  RouteState build() {
+    final request = RouteRequest.fromDraft(_draft);
+    if (request == null) return const RouteState();
+    return RouteState.ready(
+      RouteResult(
+        request: request,
+        geometry: [request.origin, request.destination],
+        distanceMeters: 7900,
+        durationSeconds: 1260,
+      ),
+    );
+  }
+}
+
 void main() {
   final binding = IntegrationTestWidgetsFlutterBinding.ensureInitialized();
   var surfaceConverted = false;
@@ -127,6 +149,14 @@ void main() {
           estimatedFare: 3.65,
         );
 
+    final router = GoRouter(
+      initialLocation: '/',
+      routes: [
+        GoRoute(path: '/', builder: (_, __) => child),
+      ],
+    );
+    addTearDown(router.dispose);
+
     await tester.pumpWidget(
       ProviderScope(
         key: ValueKey(name),
@@ -135,13 +165,30 @@ void main() {
           locationRepositoryProvider
               .overrideWithValue(_FakeLocationRepository()),
           routeRepositoryProvider.overrideWithValue(_FakeRouteRepository()),
+          routeControllerProvider
+              .overrideWith(() => _SeededRouteController(draft)),
           bookingControllerProvider
               .overrideWith(() => _SeededBookingController(draft)),
+          riderWorkspaceSessionProvider
+              .overrideWithValue('rider-heritage-demo'),
+          riderProfileHelpRepositoryProvider.overrideWithValue(
+            FakeRiderProfileHelpRepository(
+              riders: const [
+                AppUser(
+                  id: 'rider-heritage-demo',
+                  name: 'Omar Ahmad',
+                  email: 'omar@ridex.jo',
+                  role: RideRole.rider,
+                  driverApprovalStatus: DriverApprovalStatus.approved,
+                ),
+              ],
+            ),
+          ),
           if (activeTrip != null)
             activeTripControllerProvider
                 .overrideWith(() => _SeededActiveTripController(activeTrip)),
         ],
-        child: MaterialApp(
+        child: MaterialApp.router(
           debugShowCheckedModeBanner: false,
           locale: locale,
           supportedLocales: AppLocalizations.supportedLocales,
@@ -149,7 +196,7 @@ void main() {
           theme: AppTheme.light(locale: locale),
           darkTheme: AppTheme.dark(locale: locale),
           themeMode: themeMode,
-          home: child,
+          routerConfig: router,
         ),
       ),
     );
@@ -297,22 +344,7 @@ void main() {
       await captureScreen(
         tester,
         name: '${v.prefix}_24_help_support',
-        child: ProviderScope(
-          overrides: [
-            riderWorkspaceProvider.overrideWith((ref) {
-              final repo = FakeRiderProfileHelpRepository();
-              return RiderWorkspaceController(
-                repository: repo,
-                session: () => const RiderWorkspaceSession(
-                  riderId: 'rider-heritage-demo',
-                  email: 'omar@ridex.jo',
-                  name: 'Omar Ahmad',
-                ),
-              )..load();
-            }),
-          ],
-          child: const RiderProfileHelpScreen(),
-        ),
+        child: const RiderProfileHelpScreen(),
         themeMode: v.theme,
         locale: v.locale,
       );
