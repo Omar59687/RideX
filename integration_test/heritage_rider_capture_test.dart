@@ -11,6 +11,7 @@ import 'package:ridex/core/models/booking_draft.dart';
 import 'package:ridex/core/models/current_location_state.dart';
 import 'package:ridex/core/models/driver_approval_status.dart';
 import 'package:ridex/core/models/location_point.dart';
+import 'package:ridex/core/models/mock_trip.dart';
 import 'package:ridex/core/models/ride_role.dart';
 import 'package:ridex/core/models/route_models.dart';
 import 'package:ridex/core/providers/location_providers.dart';
@@ -23,7 +24,10 @@ import 'package:ridex/features/booking/presentation/screens/fare_estimate_screen
 import 'package:ridex/features/booking/presentation/screens/pickup_selection_screen.dart';
 import 'package:ridex/features/booking/presentation/screens/ride_request_searching_screen.dart';
 import 'package:ridex/features/booking/presentation/screens/vehicle_type_selection_screen.dart';
+import 'package:ridex/features/history/presentation/screens/trip_details_screen.dart';
+import 'package:ridex/features/ratings/presentation/screens/rating_screen.dart';
 import 'package:ridex/features/rider_home/presentation/screens/rider_home_screen.dart';
+import 'package:ridex/features/trips/presentation/screens/rider_active_trip_screen.dart';
 import 'package:ridex/l10n/generated/app_localizations.dart';
 
 class _FixedSessionController extends SessionController {
@@ -84,6 +88,15 @@ class _SeededBookingController extends BookingController {
   BookingDraft build() => _initial;
 }
 
+class _SeededActiveTripController extends ActiveTripController {
+  _SeededActiveTripController(this._initial);
+
+  final MockTrip? _initial;
+
+  @override
+  MockTrip? build() => _initial;
+}
+
 void main() {
   final binding = IntegrationTestWidgetsFlutterBinding.ensureInitialized();
   var surfaceConverted = false;
@@ -95,6 +108,7 @@ void main() {
     required ThemeMode themeMode,
     required Locale locale,
     BookingDraft? bookingDraft,
+    MockTrip? activeTrip,
   }) async {
     final draft = bookingDraft ??
         BookingDraft(
@@ -107,6 +121,7 @@ void main() {
 
     await tester.pumpWidget(
       ProviderScope(
+        key: ValueKey(name),
         overrides: [
           sessionControllerProvider.overrideWith(_FixedSessionController.new),
           locationRepositoryProvider
@@ -114,6 +129,9 @@ void main() {
           routeRepositoryProvider.overrideWithValue(_FakeRouteRepository()),
           bookingControllerProvider
               .overrideWith(() => _SeededBookingController(draft)),
+          if (activeTrip != null)
+            activeTripControllerProvider
+                .overrideWith(() => _SeededActiveTripController(activeTrip)),
         ],
         child: MaterialApp(
           debugShowCheckedModeBanner: false,
@@ -183,6 +201,53 @@ void main() {
         tester,
         name: '${v.prefix}_14_driver_matching',
         child: const RideRequestSearchingScreen(),
+        themeMode: v.theme,
+        locale: v.locale,
+      );
+      final sampleDraft = BookingDraft(
+        pickup: MockData.locations[0],
+        destination: MockData.locations[1],
+        stops: [MockData.locations[2]],
+        vehicleType: MockData.vehicleTypes[1],
+        estimatedFare: 3.65,
+      );
+      final arrivalTrip = MockTrip(
+        id: 'trip-heritage-1',
+        booking: sampleDraft,
+        driver: MockData.driver,
+        status: TripStatus.driverArriving,
+        finalFare: 3.65,
+        occurredAt: DateTime(2026, 12, 18, 10, 24),
+      );
+      final activeTrip = arrivalTrip.copyWith(status: TripStatus.inProgress);
+      await captureScreen(
+        tester,
+        name: '${v.prefix}_15_driver_arrival',
+        child: const RiderActiveTripScreen(),
+        themeMode: v.theme,
+        locale: v.locale,
+        activeTrip: arrivalTrip,
+      );
+      await captureScreen(
+        tester,
+        name: '${v.prefix}_16_active_trip',
+        child: const RiderActiveTripScreen(),
+        themeMode: v.theme,
+        locale: v.locale,
+        activeTrip: activeTrip,
+      );
+      await captureScreen(
+        tester,
+        name: '${v.prefix}_17_trip_completion',
+        child: const RatingScreen(),
+        themeMode: v.theme,
+        locale: v.locale,
+        activeTrip: activeTrip.copyWith(status: TripStatus.completed),
+      );
+      await captureScreen(
+        tester,
+        name: '${v.prefix}_18_trip_details',
+        child: TripDetailsScreen(tripId: MockData.history().first.id),
         themeMode: v.theme,
         locale: v.locale,
       );

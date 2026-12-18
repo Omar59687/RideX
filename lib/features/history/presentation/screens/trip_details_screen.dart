@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:ridex/app/l10n/l10n_extensions.dart';
+import 'package:ridex/app/theme/app_radii.dart';
 import 'package:ridex/app/theme/app_spacing.dart';
+import 'package:ridex/app/theme/ridex_theme.dart';
 import 'package:ridex/core/models/mock_trip.dart';
 import 'package:ridex/core/providers/repositories_providers.dart';
 import 'package:ridex/core/providers/session_providers.dart';
@@ -55,8 +58,9 @@ class _TripDetailsScreenState extends ConsumerState<TripDetailsScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     return AppScaffold(
-      title: 'Trip details',
+      title: l10n.tripDetailsTitle,
       body: FutureBuilder<MockTrip?>(
         future: _trip,
         builder: (context, snapshot) {
@@ -85,6 +89,7 @@ class _TripDetailsScreenState extends ConsumerState<TripDetailsScreen> {
           return _TripDetailsContent(
             trip: trip,
             onRebook: () => _rebook(trip),
+            onHelp: () => context.push('/rider/profile-help'),
           );
         },
       ),
@@ -92,95 +97,131 @@ class _TripDetailsScreenState extends ConsumerState<TripDetailsScreen> {
   }
 }
 
-class _TripDetailsContent extends StatelessWidget {
-  const _TripDetailsContent({required this.trip, required this.onRebook});
+class _TripDetailsContent extends StatefulWidget {
+  const _TripDetailsContent({
+    required this.trip,
+    required this.onRebook,
+    required this.onHelp,
+  });
 
   final MockTrip trip;
   final VoidCallback onRebook;
+  final VoidCallback onHelp;
+
+  @override
+  State<_TripDetailsContent> createState() => _TripDetailsContentState();
+}
+
+class _TripDetailsContentState extends State<_TripDetailsContent> {
+  bool _showBreakdown = false;
 
   bool get _cancelled =>
-      trip.status == TripStatus.cancelledByRider ||
-      trip.status == TripStatus.cancelledByDriver;
+      widget.trip.status == TripStatus.cancelledByRider ||
+      widget.trip.status == TripStatus.cancelledByDriver;
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final rideX = context.rideXTheme;
+    final trip = widget.trip;
     final pickup = trip.booking.pickup?.address ?? 'Pickup';
     final destination = trip.booking.destination?.address ?? 'Destination';
+
     return SingleChildScrollView(
       padding: const EdgeInsets.only(bottom: AppSpacing.xl),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          MapPlaceholder(
-            height: 220,
-            showCars: false,
-            semanticLabel: _cancelled
-                ? 'Stylized map of the requested route from $pickup to $destination'
-                : 'Stylized map of the completed route from $pickup to $destination',
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  _formatTripDate(trip.occurredAt),
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: scheme.onSurfaceVariant,
+                  ),
+                ),
+              ),
+              StatusChip(
+                label: _cancelled ? trip.status.label : 'Trip completed',
+                tone: _cancelled ? StatusChipTone.error : StatusChipTone.success,
+              ),
+            ],
           ),
-          const SizedBox(height: AppSpacing.md),
-          Card(
+          const SizedBox(height: AppSpacing.sm),
+          DecoratedBox(
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(AppRadii.card),
+              border: Border.all(color: scheme.outline),
+              boxShadow: rideX.cardShadows,
+            ),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(AppRadii.card),
+              child: MapPlaceholder(
+                height: 184,
+                showCars: false,
+                semanticLabel: _cancelled
+                    ? 'Stylized map of the requested route from $pickup to $destination'
+                    : 'Stylized map of the completed route from $pickup to $destination',
+              ),
+            ),
+          ),
+          const SizedBox(height: AppSpacing.lg),
+          Text(
+            l10n.yourJourney,
+            style: theme.textTheme.titleMedium?.copyWith(
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          DecoratedBox(
+            decoration: BoxDecoration(
+              color: scheme.surface,
+              borderRadius: BorderRadius.circular(AppRadii.card),
+              border: Border.all(color: scheme.outline),
+              boxShadow: rideX.cardShadows,
+            ),
             child: Padding(
               padding: const EdgeInsets.all(AppSpacing.lg),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            StatusChip(
-                              label: _cancelled
-                                  ? trip.status.label
-                                  : 'Trip completed',
-                              tone: _cancelled
-                                  ? StatusChipTone.error
-                                  : StatusChipTone.success,
-                            ),
-                            const SizedBox(height: AppSpacing.sm),
-                            Text(
-                              _formatTripDate(trip.occurredAt),
-                              style: theme.textTheme.bodySmall?.copyWith(
-                                color: theme.colorScheme.onSurfaceVariant,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(width: AppSpacing.sm),
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.end,
-                        children: [
-                          Text(
-                            'Trip fare',
-                            style: theme.textTheme.labelSmall?.copyWith(
-                              color: theme.colorScheme.onSurfaceVariant,
-                            ),
-                          ),
-                          const SizedBox(height: AppSpacing.xxs),
-                          Text(
-                            formatMoney(trip.finalFare),
-                            style: theme.textTheme.headlineSmall,
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
-                  const Divider(height: AppSpacing.xl),
                   RouteTimeline(
                     pickup: RouteTimelineStop(
                       title: pickup,
                       subtitle: 'Pickup',
                     ),
+                    stops: [
+                      for (final stop in trip.booking.stops)
+                        RouteTimelineStop(
+                          title: stop.address,
+                          subtitle: stop.label,
+                        ),
+                    ],
                     destination: RouteTimelineStop(
                       title: destination,
                       subtitle:
                           _cancelled ? 'Requested destination' : 'Drop-off',
                     ),
+                  ),
+                  const Divider(height: AppSpacing.xl),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: _MetricCell(
+                          label: l10n.rideTypeLabel,
+                          value: trip.booking.vehicleType?.name ?? 'Standard',
+                        ),
+                      ),
+                      Expanded(
+                        child: _MetricCell(
+                          label: 'Trip fare',
+                          value: formatMoney(trip.finalFare),
+                        ),
+                      ),
+                    ],
                   ),
                 ],
               ),
@@ -193,6 +234,81 @@ class _TripDetailsContent extends StatelessWidget {
             _HistoricalDriverCard(trip: trip),
             const SizedBox(height: AppSpacing.lg),
             const _SectionTitle('Payment'),
+            const SizedBox(height: AppSpacing.sm),
+            DecoratedBox(
+              decoration: BoxDecoration(
+                color: scheme.surface,
+                borderRadius: BorderRadius.circular(AppRadii.card),
+                border: Border.all(color: scheme.outline),
+              ),
+              child: Column(
+                children: [
+                  ListTile(
+                    leading: Icon(
+                      Icons.payments_outlined,
+                      color: rideX.routeLive,
+                    ),
+                    title: Text(l10n.cashPaymentLabel),
+                    subtitle: Text(l10n.finalFare),
+                    trailing: Text(
+                      formatMoney(trip.finalFare),
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ),
+                  InkWell(
+                    key: const ValueKey('trip-details-breakdown-toggle'),
+                    onTap: () =>
+                        setState(() => _showBreakdown = !_showBreakdown),
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(
+                        AppSpacing.md,
+                        0,
+                        AppSpacing.md,
+                        AppSpacing.md,
+                      ),
+                      child: Row(
+                        children: [
+                          Text(
+                            l10n.viewFareBreakdown,
+                            style: theme.textTheme.labelLarge?.copyWith(
+                              color: scheme.primary,
+                            ),
+                          ),
+                          const Spacer(),
+                          Icon(
+                            _showBreakdown
+                                ? Icons.keyboard_arrow_up_rounded
+                                : Icons.keyboard_arrow_down_rounded,
+                            color: scheme.primary,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  if (_showBreakdown)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(
+                        AppSpacing.md,
+                        0,
+                        AppSpacing.md,
+                        AppSpacing.md,
+                      ),
+                      child: Column(
+                        children: [
+                          const Divider(height: AppSpacing.md),
+                          _SummaryLine(
+                            label: l10n.finalFare,
+                            value: formatMoney(trip.finalFare),
+                            emphasized: true,
+                          ),
+                        ],
+                      ),
+                    ),
+                ],
+              ),
+            ),
             const SizedBox(height: AppSpacing.sm),
             const RiderPaymentStatusCard(
               readState: RiderPaymentUnavailable(),
@@ -209,11 +325,49 @@ class _TripDetailsContent extends StatelessWidget {
             icon: Icons.refresh_rounded,
             onPressed:
                 trip.booking.pickup != null && trip.booking.destination != null
-                    ? onRebook
+                    ? widget.onRebook
                     : null,
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          Center(
+            child: TextButton(
+              key: const ValueKey('trip-details-get-help'),
+              onPressed: widget.onHelp,
+              child: Text(l10n.getHelpWithTrip),
+            ),
           ),
         ],
       ),
+    );
+  }
+}
+
+class _MetricCell extends StatelessWidget {
+  const _MetricCell({required this.label, required this.value});
+
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          label,
+          style: theme.textTheme.bodySmall?.copyWith(
+            color: theme.colorScheme.onSurfaceVariant,
+          ),
+        ),
+        const SizedBox(height: 2),
+        Text(
+          value,
+          style: theme.textTheme.titleMedium?.copyWith(
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+      ],
     );
   }
 }
@@ -226,6 +380,7 @@ class _HistoricalDriverCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final rideX = context.rideXTheme;
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(AppSpacing.md),
@@ -252,7 +407,7 @@ class _HistoricalDriverCard extends StatelessWidget {
                 ],
               ),
             ),
-            const Icon(Icons.star_rounded, size: 18),
+            Icon(Icons.star_rounded, size: 18, color: rideX.warning),
             const SizedBox(width: AppSpacing.xxs),
             Text('${trip.driver.rating}', style: theme.textTheme.labelLarge),
           ],
@@ -331,7 +486,12 @@ class _SectionTitle extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Text(label, style: Theme.of(context).textTheme.titleLarge);
+    return Text(
+      label,
+      style: Theme.of(context).textTheme.titleMedium?.copyWith(
+            fontWeight: FontWeight.w800,
+          ),
+    );
   }
 }
 

@@ -72,187 +72,209 @@ class _PickupSelectionScreenState extends ConsumerState<PickupSelectionScreen> {
 
     return AppScaffold(
       title: l10n.choosePickup,
-      body: ListView(
-        padding: const EdgeInsets.only(bottom: AppSpacing.xl),
+      body: Column(
         children: [
-          DecoratedBox(
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(AppRadii.card),
-              border: Border.all(color: scheme.outline),
-              boxShadow: rideX.cardShadows,
-            ),
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(AppRadii.card),
-              child: RideLocationSelectionMap(
-                activeEndpoint: endpoint,
-                pickup: draft.pickup,
-                destination: draft.destination,
-                currentLocation: current.point,
-                routeGeometry: route.resultFor(draft)?.geometry ?? const [],
-                onPointSelected: (point) => selectionController.selectPoint(
-                  point,
-                  source: LocationSelectionSource.map,
+          Expanded(
+            child: ListView(
+              padding: const EdgeInsets.only(bottom: AppSpacing.md),
+              children: [
+                DecoratedBox(
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(AppRadii.card),
+                    border: Border.all(color: scheme.outline),
+                    boxShadow: rideX.cardShadows,
+                  ),
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(AppRadii.card),
+                    child: SizedBox(
+                      height: 170,
+                      child: RideLocationSelectionMap(
+                        activeEndpoint: endpoint,
+                        pickup: draft.pickup,
+                        destination: draft.destination,
+                        currentLocation: current.point,
+                        routeGeometry:
+                            route.resultFor(draft)?.geometry ?? const [],
+                        onPointSelected: (point) =>
+                            selectionController.selectPoint(
+                          point,
+                          source: LocationSelectionSource.map,
+                        ),
+                      ),
+                    ),
+                  ),
                 ),
-              ),
-            ),
-          ),
-          const SizedBox(height: AppSpacing.md),
-          DecoratedBox(
-            decoration: BoxDecoration(
-              color: scheme.surface,
-              borderRadius: BorderRadius.circular(AppRadii.sheet),
-              border: Border.all(color: scheme.outline),
-              boxShadow: rideX.sheetShadows,
-            ),
-            child: Padding(
-              padding: const EdgeInsets.all(AppSpacing.lg),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Center(
-                    child: InkWell(
-                      key: const ValueKey('pickup-sheet-toggle'),
-                      onTap: () =>
-                          setState(() => _sheetExpanded = !_sheetExpanded),
-                      borderRadius: BorderRadius.circular(999),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 20,
-                          vertical: 4,
-                        ),
-                        child: Container(
-                          width: 40,
-                          height: 4,
-                          decoration: BoxDecoration(
-                            color: scheme.outline,
+                const SizedBox(height: AppSpacing.md),
+                DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: scheme.surface,
+                    borderRadius: BorderRadius.circular(AppRadii.sheet),
+                    border: Border.all(color: scheme.outline),
+                    boxShadow: rideX.sheetShadows,
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.all(AppSpacing.md),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Center(
+                          child: InkWell(
+                            key: const ValueKey('pickup-sheet-toggle'),
+                            onTap: () => setState(
+                              () => _sheetExpanded = !_sheetExpanded,
+                            ),
                             borderRadius: BorderRadius.circular(999),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: AppSpacing.sm),
-                  Text(
-                    l10n.pickupLocation,
-                    style: theme.textTheme.titleLarge?.copyWith(
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                  const SizedBox(height: AppSpacing.md),
-                  Row(
-                    children: [
-                      Container(
-                        width: 42,
-                        height: 42,
-                        decoration: BoxDecoration(
-                          color: rideX.pickup.withValues(alpha: 0.14),
-                          shape: BoxShape.circle,
-                        ),
-                        child: Icon(
-                          Icons.location_on_rounded,
-                          color: rideX.pickup,
-                          size: 22,
-                        ),
-                      ),
-                      const SizedBox(width: AppSpacing.md),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              draft.pickup?.label ?? 'No pickup selected',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: theme.textTheme.titleMedium?.copyWith(
-                                fontWeight: FontWeight.w700,
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 20,
+                                vertical: 4,
+                              ),
+                              child: Container(
+                                width: 40,
+                                height: 4,
+                                decoration: BoxDecoration(
+                                  color: scheme.outline,
+                                  borderRadius: BorderRadius.circular(999),
+                                ),
                               ),
                             ),
-                            Text(
-                              draft.pickup?.address ??
-                                  'Use GPS, search, or tap the map to choose pickup.',
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                              style: theme.textTheme.bodySmall?.copyWith(
-                                color: scheme.onSurfaceVariant,
+                          ),
+                        ),
+                        const SizedBox(height: AppSpacing.xs),
+                        Text(
+                          l10n.pickupLocation,
+                          style: theme.textTheme.titleLarge?.copyWith(
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                        const SizedBox(height: AppSpacing.sm),
+                        Row(
+                          children: [
+                            Container(
+                              width: 40,
+                              height: 40,
+                              decoration: BoxDecoration(
+                                color: rideX.pickup.withValues(alpha: 0.14),
+                                shape: BoxShape.circle,
+                              ),
+                              child: Icon(
+                                Icons.location_on_rounded,
+                                color: rideX.pickup,
+                                size: 20,
+                              ),
+                            ),
+                            const SizedBox(width: AppSpacing.sm),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    draft.pickup?.label ?? 'No pickup selected',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style:
+                                        theme.textTheme.titleMedium?.copyWith(
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                  Text(
+                                    draft.pickup?.address ??
+                                        'Use GPS, search, or tap the map to choose pickup.',
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: theme.textTheme.bodySmall?.copyWith(
+                                      color: scheme.onSurfaceVariant,
+                                    ),
+                                  ),
+                                ],
                               ),
                             ),
                           ],
                         ),
-                      ),
-                    ],
+                        if (draft.pickup?.providerName == 'google') ...[
+                          const SizedBox(height: AppSpacing.xs),
+                          const Align(
+                            alignment: Alignment.centerRight,
+                            child: GoogleMapsAttribution(),
+                          ),
+                        ],
+                        if (_sheetExpanded) ...[
+                          const SizedBox(height: AppSpacing.sm),
+                          LocationSearchPanel(
+                            endpoint: endpoint,
+                            state: selection,
+                            controller: _search,
+                            onChanged: selectionController.search,
+                            onSubmitted: selectionController.submitAddress,
+                            onPredictionSelected: (index) => selectionController
+                                .selectPrediction(selection.predictions[index]),
+                            onRetry: selectionController.retrySearch,
+                            onRetryAddress: selectionController.retryAddress,
+                          ),
+                          const SizedBox(height: AppSpacing.sm),
+                          _CurrentLocationAction(
+                            state: current,
+                            onUse: current.point == null
+                                ? null
+                                : () => selectionController.selectPoint(
+                                      current.point!,
+                                      source: LocationSelectionSource.gps,
+                                    ),
+                            onRequest: () => ref
+                                .read(
+                                    currentLocationControllerProvider.notifier)
+                                .requestPermission(),
+                            onOpenAppSettings: () => ref
+                                .read(
+                                    currentLocationControllerProvider.notifier)
+                                .openAppSettings(),
+                            onOpenLocationSettings: () => ref
+                                .read(
+                                    currentLocationControllerProvider.notifier)
+                                .openLocationSettings(),
+                            onRetry: () => ref
+                                .read(
+                                    currentLocationControllerProvider.notifier)
+                                .refresh(),
+                          ),
+                        ],
+                        RouteStatusPanel(
+                          state: route,
+                          onRetry: () =>
+                              ref.read(routeControllerProvider.notifier).retry(),
+                        ),
+                        if (validationMessage != null) ...[
+                          const SizedBox(height: AppSpacing.sm),
+                          Text(
+                            validationMessage,
+                            key: const ValueKey('booking-location-validation'),
+                            style: TextStyle(color: scheme.error),
+                          ),
+                        ],
+                      ],
+                    ),
                   ),
-                  if (draft.pickup?.providerName == 'google') ...[
-                    const SizedBox(height: AppSpacing.xs),
-                    const Align(
-                      alignment: Alignment.centerRight,
-                      child: GoogleMapsAttribution(),
-                    ),
-                  ],
-                  if (_sheetExpanded) ...[
-                    const SizedBox(height: AppSpacing.md),
-                    LocationSearchPanel(
-                      endpoint: endpoint,
-                      state: selection,
-                      controller: _search,
-                      onChanged: selectionController.search,
-                      onSubmitted: selectionController.submitAddress,
-                      onPredictionSelected: (index) => selectionController
-                          .selectPrediction(selection.predictions[index]),
-                      onRetry: selectionController.retrySearch,
-                      onRetryAddress: selectionController.retryAddress,
-                    ),
-                    const SizedBox(height: AppSpacing.sm),
-                    _CurrentLocationAction(
-                      state: current,
-                      onUse: current.point == null
-                          ? null
-                          : () => selectionController.selectPoint(
-                                current.point!,
-                                source: LocationSelectionSource.gps,
-                              ),
-                      onRequest: () => ref
-                          .read(currentLocationControllerProvider.notifier)
-                          .requestPermission(),
-                      onOpenAppSettings: () => ref
-                          .read(currentLocationControllerProvider.notifier)
-                          .openAppSettings(),
-                      onOpenLocationSettings: () => ref
-                          .read(currentLocationControllerProvider.notifier)
-                          .openLocationSettings(),
-                      onRetry: () => ref
-                          .read(currentLocationControllerProvider.notifier)
-                          .refresh(),
-                    ),
-                  ],
-                  RouteStatusPanel(
-                    state: route,
-                    onRetry: () =>
-                        ref.read(routeControllerProvider.notifier).retry(),
-                  ),
-                  if (validationMessage != null) ...[
-                    const SizedBox(height: AppSpacing.sm),
-                    Text(
-                      validationMessage,
-                      key: const ValueKey('booking-location-validation'),
-                      style: TextStyle(color: scheme.error),
-                    ),
-                  ],
-                  const SizedBox(height: AppSpacing.md),
-                  AppButton(
-                    label: selection.isResolving
-                        ? l10n.resolvingPickup
-                        : route.status == RouteStatus.loading
-                            ? l10n.calculatingRoute
-                            : l10n.confirmPickupPoint,
-                    onPressed: !draft.isRoutingReady ||
-                            !route.isReadyFor(draft) ||
-                            selection.isResolving ||
-                            selection.hasUncommittedQuery
-                        ? null
-                        : () => context.push('/rider/vehicle'),
-                  ),
-                ],
-              ),
+                ),
+              ],
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.only(
+              top: AppSpacing.xs,
+              bottom: AppSpacing.sm,
+            ),
+            child: AppButton(
+              label: selection.isResolving
+                  ? l10n.resolvingPickup
+                  : route.status == RouteStatus.loading
+                      ? l10n.calculatingRoute
+                      : l10n.confirmPickupPoint,
+              onPressed: !draft.isRoutingReady ||
+                      !route.isReadyFor(draft) ||
+                      selection.isResolving ||
+                      selection.hasUncommittedQuery
+                  ? null
+                  : () => context.push('/rider/vehicle'),
             ),
           ),
         ],
