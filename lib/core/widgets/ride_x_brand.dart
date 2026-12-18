@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
+import 'package:ridex/app/theme/app_colors.dart';
+import 'package:ridex/app/theme/app_text_styles.dart';
 
 enum RideXBrandVariant { wordmark, routeMark, appIcon }
 
@@ -41,6 +43,49 @@ class RideXBrand extends StatelessWidget {
               BlendMode.srcIn,
             )
           : null,
+    );
+  }
+}
+
+/// Crisp Heritage wordmark (`Ride` + Iris `X`) with optional all-white mode
+/// for the Iris Welcome hero and LTR lock so branding stays intact in Arabic.
+class RideXHeritageWordmark extends StatelessWidget {
+  const RideXHeritageWordmark({
+    super.key,
+    this.fontSize = 26,
+    this.inverted = false,
+  });
+
+  final double fontSize;
+  final bool inverted;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final rideColor = inverted ? Colors.white : colors.onSurface;
+    final xColor = inverted ? Colors.white : AppColors.iris500;
+    return Directionality(
+      textDirection: TextDirection.ltr,
+      child: Semantics(
+        label: 'RideX',
+        child: ExcludeSemantics(
+          child: Text.rich(
+            TextSpan(
+              style: TextStyle(
+                fontFamily: AppTextStyles.fontFamily,
+                fontSize: fontSize,
+                fontWeight: FontWeight.w800,
+                letterSpacing: -0.9,
+                height: 1,
+              ),
+              children: [
+                TextSpan(text: 'Ride', style: TextStyle(color: rideColor)),
+                TextSpan(text: 'X', style: TextStyle(color: xColor)),
+              ],
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

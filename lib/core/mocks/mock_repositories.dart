@@ -9,7 +9,7 @@ import 'package:ridex/core/models/booking_draft.dart';
 import 'package:ridex/core/models/mock_trip.dart';
 import 'package:ridex/core/models/vehicle_type.dart';
 
-class MockAuthRepository implements AuthRepository {
+class MockAuthRepository implements AuthRepository, PasswordRecoveryRepository {
   static const _password = '123456';
   static const _usersByEmail = <String, AppUser>{
     'demo@ridex.app': MockData.demoRider,
@@ -53,6 +53,13 @@ class MockAuthRepository implements AuthRepository {
 
   @override
   Future<void> signOut() async {}
+
+  @override
+  Future<void> resetPasswordForEmail({required String email}) async {
+    if (!email.contains('@')) {
+      throw const AuthException('Enter a valid email address.');
+    }
+  }
 }
 
 class MockBookingRepository implements BookingRepository {

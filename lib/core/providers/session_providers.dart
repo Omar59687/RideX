@@ -14,6 +14,7 @@ import 'package:ridex/core/models/pending_fare_lock.dart';
 import 'package:ridex/core/models/fare_lock_recovery.dart';
 import 'package:ridex/core/models/fare_quote.dart';
 import 'package:ridex/core/models/payment_method.dart';
+import 'package:ridex/core/repositories/auth_repository.dart';
 import 'package:ridex/core/repositories/fare_repository.dart';
 import 'package:ridex/core/models/ride_role.dart';
 import 'package:ridex/core/models/session_status.dart';
@@ -242,6 +243,23 @@ class SessionController extends Notifier<SessionState> {
       return message;
     } finally {
       if (generation == _generation) _authenticating = false;
+    }
+  }
+
+  Future<String?> requestPasswordReset({required String email}) async {
+    if (_disposed) return 'Password recovery is unavailable.';
+    final repository = ref.read(authRepositoryProvider);
+    if (repository is! PasswordRecoveryRepository) {
+      return 'Password recovery is not supported in this configuration.';
+    }
+    try {
+      await (repository as PasswordRecoveryRepository)
+          .resetPasswordForEmail(email: email.trim());
+      return null;
+    } on AuthException catch (error) {
+      return error.message;
+    } catch (_) {
+      return 'Unable to send a password reset link right now.';
     }
   }
 

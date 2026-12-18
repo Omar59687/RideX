@@ -15,3 +15,7 @@ abstract class AuthRepository {
   });
   Future<void> signOut();
 }
+
+abstract interface class PasswordRecoveryRepository {
+  Future<void> resetPasswordForEmail({required String email});
+}

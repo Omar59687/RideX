@@ -3,6 +3,7 @@ class RouteNames {
 
   static const splash = 'splash';
   static const onboarding = 'onboarding';
+  static const welcome = 'welcome';
   static const signIn = 'signIn';
   static const signUp = 'signUp';
   static const forgotPassword = 'forgotPassword';

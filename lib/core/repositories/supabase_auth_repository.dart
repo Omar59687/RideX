@@ -5,7 +5,8 @@ import 'package:ridex/core/services/supabase/auth_service.dart';
 import 'package:ridex/core/services/supabase/profile_service.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' hide AuthException;
 
-class SupabaseAuthRepository implements AuthRepository {
+class SupabaseAuthRepository
+    implements AuthRepository, PasswordRecoveryRepository {
   const SupabaseAuthRepository({
     required AuthService authService,
     required ProfileService profileService,
@@ -93,6 +94,20 @@ class SupabaseAuthRepository implements AuthRepository {
 
   @override
   Future<void> signOut() => _authService.signOut();
+
+  @override
+  Future<void> resetPasswordForEmail({required String email}) async {
+    try {
+      await _authService.resetPasswordForEmail(email);
+    } on AuthException {
+      rethrow;
+    } on AuthApiException catch (error) {
+      throw AuthException(_mapAuthError(error));
+    } catch (_) {
+      throw const AuthException(
+          'Unable to send a password reset link right now.');
+    }
+  }
 
   String _mapAuthError(AuthApiException error) {
     final message = error.message.toLowerCase();

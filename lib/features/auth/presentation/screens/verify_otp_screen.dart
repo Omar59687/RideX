@@ -58,6 +58,7 @@ class _VerifyOtpScreenState extends ConsumerState<VerifyOtpScreen> {
     final available = mockMode && phone != null;
 
     return AuthShell(
+      useCard: true,
       title: 'Verify your number',
       subtitle: phone == null
           ? 'Return to sign in and enter a valid Jordan mobile number.'
@@ -97,6 +98,7 @@ class _VerifyOtpScreenState extends ConsumerState<VerifyOtpScreen> {
               label: 'Verification code',
               hint: '6-digit code',
               keyboardType: TextInputType.number,
+              textDirection: TextDirection.ltr,
               textInputAction: TextInputAction.done,
               prefixIcon: Icons.password_rounded,
               enabled: available,

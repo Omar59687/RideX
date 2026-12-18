@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:ridex/app/l10n/l10n_extensions.dart';
 import 'package:ridex/app/theme/app_radii.dart';
 import 'package:ridex/app/theme/app_spacing.dart';
 
@@ -30,7 +31,7 @@ class AuthMethodTabs extends StatelessWidget {
           children: [
             Expanded(
               child: _MethodTab(
-                label: 'Phone',
+                label: context.l10n.phoneTab,
                 icon: Icons.phone_android_rounded,
                 selected: selected == AuthMethod.phone,
                 enabled: phoneEnabled,
@@ -40,7 +41,7 @@ class AuthMethodTabs extends StatelessWidget {
             const SizedBox(width: AppSpacing.xs),
             Expanded(
               child: _MethodTab(
-                label: 'Email',
+                label: context.l10n.emailLabel,
                 icon: Icons.alternate_email_rounded,
                 selected: selected == AuthMethod.email,
                 onTap: () => onSelected(AuthMethod.email),

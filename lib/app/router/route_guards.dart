@@ -109,6 +109,7 @@ bool _isP9RatingSubmissionLocation(String location) {
 const _publicLocations = {
   '/',
   '/onboarding',
+  '/welcome',
   '/sign-in',
   '/sign-up',
   '/forgot-password',

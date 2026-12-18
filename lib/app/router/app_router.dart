@@ -15,6 +15,7 @@ import 'package:ridex/features/auth/presentation/screens/profile_error_screen.da
 import 'package:ridex/features/auth/presentation/screens/sign_in_screen.dart';
 import 'package:ridex/features/auth/presentation/screens/sign_up_screen.dart';
 import 'package:ridex/features/auth/presentation/screens/verify_otp_screen.dart';
+import 'package:ridex/features/auth/presentation/screens/welcome_screen.dart';
 import 'package:ridex/features/booking/presentation/screens/destination_selection_screen.dart';
 import 'package:ridex/features/booking/presentation/screens/fare_estimate_screen.dart';
 import 'package:ridex/features/booking/presentation/screens/payment_method_screen.dart';
@@ -65,6 +66,10 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           path: '/onboarding',
           name: RouteNames.onboarding,
           builder: (_, __) => const OnboardingScreen()),
+      GoRoute(
+          path: '/welcome',
+          name: RouteNames.welcome,
+          builder: (_, __) => const WelcomeScreen()),
       GoRoute(
           path: '/sign-in',
           name: RouteNames.signIn,
