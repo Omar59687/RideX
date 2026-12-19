@@ -229,15 +229,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get navHome => 'Home';
 
   @override
-  String get navHistory => 'History';
-
-  @override
-  String get navProfile => 'Profile';
-
-  @override
-  String get navSettings => 'Settings';
-
-  @override
   String get navActivity => 'Activity';
 
   @override
@@ -245,6 +236,15 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get navAccount => 'Account';
+
+  @override
+  String get navHistory => 'History';
+
+  @override
+  String get navProfile => 'Profile';
+
+  @override
+  String get navSettings => 'Settings';
 
   @override
   String goodMorning(String name) {
@@ -264,7 +264,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get recentDestinations => 'Recent destinations';
 
   @override
-  String get viewAll => 'View all';
+  String get viewAll => 'See all';
 
   @override
   String get aroundYou => 'Around you';
@@ -289,6 +289,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get chooseDestination => 'Choose destination';
+
+  @override
+  String get planYourRide => 'Plan your ride';
 
   @override
   String get planYourRideSubtitle => 'Choose your destination and any stops.';
@@ -328,6 +331,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get chooseYourRide => 'Choose your ride';
+
+  @override
+  String get routeVehicleSelectionTitle => 'Route & Vehicle Selection';
 
   @override
   String get routeAndVehicleTitle => 'Route & Vehicle Selection';

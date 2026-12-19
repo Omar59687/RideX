@@ -2,15 +2,16 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:ridex/app/l10n/l10n_extensions.dart';
-import 'package:ridex/app/theme/app_radii.dart';
-import 'package:ridex/app/theme/app_spacing.dart';
-import 'package:ridex/app/theme/ridex_theme.dart';
 import 'package:ridex/core/mocks/mock_data.dart';
+import 'package:ridex/core/models/booking_draft.dart';
+import 'package:ridex/core/providers/location_providers.dart';
 import 'package:ridex/core/providers/place_providers.dart';
 import 'package:ridex/core/providers/session_providers.dart';
 import 'package:ridex/core/widgets/app_scaffold.dart';
 import 'package:ridex/core/widgets/ride_current_location_map.dart';
 import 'package:ridex/core/widgets/ride_x_bottom_navigation.dart';
+import 'package:ridex/features/rider_home/presentation/widgets/heritage_amman_map.dart';
+import 'package:ridex/features/rider_home/presentation/widgets/heritage_home_tokens.dart';
 import 'package:ridex/features/rider_home/presentation/widgets/home_map_header.dart';
 import 'package:ridex/features/rider_home/presentation/widgets/saved_recent_places.dart';
 
@@ -23,18 +24,75 @@ class RiderHomeScreen extends ConsumerStatefulWidget {
 
 class _RiderHomeScreenState extends ConsumerState<RiderHomeScreen> {
   bool _mapExpanded = false;
+  final TransformationController _mapTransformController =
+      TransformationController();
+  double _zoomScale = 1.0;
+
+  @override
+  void initState() {
+    super.initState();
+    _mapTransformController.addListener(_handleTransformChanged);
+  }
+
+  @override
+  void dispose() {
+    _mapTransformController
+      ..removeListener(_handleTransformChanged)
+      ..dispose();
+    super.dispose();
+  }
+
+  void _handleTransformChanged() {
+    final scale = _mapTransformController.value.getMaxScaleOnAxis();
+    if ((scale - _zoomScale).abs() > 0.01) {
+      setState(() => _zoomScale = scale.clamp(0.8, 2.5));
+    }
+  }
 
   void _startNewBooking() {
     ref.invalidate(placeSelectionControllerProvider);
     ref.invalidate(bookingControllerProvider);
   }
 
+  void _openDestination(RideLocation location) {
+    _startNewBooking();
+    ref.read(bookingControllerProvider.notifier).setDestination(location);
+    context.push('/rider/pickup');
+  }
+
+  void _recenterMap() {
+    _mapTransformController.value = Matrix4.identity();
+    if (_zoomScale != 1.0) {
+      setState(() => _zoomScale = 1.0);
+    }
+    ref.read(currentLocationControllerProvider.notifier).refresh();
+  }
+
+  void _zoomBy(double delta) {
+    final next = (_zoomScale + delta).clamp(0.9, 2.2);
+    _mapTransformController.value = Matrix4.diagonal3Values(next, next, 1.0);
+    setState(() => _zoomScale = next);
+  }
+
+  void _openExpandedMap() {
+    _mapTransformController.value = Matrix4.identity();
+    setState(() {
+      _zoomScale = 1.0;
+      _mapExpanded = true;
+    });
+  }
+
+  void _closeExpandedMap() {
+    setState(() => _mapExpanded = false);
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    final rideX = context.rideXTheme;
+    final palette = HeritageHomePalette.of(context);
+    final locale = Localizations.localeOf(context);
+    final isArabic = locale.languageCode == 'ar';
     final session = ref.watch(sessionControllerProvider);
     final booking = ref.watch(bookingControllerProvider);
     final notifications = ref.watch(notificationsControllerProvider);
@@ -44,194 +102,555 @@ class _RiderHomeScreenState extends ConsumerState<RiderHomeScreen> {
         : name.split(RegExp(r'\s+')).first;
     final unreadCount = notifications.where((item) => !item.isRead).length;
 
-    return AppScaffold(
+    final savedPlaces = MockData.locations.take(2).toList();
+    final recentPlaces = MockData.locations.skip(1).take(2).toList();
+
+    final homeScaffold = AppScaffold(
       showBack: false,
+      useSafeArea: false,
+      backgroundColor: palette.bg,
       padding: EdgeInsets.zero,
-      maxContentWidth: 720,
+      maxContentWidth: 440,
       bottomNavigationBar: const RideXBottomNavigation(currentIndex: 0),
-      body: SingleChildScrollView(
-        key: const ValueKey('rider-home-scroll'),
-        padding: const EdgeInsets.only(bottom: AppSpacing.xxl),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-          HomeMapHeader(
-            firstName: firstName,
-            pickup: booking.pickup,
-            unreadCount: unreadCount,
-            onNotifications: () => context.push('/notifications'),
-            onChangePickup: () => context.push('/rider/pickup'),
-            showCompactMap: false,
-            onPlanRide: () {
-              _startNewBooking();
-              context.push('/rider/destination');
-            },
-          ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(
-              AppSpacing.lg,
-              AppSpacing.xl,
-              AppSpacing.lg,
-              0,
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                SavedRecentPlaces(
-                  locations: MockData.locations.skip(1).toList(),
-                  onPlaceTap: (location) {
-                    _startNewBooking();
-                    ref
-                        .read(bookingControllerProvider.notifier)
-                        .setDestination(location);
-                    context.push('/rider/pickup');
-                  },
-                  onViewAll: () {
-                    _startNewBooking();
-                    context.push('/rider/destination');
-                  },
-                ),
-                const SizedBox(height: AppSpacing.xl),
-                Wrap(
-                  alignment: WrapAlignment.spaceBetween,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  spacing: AppSpacing.xs,
+      body: SafeArea(
+        bottom: false,
+        child: SingleChildScrollView(
+          key: const ValueKey('rider-home-scroll'),
+          padding: const EdgeInsets.only(bottom: 24),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              HomeMapHeader(
+                firstName: firstName,
+                pickup: booking.pickup,
+                unreadCount: unreadCount,
+                onNotifications: () => context.push('/notifications'),
+                onChangePickup: () => context.push('/rider/pickup'),
+                showCompactMap: false,
+                onPlanRide: () {
+                  _startNewBooking();
+                  context.push('/rider/destination');
+                },
+              ),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 20),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      l10n.aroundYou,
-                      style: theme.textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.w700,
+                    SavedRecentPlaces(
+                      savedPlaces: savedPlaces,
+                      locations: recentPlaces,
+                      onPlaceTap: _openDestination,
+                      onViewAll: () {
+                        _startNewBooking();
+                        context.push('/rider/destination');
+                      },
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.only(top: 14, bottom: 8),
+                      child: SizedBox(
+                        width: double.infinity,
+                        child: Wrap(
+                          alignment: WrapAlignment.spaceBetween,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          spacing: 10,
+                          children: [
+                            Text(
+                              l10n.aroundYou,
+                              style: theme.textTheme.titleMedium?.copyWith(
+                                fontSize: 16.5,
+                                fontWeight: FontWeight.w800,
+                                height: 1.25,
+                                letterSpacing: isArabic ? 0 : -0.5,
+                                color: palette.ink,
+                              ),
+                            ),
+                            InkWell(
+                              key: const ValueKey('rider-home-expand-map'),
+                              onTap: _openExpandedMap,
+                              borderRadius: BorderRadius.circular(8),
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 2,
+                                  vertical: 6,
+                                ),
+                                child: Text(
+                                  l10n.expandMap,
+                                  style: theme.textTheme.labelLarge?.copyWith(
+                                    fontSize: 13.5,
+                                    fontWeight: FontWeight.w600,
+                                    letterSpacing: 0,
+                                    color: palette.iris,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
                     ),
-                    TextButton(
-                      key: const ValueKey('rider-home-expand-map'),
-                      onPressed: () =>
-                          setState(() => _mapExpanded = !_mapExpanded),
-                      style: TextButton.styleFrom(
-                        minimumSize: const Size(44, 36),
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: AppSpacing.xs,
+                    GestureDetector(
+                      key: const ValueKey('rider-home-map-card'),
+                      onTap: _openExpandedMap,
+                      child: Container(
+                        height: 158,
+                        decoration: BoxDecoration(
+                          color: palette.mapBg,
+                          borderRadius: BorderRadius.circular(18),
+                          border: Border.all(color: palette.line),
                         ),
-                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                      ),
-                      child: Text(
-                        _mapExpanded ? l10n.collapseMap : l10n.expandMap,
-                        style: theme.textTheme.labelLarge?.copyWith(
-                          color: scheme.primary,
+                        clipBehavior: Clip.antiAlias,
+                        child: Stack(
+                          children: [
+                            Positioned.fill(
+                              child: RideCurrentLocationMap(
+                                borderRadius: 17,
+                                semanticLabel:
+                                    'Rider map showing current location',
+                                showConfigurationFallbackNotice: false,
+                                fallbackBuilder: (_) =>
+                                    const HeritageAmmanMap(expanded: false),
+                              ),
+                            ),
+                            PositionedDirectional(
+                              top: 10,
+                              start: 10,
+                              child: IgnorePointer(
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 12,
+                                    vertical: 5,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: palette.surface,
+                                    borderRadius: BorderRadius.circular(10),
+                                    border: Border.all(color: palette.line),
+                                    boxShadow: const [
+                                      BoxShadow(
+                                        color: Color(0x14242233),
+                                        offset: Offset(0, 3),
+                                        blurRadius: 10,
+                                      ),
+                                    ],
+                                  ),
+                                  child: Text(
+                                    l10n.yourArea,
+                                    style: theme.textTheme.labelSmall?.copyWith(
+                                      fontSize: 11.5,
+                                      fontWeight: FontWeight.w700,
+                                      letterSpacing: 0,
+                                      color: palette.ink,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                            PositionedDirectional(
+                              bottom: 10,
+                              end: 10,
+                              child: Material(
+                                color: palette.surface,
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(11),
+                                  side: BorderSide(color: palette.line),
+                                ),
+                                elevation: 0,
+                                child: DecoratedBox(
+                                  decoration: BoxDecoration(
+                                    borderRadius: BorderRadius.circular(11),
+                                    boxShadow: const [
+                                      BoxShadow(
+                                        color: Color(0x1F242233),
+                                        offset: Offset(0, 4),
+                                        blurRadius: 12,
+                                      ),
+                                    ],
+                                  ),
+                                  child: InkWell(
+                                    key: const ValueKey(
+                                      'rider-home-recenter-map',
+                                    ),
+                                    onTap: _recenterMap,
+                                    borderRadius: BorderRadius.circular(11),
+                                    child: SizedBox(
+                                      width: 36,
+                                      height: 36,
+                                      child: Icon(
+                                        Icons.my_location_rounded,
+                                        size: 18,
+                                        color: palette.iris,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
                       ),
                     ),
                   ],
                 ),
-                const SizedBox(height: AppSpacing.sm),
-                AnimatedContainer(
-                  duration: const Duration(milliseconds: 220),
-                  curve: Curves.easeOutCubic,
-                  height: _mapExpanded ? 320 : 176,
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(AppRadii.card),
-                    border: Border.all(color: scheme.outline),
-                    boxShadow: rideX.cardShadows,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+
+    if (!_mapExpanded) return homeScaffold;
+
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _closeExpandedMap();
+      },
+      child: Stack(
+        children: [
+          homeScaffold,
+          Positioned.fill(
+            child: _ExpandedMapOverlay(
+              pickupLabel: booking.pickup == null
+                  ? l10n.pickupNotSelected
+                  : localizedLocationLabel(booking.pickup!, locale),
+              zoomPercent: (_zoomScale * 100).round(),
+              transformController: _mapTransformController,
+              onClose: _closeExpandedMap,
+              onZoomIn: () => _zoomBy(0.25),
+              onZoomOut: () => _zoomBy(-0.25),
+              onRecenter: _recenterMap,
+              onSetPickup: () {
+                _closeExpandedMap();
+                context.push('/rider/pickup');
+              },
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ExpandedMapOverlay extends StatelessWidget {
+  const _ExpandedMapOverlay({
+    required this.pickupLabel,
+    required this.zoomPercent,
+    required this.transformController,
+    required this.onClose,
+    required this.onZoomIn,
+    required this.onZoomOut,
+    required this.onRecenter,
+    required this.onSetPickup,
+  });
+
+  final String pickupLabel;
+  final int zoomPercent;
+  final TransformationController transformController;
+  final VoidCallback onClose;
+  final VoidCallback onZoomIn;
+  final VoidCallback onZoomOut;
+  final VoidCallback onRecenter;
+  final VoidCallback onSetPickup;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final theme = Theme.of(context);
+    final palette = HeritageHomePalette.of(context);
+    final locale = Localizations.localeOf(context);
+    final isArabic = locale.languageCode == 'ar';
+    final safePadding = MediaQuery.paddingOf(context);
+
+    final collapseText = isArabic ? 'تصغير' : 'Collapse';
+    final zoomHint = isArabic
+        ? 'اسحب للتحريك · قرّب أو +/- للتكبير · $zoomPercent%'
+        : 'Drag to pan · Pinch or +/- to zoom · $zoomPercent%';
+    final setPickupText =
+        isArabic ? 'تعيين نقطة الانطلاق هنا' : 'Set pickup here';
+
+    return Material(
+      key: const ValueKey('rider-home-expanded-map-overlay'),
+      color: palette.mapBg,
+      child: Stack(
+        children: [
+          Positioned.fill(
+            child: InteractiveViewer(
+              transformationController: transformController,
+              minScale: 0.9,
+              maxScale: 2.2,
+              boundaryMargin: const EdgeInsets.all(120),
+              child: RideCurrentLocationMap(
+                borderRadius: 0,
+                semanticLabel: 'Expanded rider map showing current area',
+                showConfigurationFallbackNotice: false,
+                fallbackBuilder: (_) => const HeritageAmmanMap(expanded: true),
+              ),
+            ),
+          ),
+          Positioned(
+            top: safePadding.top + 14,
+            left: 16,
+            right: 16,
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Flexible(
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 9,
+                    ),
+                    decoration: BoxDecoration(
+                      color: palette.surface,
+                      borderRadius: BorderRadius.circular(13),
+                      border: Border.all(color: palette.line),
+                      boxShadow: palette.controlShadow,
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Container(
+                          width: 9,
+                          height: 9,
+                          decoration: BoxDecoration(
+                            color: palette.aqua,
+                            shape: BoxShape.circle,
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Flexible(
+                          child: Text(
+                            pickupLabel,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.labelLarge?.copyWith(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w700,
+                              letterSpacing: 0,
+                              color: palette.ink,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
-                  clipBehavior: Clip.antiAlias,
-                  child: Stack(
+                ),
+                const SizedBox(width: 10),
+                _MapOverlayControlButton(
+                  key: const ValueKey('rider-home-map-close'),
+                  icon: Icons.close_rounded,
+                  color: palette.ink,
+                  palette: palette,
+                  tooltip: collapseText,
+                  onTap: onClose,
+                ),
+              ],
+            ),
+          ),
+          PositionedDirectional(
+            end: 16,
+            bottom: safePadding.bottom + 148,
+            child: Column(
+              children: [
+                _MapOverlayControlButton(
+                  key: const ValueKey('rider-home-map-zoom-in'),
+                  icon: Icons.add_rounded,
+                  color: palette.ink,
+                  palette: palette,
+                  tooltip: 'Zoom in',
+                  onTap: onZoomIn,
+                ),
+                const SizedBox(height: 8),
+                _MapOverlayControlButton(
+                  key: const ValueKey('rider-home-map-zoom-out'),
+                  icon: Icons.remove_rounded,
+                  color: palette.ink,
+                  palette: palette,
+                  tooltip: 'Zoom out',
+                  onTap: onZoomOut,
+                ),
+                const SizedBox(height: 8),
+                _MapOverlayControlButton(
+                  key: const ValueKey('rider-home-map-overlay-recenter'),
+                  icon: Icons.my_location_rounded,
+                  color: palette.iris,
+                  palette: palette,
+                  tooltip: 'Recenter',
+                  onTap: onRecenter,
+                ),
+              ],
+            ),
+          ),
+          Positioned(
+            left: 0,
+            right: 0,
+            bottom: 0,
+            child: Container(
+              padding: EdgeInsets.fromLTRB(
+                18,
+                14,
+                18,
+                safePadding.bottom + 16,
+              ),
+              decoration: BoxDecoration(
+                color: palette.surface,
+                border: Border(top: BorderSide(color: palette.line)),
+                borderRadius: const BorderRadius.vertical(
+                  top: Radius.circular(22),
+                ),
+                boxShadow: const [
+                  BoxShadow(
+                    color: Color(0x1F242233),
+                    offset: Offset(0, -8),
+                    blurRadius: 28,
+                  ),
+                ],
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
                     children: [
-                      const Positioned.fill(
-                        child: RideCurrentLocationMap(
-                          borderRadius: AppRadii.card,
-                          semanticLabel: 'Rider map showing current location',
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              '${l10n.yourArea} · $pickupLabel',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: theme.textTheme.titleSmall?.copyWith(
+                                fontSize: 14.5,
+                                fontWeight: FontWeight.w700,
+                                letterSpacing: 0,
+                                color: palette.ink,
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              zoomHint,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                                color: palette.secondary,
+                              ),
+                            ),
+                          ],
                         ),
                       ),
-                      PositionedDirectional(
-                        top: 12,
-                        start: 12,
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 12,
-                            vertical: 6,
-                          ),
-                          decoration: BoxDecoration(
-                            color: scheme.surface.withValues(alpha: 0.94),
-                            borderRadius: BorderRadius.circular(999),
-                            border: Border.all(color: scheme.outline),
-                          ),
-                          child: Text(
-                            l10n.yourArea,
-                            style: theme.textTheme.labelMedium?.copyWith(
-                              color: scheme.onSurface,
-                              fontWeight: FontWeight.w700,
+                      const SizedBox(width: 10),
+                      Material(
+                        color: palette.bg,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(11),
+                          side: BorderSide(color: palette.line),
+                        ),
+                        clipBehavior: Clip.antiAlias,
+                        child: InkWell(
+                          key: const ValueKey('rider-home-map-collapse'),
+                          onTap: onClose,
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 14,
+                              vertical: 9,
+                            ),
+                            child: Text(
+                              collapseText,
+                              style: theme.textTheme.labelMedium?.copyWith(
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w700,
+                                letterSpacing: 0,
+                                color: palette.ink,
+                              ),
                             ),
                           ),
                         ),
                       ),
                     ],
                   ),
-                ),
-                const SizedBox(height: AppSpacing.xl),
-                _QuickAccessCard(
-                  onCanonicalPayment: () =>
-                      context.push('/rider/canonical-payment'),
-                  onNotifications: () => context.push('/rider/notifications'),
-                  onRatings: () => context.push('/rider/ratings'),
-                ),
-              ],
+                  const SizedBox(height: 12),
+                  DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: palette.iris,
+                      borderRadius: BorderRadius.circular(15),
+                    ),
+                    child: Material(
+                      color: Colors.transparent,
+                      borderRadius: BorderRadius.circular(15),
+                      clipBehavior: Clip.antiAlias,
+                      child: InkWell(
+                        key: const ValueKey('rider-home-map-set-pickup'),
+                        onTap: onSetPickup,
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(minHeight: 52),
+                          child: Center(
+                            child: Text(
+                              setPickupText,
+                              style: theme.textTheme.titleMedium?.copyWith(
+                                color: Colors.white,
+                                fontSize: 15,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
         ],
-        ),
       ),
     );
   }
 }
 
-class _QuickAccessCard extends StatelessWidget {
-  const _QuickAccessCard({
-    required this.onCanonicalPayment,
-    required this.onNotifications,
-    required this.onRatings,
+class _MapOverlayControlButton extends StatelessWidget {
+  const _MapOverlayControlButton({
+    super.key,
+    required this.icon,
+    required this.color,
+    required this.palette,
+    required this.tooltip,
+    required this.onTap,
   });
 
-  final VoidCallback onCanonicalPayment;
-  final VoidCallback onNotifications;
-  final VoidCallback onRatings;
+  final IconData icon;
+  final Color color;
+  final HeritageHomePalette palette;
+  final String tooltip;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final rideX = context.rideXTheme;
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: scheme.surface,
-        borderRadius: BorderRadius.circular(AppRadii.card),
-        border: Border.all(color: scheme.outline),
-        boxShadow: rideX.cardShadows,
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(AppSpacing.md),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            OutlinedButton.icon(
-              key: const ValueKey('rider-canonical-payment-entry'),
-              onPressed: onCanonicalPayment,
-              icon: const Icon(Icons.receipt_long_outlined),
-              label: const Text('Latest completed Cash Trip payment'),
+    return Semantics(
+      button: true,
+      label: tooltip,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(13),
+          boxShadow: palette.controlShadow,
+        ),
+        child: Material(
+          color: palette.surface,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(13),
+            side: BorderSide(color: palette.line),
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: onTap,
+            child: SizedBox(
+              width: 44,
+              height: 44,
+              child: Icon(icon, size: 20, color: color),
             ),
-            const SizedBox(height: AppSpacing.sm),
-            OutlinedButton.icon(
-              key: const ValueKey('rider-p9-notifications-entry'),
-              onPressed: onNotifications,
-              icon: const Icon(Icons.notifications_active_outlined),
-              label: const Text('Persistent notifications'),
-            ),
-            const SizedBox(height: AppSpacing.sm),
-            OutlinedButton.icon(
-              key: const ValueKey('rider-p9-rating-history-entry'),
-              onPressed: onRatings,
-              icon: const Icon(Icons.star_outline),
-              label: const Text('Trip rating history'),
-            ),
-          ],
+          ),
         ),
       ),
     );

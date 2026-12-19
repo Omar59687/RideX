@@ -17,7 +17,13 @@ class RideXBottomNavigation extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
+    final isDark = theme.brightness == Brightness.dark;
+    final surface = isDark ? const Color(0xFF231F3D) : const Color(0xFFFFFFFF);
+    final line = isDark ? const Color(0xFF3C365C) : const Color(0xFFE4E0EB);
+    final iris = isDark ? const Color(0xFF7C76FF) : const Color(0xFF625BF6);
+    final secondary =
+        isDark ? const Color(0xFFBDB9CF) : const Color(0xFF686578);
+
     final homePath = switch (role) {
       RideRole.rider => '/rider/home',
       RideRole.driver => '/driver/home',
@@ -28,47 +34,92 @@ class RideXBottomNavigation extends StatelessWidget {
       RideRole.driver => '/driver/profile',
       RideRole.admin => '/admin',
     };
-    final paths = [homePath, '/history', profilePath, '/settings'];
+    final rider = role == RideRole.rider;
+    final paths = rider
+        ? [homePath, '/history', '/rider/saved-places', profilePath]
+        : [homePath, '/history', profilePath, '/settings'];
 
     return DecoratedBox(
       decoration: BoxDecoration(
-        color: scheme.surface,
+        color: surface,
         border: Border(
-          top: BorderSide(color: scheme.outline.withValues(alpha: 0.7)),
+          top: BorderSide(color: line),
         ),
       ),
       child: SafeArea(
         top: false,
-        child: NavigationBar(
-          height: 68,
-          elevation: 0,
-          backgroundColor: scheme.surface,
-          surfaceTintColor: Colors.transparent,
-          indicatorColor: scheme.primary.withValues(alpha: 0.12),
-          selectedIndex: currentIndex.clamp(0, paths.length - 1),
-          onDestinationSelected: (index) => context.go(paths[index]),
-          destinations: [
-            NavigationDestination(
-              icon: const Icon(Icons.home_outlined),
-              selectedIcon: const Icon(Icons.home_rounded),
-              label: l10n.navHome,
-            ),
-            NavigationDestination(
-              icon: const Icon(Icons.history_rounded),
-              selectedIcon: const Icon(Icons.history_rounded),
-              label: l10n.navHistory,
-            ),
-            NavigationDestination(
-              icon: const Icon(Icons.person_outline_rounded),
-              selectedIcon: const Icon(Icons.person_rounded),
-              label: l10n.navProfile,
-            ),
-            NavigationDestination(
-              icon: const Icon(Icons.tune_outlined),
-              selectedIcon: const Icon(Icons.tune_rounded),
-              label: l10n.navSettings,
-            ),
-          ],
+        child: NavigationBarTheme(
+          data: NavigationBarThemeData(
+            height: 62,
+            backgroundColor: surface,
+            surfaceTintColor: Colors.transparent,
+            indicatorColor: Colors.transparent,
+            overlayColor: WidgetStatePropertyAll(iris.withValues(alpha: 0.08)),
+            iconTheme: WidgetStateProperty.resolveWith((states) {
+              final selected = states.contains(WidgetState.selected);
+              return IconThemeData(
+                size: 23,
+                color: selected ? iris : secondary,
+              );
+            }),
+            labelTextStyle: WidgetStateProperty.resolveWith((states) {
+              final selected = states.contains(WidgetState.selected);
+              return theme.textTheme.labelSmall?.copyWith(
+                fontSize: 11.5,
+                fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
+                letterSpacing: 0,
+                height: 1.15,
+                color: selected ? iris : secondary,
+              );
+            }),
+          ),
+          child: NavigationBar(
+            elevation: 0,
+            selectedIndex: currentIndex.clamp(0, paths.length - 1),
+            onDestinationSelected: (index) => context.go(paths[index]),
+            destinations: [
+              NavigationDestination(
+                icon: const Icon(Icons.home_outlined),
+                selectedIcon: const Icon(Icons.home_outlined),
+                label: l10n.navHome,
+              ),
+              NavigationDestination(
+                icon: Icon(
+                  rider ? Icons.access_time_rounded : Icons.history_rounded,
+                ),
+                selectedIcon: Icon(
+                  rider ? Icons.access_time_rounded : Icons.history_rounded,
+                ),
+                label: rider ? l10n.navActivity : l10n.navHistory,
+              ),
+              NavigationDestination(
+                icon: Icon(
+                  rider
+                      ? Icons.bookmark_border_rounded
+                      : Icons.person_outline_rounded,
+                ),
+                selectedIcon: Icon(
+                  rider
+                      ? Icons.bookmark_border_rounded
+                      : Icons.person_outline_rounded,
+                ),
+                label: rider ? l10n.navSaved : l10n.navProfile,
+              ),
+              NavigationDestination(
+                icon: Icon(
+                  rider
+                      ? Icons.person_outline_rounded
+                      : Icons.settings_outlined,
+                ),
+                selectedIcon: Icon(
+                  rider
+                      ? Icons.person_outline_rounded
+                      : Icons.settings_outlined,
+                ),
+                label: rider ? l10n.navAccount : l10n.navSettings,
+              ),
+            ],
+          ),
         ),
       ),
     );

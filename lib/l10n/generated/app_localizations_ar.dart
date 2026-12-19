@@ -229,15 +229,6 @@ class AppLocalizationsAr extends AppLocalizations {
   String get navHome => 'الرئيسية';
 
   @override
-  String get navHistory => 'النشاط';
-
-  @override
-  String get navProfile => 'الحساب';
-
-  @override
-  String get navSettings => 'الإعدادات';
-
-  @override
   String get navActivity => 'النشاط';
 
   @override
@@ -245,6 +236,15 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get navAccount => 'الحساب';
+
+  @override
+  String get navHistory => 'النشاط';
+
+  @override
+  String get navProfile => 'الحساب';
+
+  @override
+  String get navSettings => 'الإعدادات';
 
   @override
   String goodMorning(String name) {
@@ -291,6 +291,9 @@ class AppLocalizationsAr extends AppLocalizations {
   String get chooseDestination => 'خطط لرحلتك';
 
   @override
+  String get planYourRide => 'خطط لرحلتك';
+
+  @override
   String get planYourRideSubtitle => 'اختر وجهتك وأي محطات توقف.';
 
   @override
@@ -328,6 +331,9 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get chooseYourRide => 'المسار واختيار السيارة';
+
+  @override
+  String get routeVehicleSelectionTitle => 'المسار واختيار السيارة';
 
   @override
   String get routeAndVehicleTitle => 'المسار واختيار السيارة';

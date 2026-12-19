@@ -61,9 +61,13 @@ class RideXHeritageWordmark extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final isDark = theme.brightness == Brightness.dark;
     final rideColor = inverted ? Colors.white : colors.onSurface;
-    final xColor = inverted ? Colors.white : AppColors.iris500;
+    final xColor = inverted
+        ? Colors.white
+        : (isDark ? const Color(0xFF7C76FF) : AppColors.iris500);
     return Directionality(
       textDirection: TextDirection.ltr,
       child: Semantics(
@@ -75,7 +79,7 @@ class RideXHeritageWordmark extends StatelessWidget {
                 fontFamily: AppTextStyles.fontFamily,
                 fontSize: fontSize,
                 fontWeight: FontWeight.w800,
-                letterSpacing: -0.9,
+                letterSpacing: -fontSize * 0.055,
                 height: 1,
               ),
               children: [

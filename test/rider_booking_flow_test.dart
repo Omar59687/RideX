@@ -4,7 +4,7 @@ import 'helpers/test_app.dart';
 import 'package:ridex/features/rider_home/presentation/screens/rider_home_screen.dart';
 
 void main() {
-  for (final entry in ['Where to?', 'View all', 'Abdali Mall']) {
+  for (final entry in ['Where to?', 'See all', 'Abdali Mall']) {
     testWidgets('system Back from $entry booking entry returns to Rider home',
         (tester) async {
       await tester.binding.setSurfaceSize(const Size(430, 932));
@@ -23,7 +23,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(
           find.text(
-              entry == 'Abdali Mall' ? 'Choose pickup' : 'Choose destination'),
+              entry == 'Abdali Mall' ? 'Pickup location' : 'Plan your ride'),
           findsOneWidget);
       expect(await tester.binding.handlePopRoute(), isTrue);
       await tester.pumpAndSettle();
@@ -47,7 +47,7 @@ void main() {
     expect(find.text('Where to?'), findsOneWidget);
     await tester.tap(find.text('Where to?'));
     await tester.pumpAndSettle();
-    expect(find.text('Choose destination'), findsOneWidget);
+    expect(find.text('Plan your ride'), findsOneWidget);
     await tester.enterText(
       find.byKey(const ValueKey('destination-search-field')),
       'Abdali',
@@ -62,7 +62,9 @@ void main() {
     );
     await tester.tap(find.text('Choose pickup'));
     await tester.pumpAndSettle();
-    expect(find.text('Choose pickup'), findsOneWidget);
+    expect(find.text('Pickup location'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('pickup-open-search')));
+    await tester.pumpAndSettle();
     await tester.enterText(
       find.byKey(const ValueKey('pickup-search-field')),
       'Hashemite',
@@ -82,12 +84,8 @@ void main() {
     expect(find.text('Premium'), findsOneWidget);
     await tester.tap(find.text('Standard'));
     await tester.pumpAndSettle();
-    await tester.scrollUntilVisible(
-      find.text('Choose Standard'),
-      250,
-      scrollable: find.byType(Scrollable).first,
-    );
-    await tester.tap(find.text('Choose Standard'));
+    await tester.ensureVisible(find.text('Confirm Standard'));
+    await tester.tap(find.text('Confirm Standard'));
     await tester.pumpAndSettle();
     expect(find.text('Review booking'), findsOneWidget);
     expect(find.text('Standard'), findsOneWidget);

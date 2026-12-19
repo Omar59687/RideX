@@ -12,11 +12,15 @@ class RideCurrentLocationMap extends ConsumerStatefulWidget {
     this.height,
     this.borderRadius = AppRadii.card,
     required this.semanticLabel,
+    this.fallbackBuilder,
+    this.showConfigurationFallbackNotice = true,
   });
 
   final double? height;
   final double borderRadius;
   final String semanticLabel;
+  final WidgetBuilder? fallbackBuilder;
+  final bool showConfigurationFallbackNotice;
 
   @override
   ConsumerState<RideCurrentLocationMap> createState() =>
@@ -66,24 +70,28 @@ class _RideCurrentLocationMapState
                   context,
                   location.point,
                 )
+              else if (widget.fallbackBuilder != null)
+                widget.fallbackBuilder!(context)
               else
                 MapPlaceholder(
                   borderRadius: 0,
                   semanticLabel: widget.semanticLabel,
                 ),
-              if (checkingConfiguration)
+              if (checkingConfiguration &&
+                  widget.showConfigurationFallbackNotice)
                 const _MapNotice(
                   key: ValueKey('map-configuration-loading'),
                   message: 'Preparing Google Maps...',
                   loading: true,
                 )
-              else if (!showGoogleMap)
+              else if (!showGoogleMap && widget.showConfigurationFallbackNotice)
                 const _MapNotice(
                   key: ValueKey('map-configuration-fallback'),
                   message:
                       'Google Maps is unavailable. You can continue using RideX.',
                 )
-              else if (location.status != CurrentLocationStatus.available)
+              else if (showGoogleMap &&
+                  location.status != CurrentLocationStatus.available)
                 _LocationNotice(location: location),
             ],
           ),
@@ -199,30 +207,50 @@ class _MapNotice extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Align(
-      alignment: Alignment.center,
-      child: Card(
-        margin: const EdgeInsets.all(AppSpacing.sm),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(
-            horizontal: AppSpacing.md,
-            vertical: AppSpacing.sm,
-          ),
-          child: Row(
-            children: [
-              if (loading) ...[
-                const SizedBox.square(
-                  dimension: 18,
-                  child: CircularProgressIndicator(strokeWidth: 2),
+      alignment: AlignmentDirectional.bottomStart,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 260),
+        child: Card(
+          margin: const EdgeInsets.all(AppSpacing.sm),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(
+              horizontal: AppSpacing.md,
+              vertical: AppSpacing.sm,
+            ),
+            child: Row(
+              children: [
+                if (loading) ...[
+                  const SizedBox.square(
+                    dimension: 18,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  ),
+                  const SizedBox(width: AppSpacing.sm),
+                ],
+                Expanded(
+                  child: Text(
+                    message,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
                 ),
-                const SizedBox(width: AppSpacing.sm),
+                if (actionLabel != null)
+                  TextButton(
+                    onPressed: onAction,
+                    style: TextButton.styleFrom(
+                      minimumSize: const Size(0, 32),
+                      padding: EdgeInsets.zero,
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    ),
+                    child: Text(
+                      actionLabel!,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: Theme.of(context).textTheme.labelSmall,
+                    ),
+                  ),
               ],
-              Expanded(
-                child:
-                    Text(message, style: Theme.of(context).textTheme.bodySmall),
-              ),
-              if (actionLabel != null)
-                TextButton(onPressed: onAction, child: Text(actionLabel!)),
-            ],
+            ),
           ),
         ),
       ),

@@ -518,24 +518,6 @@ abstract class AppLocalizations {
   /// **'Home'**
   String get navHome;
 
-  /// No description provided for @navHistory.
-  ///
-  /// In en, this message translates to:
-  /// **'History'**
-  String get navHistory;
-
-  /// No description provided for @navProfile.
-  ///
-  /// In en, this message translates to:
-  /// **'Profile'**
-  String get navProfile;
-
-  /// No description provided for @navSettings.
-  ///
-  /// In en, this message translates to:
-  /// **'Settings'**
-  String get navSettings;
-
   /// No description provided for @navActivity.
   ///
   /// In en, this message translates to:
@@ -553,6 +535,24 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Account'**
   String get navAccount;
+
+  /// No description provided for @navHistory.
+  ///
+  /// In en, this message translates to:
+  /// **'History'**
+  String get navHistory;
+
+  /// No description provided for @navProfile.
+  ///
+  /// In en, this message translates to:
+  /// **'Profile'**
+  String get navProfile;
+
+  /// No description provided for @navSettings.
+  ///
+  /// In en, this message translates to:
+  /// **'Settings'**
+  String get navSettings;
 
   /// No description provided for @goodMorning.
   ///
@@ -587,7 +587,7 @@ abstract class AppLocalizations {
   /// No description provided for @viewAll.
   ///
   /// In en, this message translates to:
-  /// **'View all'**
+  /// **'See all'**
   String get viewAll;
 
   /// No description provided for @aroundYou.
@@ -637,6 +637,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Choose destination'**
   String get chooseDestination;
+
+  /// No description provided for @planYourRide.
+  ///
+  /// In en, this message translates to:
+  /// **'Plan your ride'**
+  String get planYourRide;
 
   /// No description provided for @planYourRideSubtitle.
   ///
@@ -715,6 +721,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Choose your ride'**
   String get chooseYourRide;
+
+  /// No description provided for @routeVehicleSelectionTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Route & Vehicle Selection'**
+  String get routeVehicleSelectionTitle;
 
   /// No description provided for @routeAndVehicleTitle.
   ///
