@@ -10,6 +10,9 @@ import 'package:ridex/core/providers/session_providers.dart';
 import 'package:ridex/core/widgets/app_scaffold.dart';
 import 'package:ridex/core/widgets/ride_current_location_map.dart';
 import 'package:ridex/core/widgets/ride_x_bottom_navigation.dart';
+import 'package:ridex/features/p9_backend/p9_integration_providers.dart';
+import 'package:ridex/features/p9_engagement/engagement_notification_controller.dart';
+import 'package:ridex/features/rider_home/data/saved_places_repository.dart';
 import 'package:ridex/features/rider_home/presentation/widgets/heritage_amman_map.dart';
 import 'package:ridex/features/rider_home/presentation/widgets/heritage_home_tokens.dart';
 import 'package:ridex/features/rider_home/presentation/widgets/home_map_header.dart';
@@ -96,13 +99,34 @@ class _RiderHomeScreenState extends ConsumerState<RiderHomeScreen> {
     final session = ref.watch(sessionControllerProvider);
     final booking = ref.watch(bookingControllerProvider);
     final notifications = ref.watch(notificationsControllerProvider);
+    final p9Notifications = ref.watch(p9EngagementNotificationControllerProvider);
+    if (p9Notifications != null &&
+        p9Notifications.status == NotificationViewStatus.initial) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted &&
+            p9Notifications.status == NotificationViewStatus.initial) {
+          p9Notifications.load();
+        }
+      });
+    }
+    final savedPlacesState = ref.watch(savedPlacesControllerProvider);
     final name = session.user?.name.trim();
     final firstName = name == null || name.isEmpty
         ? 'Rider'
         : name.split(RegExp(r'\s+')).first;
-    final unreadCount = notifications.where((item) => !item.isRead).length;
+    final fallbackUnreadCount =
+        notifications.where((item) => !item.isRead).length;
 
-    final savedPlaces = MockData.locations.take(2).toList();
+    final userHome = savedPlacesState.places
+        .where((p) => p.kind == SavedPlaceKind.home)
+        .firstOrNull;
+    final userWork = savedPlacesState.places
+        .where((p) => p.kind == SavedPlaceKind.work)
+        .firstOrNull;
+    final savedPlaces = <RideLocation>[
+      userHome?.location ?? MockData.locations[0],
+      userWork?.location ?? MockData.locations[1],
+    ];
     final recentPlaces = MockData.locations.skip(1).take(2).toList();
 
     final homeScaffold = AppScaffold(
@@ -120,18 +144,36 @@ class _RiderHomeScreenState extends ConsumerState<RiderHomeScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              HomeMapHeader(
-                firstName: firstName,
-                pickup: booking.pickup,
-                unreadCount: unreadCount,
-                onNotifications: () => context.push('/notifications'),
-                onChangePickup: () => context.push('/rider/pickup'),
-                showCompactMap: false,
-                onPlanRide: () {
-                  _startNewBooking();
-                  context.push('/rider/destination');
-                },
-              ),
+              if (p9Notifications != null)
+                ListenableBuilder(
+                  listenable: p9Notifications,
+                  builder: (context, _) => HomeMapHeader(
+                    firstName: firstName,
+                    pickup: booking.pickup,
+                    unreadCount: p9Notifications.totalUnreadCount ??
+                        p9Notifications.unreadCount,
+                    onNotifications: () => context.push('/notifications'),
+                    onChangePickup: () => context.push('/rider/pickup'),
+                    showCompactMap: false,
+                    onPlanRide: () {
+                      _startNewBooking();
+                      context.push('/rider/destination');
+                    },
+                  ),
+                )
+              else
+                HomeMapHeader(
+                  firstName: firstName,
+                  pickup: booking.pickup,
+                  unreadCount: fallbackUnreadCount,
+                  onNotifications: () => context.push('/notifications'),
+                  onChangePickup: () => context.push('/rider/pickup'),
+                  showCompactMap: false,
+                  onPlanRide: () {
+                    _startNewBooking();
+                    context.push('/rider/destination');
+                  },
+                ),
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 20),
                 child: Column(

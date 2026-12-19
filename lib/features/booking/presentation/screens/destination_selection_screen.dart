@@ -20,6 +20,7 @@ import 'package:ridex/core/services/places/places_session_token.dart';
 import 'package:ridex/core/widgets/google_maps_attribution.dart';
 import 'package:ridex/core/widgets/ride_location_selection_map.dart';
 import 'package:ridex/core/widgets/route_status_panel.dart';
+import 'package:ridex/features/rider_home/data/saved_places_repository.dart';
 import 'package:ridex/features/rider_home/presentation/widgets/heritage_amman_map.dart';
 import 'package:ridex/features/rider_home/presentation/widgets/heritage_home_tokens.dart';
 
@@ -407,7 +408,17 @@ class _DestinationSelectionScreenState
 
     _syncDestinationText(draft.destination, locale);
 
-    final savedPlaces = MockData.locations.take(2).toList();
+    final savedPlacesState = ref.watch(savedPlacesControllerProvider);
+    final userHome = savedPlacesState.places
+        .where((p) => p.kind == SavedPlaceKind.home)
+        .firstOrNull;
+    final userWork = savedPlacesState.places
+        .where((p) => p.kind == SavedPlaceKind.work)
+        .firstOrNull;
+    final savedPlaces = <RideLocation>[
+      userHome?.location ?? MockData.locations[0],
+      userWork?.location ?? MockData.locations[1],
+    ];
     final recentPlaces = MockData.locations.skip(1).take(2).toList();
     final stops = draft.stops;
     final canAddMoreStops =

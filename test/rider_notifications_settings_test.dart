@@ -29,9 +29,9 @@ void main() {
     await tester.pumpWidget(app.widget);
     await tester.pumpAndSettle();
 
-    expect(find.text('1 new update'), findsOneWidget);
-    expect(find.byType(RideXBottomNavigation), findsOneWidget);
-    expect(find.text('Tap to mark as read'), findsOneWidget);
+    expect(find.text('Notifications'), findsOneWidget);
+    expect(find.text('1 unread notification'), findsOneWidget);
+    expect(find.byType(RideXBottomNavigation), findsNothing);
 
     await tester.tap(find.byKey(const Key('notifications-mark-all-read')));
     await tester.pump();
@@ -42,8 +42,7 @@ void main() {
           .every((notification) => notification.isRead),
       isTrue,
     );
-    expect(find.text('You are all caught up'), findsOneWidget);
-    expect(find.text('Tap to mark as read'), findsNothing);
+    expect(find.text('All caught up'), findsOneWidget);
   });
 
   testWidgets('tapping an unread notification marks that item read',

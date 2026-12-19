@@ -10,6 +10,7 @@ import 'package:ridex/features/p9_backend/supabase_admin_adapter.dart';
 import 'package:ridex/features/p9_backend/supabase_driver_admin_bridge.dart';
 import 'package:ridex/features/p9_backend/supabase_help_request_adapter.dart';
 import 'package:ridex/features/p9_backend/supabase_notification_adapter.dart';
+import 'package:ridex/features/p9_backend/supabase_notification_realtime.dart';
 import 'package:ridex/features/p9_backend/supabase_rating_adapter.dart';
 import 'package:ridex/features/p9_backend/supabase_engagement_notification_bridge.dart';
 import 'package:ridex/features/p9_backend/supabase_trip_rating_bridge.dart';
@@ -133,11 +134,21 @@ final p9EngagementNotificationControllerProvider =
   };
   if (role == null) return null;
 
+  final client = ref.watch(supabaseClientProvider);
+  final userId = state.user?.id;
+  final realtime = (client != null && userId != null && userId.isNotEmpty)
+      ? SupabaseNotificationRealtimeSubscription(
+          client: client,
+          userId: userId,
+        )
+      : null;
+
   final controller = EngagementNotificationController(
     repository: repository,
     role: role,
     totalUnreadCountLoader: repository.totalUnreadCount,
-  );
+    realtimeSubscription: realtime,
+  )..startRealtime();
   ref.onDispose(controller.dispose);
   return controller;
 });
