@@ -230,7 +230,9 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/rider/profile-help',
         name: RouteNames.riderProfileHelp,
-        builder: (_, __) => const P9RiderProfileHelpRoute(),
+        builder: (_, state) => P9RiderProfileHelpRoute(
+          initialTripId: state.uri.queryParameters['tripId'],
+        ),
       ),
       GoRoute(
           path: '/driver/profile',

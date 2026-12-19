@@ -89,7 +89,9 @@ class _TripDetailsScreenState extends ConsumerState<TripDetailsScreen> {
           return _TripDetailsContent(
             trip: trip,
             onRebook: () => _rebook(trip),
-            onHelp: () => context.push('/rider/profile-help'),
+            onHelp: () => context.push(
+              '/rider/profile-help?tripId=${Uri.encodeComponent(trip.id)}',
+            ),
           );
         },
       ),

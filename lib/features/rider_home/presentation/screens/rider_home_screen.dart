@@ -1,3 +1,4 @@
+import 'package:ridex/core/providers/rider_notification_preferences.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -99,7 +100,8 @@ class _RiderHomeScreenState extends ConsumerState<RiderHomeScreen> {
     final session = ref.watch(sessionControllerProvider);
     final booking = ref.watch(bookingControllerProvider);
     final notifications = ref.watch(notificationsControllerProvider);
-    final p9Notifications = ref.watch(p9EngagementNotificationControllerProvider);
+    final p9Notifications =
+        ref.watch(p9EngagementNotificationControllerProvider);
     if (p9Notifications != null &&
         p9Notifications.status == NotificationViewStatus.initial) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -114,6 +116,8 @@ class _RiderHomeScreenState extends ConsumerState<RiderHomeScreen> {
     final firstName = name == null || name.isEmpty
         ? 'Rider'
         : name.split(RegExp(r'\s+')).first;
+    final showBadge =
+        ref.watch(riderNotificationBadgeProvider).valueOrNull ?? true;
     final fallbackUnreadCount =
         notifications.where((item) => !item.isRead).length;
 
@@ -150,8 +154,10 @@ class _RiderHomeScreenState extends ConsumerState<RiderHomeScreen> {
                   builder: (context, _) => HomeMapHeader(
                     firstName: firstName,
                     pickup: booking.pickup,
-                    unreadCount: p9Notifications.totalUnreadCount ??
-                        p9Notifications.unreadCount,
+                    unreadCount: showBadge
+                        ? p9Notifications.totalUnreadCount ??
+                            p9Notifications.unreadCount
+                        : 0,
                     onNotifications: () => context.push('/notifications'),
                     onChangePickup: () => context.push('/rider/pickup'),
                     showCompactMap: false,
@@ -165,7 +171,7 @@ class _RiderHomeScreenState extends ConsumerState<RiderHomeScreen> {
                 HomeMapHeader(
                   firstName: firstName,
                   pickup: booking.pickup,
-                  unreadCount: fallbackUnreadCount,
+                  unreadCount: showBadge ? fallbackUnreadCount : 0,
                   onNotifications: () => context.push('/notifications'),
                   onChangePickup: () => context.push('/rider/pickup'),
                   showCompactMap: false,

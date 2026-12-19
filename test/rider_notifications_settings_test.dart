@@ -1,3 +1,5 @@
+import 'package:ridex/core/providers/rider_notification_preferences.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -11,13 +13,13 @@ import 'package:ridex/core/providers/session_providers.dart';
 import 'package:ridex/core/repositories/auth_repository.dart';
 import 'package:ridex/core/widgets/mock_bottom_nav_bar.dart';
 import 'package:ridex/core/widgets/ride_x_bottom_navigation.dart';
-import 'package:ridex/core/widgets/settings_row.dart';
 import 'package:ridex/features/notifications/presentation/screens/notifications_screen.dart';
 import 'package:ridex/features/settings/presentation/screens/settings_screen.dart';
 
 import 'helpers/in_memory_appearance_preferences.dart';
 
 void main() {
+  setUp(() => SharedPreferences.setMockInitialValues({}));
   testWidgets('rider notifications expose unread state and mark all read',
       (tester) async {
     final app = _buildApp(
@@ -68,7 +70,7 @@ void main() {
     );
   });
 
-  testWidgets('rider settings keep preferences in Riverpod session state',
+  testWidgets('rider settings persist the Home badge preference',
       (tester) async {
     await _setLargeTestSurface(tester);
     final app = _buildApp(
@@ -81,25 +83,18 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byKey(const Key('rider-settings-content')), findsOneWidget);
-    expect(find.text('Coming soon'), findsNWidgets(3));
-    expect(
-      tester
-          .widgetList<SettingsRow>(find.byType(SettingsRow))
-          .where((row) => !row.enabled),
-      hasLength(3),
-    );
+    expect(find.byKey(const Key('settings-notifications-row')), findsOneWidget);
 
-    await tester.tap(find.byKey(const Key('settings-email')));
-    await tester.pump();
+    await tester.tap(find.byKey(const Key('settings-notifications-row')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('settings-notification-badge')));
+    await tester.pumpAndSettle();
 
-    expect(app.container.read(notificationPreferencesProvider).email, isTrue);
-    expect(
-      app.container.read(notificationPreferencesProvider).push,
-      isTrue,
-    );
+    expect(app.container.read(riderNotificationBadgeProvider).valueOrNull,
+        isFalse);
   });
 
-  testWidgets('settings sign out uses session controller and opens sign in',
+  testWidgets('settings notification preferences persist across toggles',
       (tester) async {
     await _setLargeTestSurface(tester);
     final authRepository = _TestAuthRepository(MockData.demoRider);
@@ -113,22 +108,23 @@ void main() {
     await tester.pumpWidget(app.widget);
     await tester.pumpAndSettle();
 
-    await tester.tap(find.byKey(const Key('settings-email')));
-    await tester.pump();
-    expect(app.container.read(notificationPreferencesProvider).email, isTrue);
-
-    await tester.drag(
-      find.byKey(const Key('rider-settings-content')),
-      const Offset(0, -1000),
-    );
+    await tester.tap(find.byKey(const Key('settings-notifications-row')));
     await tester.pumpAndSettle();
-    final signOutButton = find.byKey(const Key('settings-sign-out'));
-    await tester.tap(signOutButton);
+    await tester.tap(find.byKey(const Key('settings-notification-badge')));
     await tester.pumpAndSettle();
+    expect(app.container.read(riderNotificationBadgeProvider).valueOrNull,
+        isFalse);
 
+    await app.container.read(sessionControllerProvider.notifier).signOut();
     expect(authRepository.didSignOut, isTrue);
-    expect(app.container.read(notificationPreferencesProvider).email, isFalse);
-    expect(find.text('Sign in route'), findsOneWidget);
+    await tester.pumpAndSettle();
+    expect(
+        app.container.read(riderNotificationBadgeProvider).valueOrNull, isNull);
+    final preferences = await SharedPreferences.getInstance();
+    expect(
+        preferences
+            .getBool('rider.notifications.badge.v1.${MockData.demoRider.id}'),
+        isFalse);
   });
 
   testWidgets('driver notifications and settings retain legacy presentation',

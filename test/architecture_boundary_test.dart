@@ -153,6 +153,9 @@ const _supabaseInfrastructureFiles = {
   'lib/core/services/routes/supabase_route_service.dart',
   'lib/core/services/supabase/auth_service.dart',
   'lib/core/services/supabase/profile_service.dart',
+  'lib/core/services/supabase/rider_avatar_repository.dart',
+  'lib/features/p9_backend/supabase_notification_realtime.dart',
+  'lib/features/rider_home/data/supabase_saved_places_storage.dart',
   'lib/core/services/supabase/supabase_client_provider.dart',
   'lib/core/services/supabase/supabase_initialization_provenance.dart',
   // P7-D02/D04: authenticated, read-only Realtime infrastructure adapters.

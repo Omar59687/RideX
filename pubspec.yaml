@@ -48,6 +48,8 @@ dependencies:
   path_provider: 2.1.5
   supabase_flutter: ^2.15.4
   pdf: 3.11.1
+  image: 4.3.0
+  image_picker: 1.1.2
 
 dev_dependencies:
   fake_async: ^1.3.1
@@ -75,6 +77,8 @@ dev_dependencies:
 # The Maps federated packages otherwise resolve to releases requiring newer
 # Flutter versions when pub get runs on a newer developer SDK.
 dependency_overrides:
+  # Newer Android picker builds require a newer Kotlin Gradle plugin.
+  image_picker_android: 0.8.12+17
   # Reviewed snapshots of 2.13.4 / 2.15.4 with disposal observability only.
   # Exact upstream commit, archive hashes and patch hashes: third_party/supabase_disposal.
   supabase:

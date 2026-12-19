@@ -6,6 +6,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
+import 'package:ridex/app/l10n/locale_provider.dart';
+import 'package:ridex/core/models/current_location_state.dart';
+import 'package:ridex/core/providers/location_providers.dart';
+import 'package:ridex/core/repositories/location_repository.dart';
 import 'package:ridex/app/theme/app_theme.dart';
 import 'package:ridex/app/theme/appearance_theme_mode_provider.dart';
 import 'package:ridex/core/providers/session_providers.dart';
@@ -63,50 +67,85 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('System default'), findsOneWidget);
-    await tester.tap(find.text('Appearance'));
-    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('settings-theme-light')), findsOneWidget);
+    expect(find.byKey(const ValueKey('settings-theme-dark')), findsOneWidget);
+    expect(find.byKey(const ValueKey('settings-theme-system')), findsOneWidget);
+    expect(container.read(appearanceThemeModeProvider), ThemeMode.system);
 
-    var options = tester
-        .widgetList<RadioListTile<ThemeMode>>(
-          find.byType(RadioListTile<ThemeMode>),
-        )
-        .toList();
-    expect(options, hasLength(3));
-    expect(
-      options
-          .firstWhere((option) => option.value == ThemeMode.system)
-          .groupValue,
-      ThemeMode.system,
-    );
-
-    await tester.tap(find.text('Dark'));
+    await tester.tap(find.byKey(const ValueKey('settings-theme-dark')));
     await tester.pumpAndSettle();
     expect(container.read(appearanceThemeModeProvider), ThemeMode.dark);
-    expect(find.text('Dark'), findsOneWidget);
 
-    await tester.tap(find.text('Appearance'));
-    await tester.pumpAndSettle();
-    options = tester
-        .widgetList<RadioListTile<ThemeMode>>(
-          find.byType(RadioListTile<ThemeMode>),
-        )
-        .toList();
-    expect(
-      options.firstWhere((option) => option.value == ThemeMode.dark).groupValue,
-      ThemeMode.dark,
-    );
-
-    await tester.tap(find.text('Light'));
+    await tester.tap(find.byKey(const ValueKey('settings-theme-light')));
     await tester.pumpAndSettle();
     expect(container.read(appearanceThemeModeProvider), ThemeMode.light);
 
-    await tester.tap(find.text('Appearance'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('System default'));
+    await tester.tap(find.byKey(const ValueKey('settings-theme-system')));
     await tester.pumpAndSettle();
     expect(container.read(appearanceThemeModeProvider), ThemeMode.system);
 
     expect(container.read(sessionControllerProvider).user, isNull);
   });
+
+  testWidgets('theme and Arabic restore in a fresh provider container',
+      (tester) async {
+    final before = ProviderContainer();
+    final after = ProviderContainer();
+    addTearDown(before.dispose);
+    addTearDown(after.dispose);
+    await before
+        .read(appearanceThemeModeProvider.notifier)
+        .setThemeMode(ThemeMode.dark);
+    await before.read(appLocaleProvider.notifier).setLocale(const Locale('ar'));
+
+    after.read(appearanceThemeModeProvider);
+    after.read(appLocaleProvider);
+    await tester.pump();
+    expect(after.read(appearanceThemeModeProvider), ThemeMode.dark);
+    expect(after.read(appLocaleProvider), const Locale('ar'));
+  });
+
+  testWidgets(
+      'permission sheet shows inspected status and opens device settings',
+      (tester) async {
+    final location = _SettingsLocationRepository();
+    await tester.pumpWidget(ProviderScope(
+      overrides: [locationRepositoryProvider.overrideWithValue(location)],
+      child: const MaterialApp(home: SettingsScreen()),
+    ));
+    final row = find.byKey(const Key('settings-location-permissions'));
+    await tester.scrollUntilVisible(row, 200);
+    await tester.tap(row);
+    await tester.pumpAndSettle();
+    final status =
+        find.byKey(const ValueKey('settings-location-status-detail'));
+    expect(tester.widget<Text>(status).data, contains('denied'));
+    await tester.tap(find.text('Open device settings'));
+    expect(location.opened, isTrue);
+  });
+}
+
+class _SettingsLocationRepository implements LocationRepository {
+  bool opened = false;
+
+  @override
+  Future<CurrentLocationState> inspectCurrentLocation() async =>
+      const CurrentLocationState(
+        status: CurrentLocationStatus.unavailable,
+        permission: LocationPermissionStatus.denied,
+        failure: LocationFailure.permissionDenied,
+      );
+
+  @override
+  Future<bool> openAppSettings() async {
+    opened = true;
+    return true;
+  }
+
+  @override
+  Future<bool> openLocationSettings() async => false;
+
+  @override
+  Future<CurrentLocationState> requestPermissionAndLocate() =>
+      inspectCurrentLocation();
 }

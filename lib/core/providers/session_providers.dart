@@ -298,7 +298,6 @@ class SessionController extends Notifier<SessionState> {
     ref.read(pendingFareLockControllerProvider.notifier).clearMemory();
     ref.invalidate(activeTripControllerProvider);
     ref.invalidate(notificationsControllerProvider);
-    ref.invalidate(notificationPreferencesProvider);
     ref.invalidate(driverOnlineProvider);
     state = const SessionState.unauthenticated();
   }
@@ -1368,26 +1367,6 @@ class NotificationsController extends Notifier<List<AppNotification>> {
   }
 }
 
-class NotificationPreferences {
-  const NotificationPreferences({
-    this.push = true,
-    this.sms = true,
-    this.email = false,
-  });
-
-  final bool push;
-  final bool sms;
-  final bool email;
-
-  NotificationPreferences copyWith({bool? push, bool? sms, bool? email}) {
-    return NotificationPreferences(
-      push: push ?? this.push,
-      sms: sms ?? this.sms,
-      email: email ?? this.email,
-    );
-  }
-}
-
 final sessionControllerProvider =
     NotifierProvider<SessionController, SessionState>(SessionController.new);
 final bookingControllerProvider =
@@ -1418,9 +1397,6 @@ final activeTripControllerProvider =
 final notificationsControllerProvider =
     NotifierProvider<NotificationsController, List<AppNotification>>(
   NotificationsController.new,
-);
-final notificationPreferencesProvider = StateProvider<NotificationPreferences>(
-  (ref) => const NotificationPreferences(),
 );
 final driverOnlineProvider = StateProvider<bool>((ref) => true);
 

@@ -1802,7 +1802,12 @@ class _RiderCanonicalHistoryDetailScreenState
                   Center(
                     child: TextButton(
                       key: const ValueKey('td-help-link'),
-                      onPressed: () => context.push('/rider/profile-help'),
+                       onPressed: () => context.push(
+                         Uri(
+                           path: '/rider/profile-help',
+                           queryParameters: {'tripId': widget.tripId},
+                         ).toString(),
+                       ),
                       style: TextButton.styleFrom(
                         foregroundColor: palette.iris,
                         padding: const EdgeInsets.symmetric(
