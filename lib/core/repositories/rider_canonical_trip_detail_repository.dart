@@ -16,11 +16,19 @@ enum RiderReceiptEvidence { issued, unverified }
 /// This is a read snapshot, never permission to perform a financial operation.
 final class RiderCanonicalTripDetail {
   const RiderCanonicalTripDetail._(
-      this.tripId, this.tripVersion, this.payment, this.receipt);
+    this.tripId,
+    this.tripVersion,
+    this.payment,
+    this.receipt, {
+    this.receiptNumber,
+    this.receiptIssuedAt,
+  });
   final String tripId;
   final int tripVersion;
   final CashPayment payment;
   final RiderReceiptEvidence receipt;
+  final String? receiptNumber;
+  final DateTime? receiptIssuedAt;
 
   /// Preserve every fils; use the usual two decimals only when exact.
   String get amountDisplay {
@@ -157,7 +165,7 @@ final class RiderCanonicalTripDetailRepository {
           payment.bookingRequestId != trip['booking_request_id']) {
         _fail(RiderTripDetailFailure.invalidResponse);
       }
-      final receipt = await _receipt(tripId, payment);
+      final receiptSnapshot = await _receipt(tripId, payment);
       final currentTrip = _trip(await _read(() => client
           .from('trips')
           .select(
@@ -177,7 +185,13 @@ final class RiderCanonicalTripDetailRepository {
       }
       await _profile();
       return RiderCanonicalTripDetail._(
-          tripId, trip['version'] as int, payment, receipt);
+        tripId,
+        trip['version'] as int,
+        payment,
+        receiptSnapshot.evidence,
+        receiptNumber: receiptSnapshot.receiptNumber,
+        receiptIssuedAt: receiptSnapshot.issuedAt,
+      );
     } on RiderTripDetailException {
       rethrow;
     } on CanonicalPaymentReadException catch (e) {
@@ -202,16 +216,28 @@ final class RiderCanonicalTripDetailRepository {
     }
   }
 
-  Future<RiderReceiptEvidence> _receipt(
-      String tripId, CashPayment payment) async {
+  Future<
+      ({
+        RiderReceiptEvidence evidence,
+        String? receiptNumber,
+        DateTime? issuedAt
+      })> _receipt(String tripId, CashPayment payment) async {
+    const unverified = (
+      evidence: RiderReceiptEvidence.unverified,
+      receiptNumber: null,
+      issuedAt: null,
+    );
     try {
       final dynamic rows = await _read(() => client.rpc(
           'user_trip_receipt_summary',
           params: {'target_trip_id': tripId}));
       if (rows is! List || rows.length != 1 || rows.single is! Map) {
-        return RiderReceiptEvidence.unverified;
+        return unverified;
       }
       final row = rows.single as Map;
+      final parsedIssuedAt = row['issued_at'] is String
+          ? DateTime.tryParse(row['issued_at'] as String)
+          : null;
       if (row['id'] is! String ||
           !_uuid.hasMatch(row['id'] as String) ||
           row['trip_id'] != tripId ||
@@ -219,23 +245,30 @@ final class RiderCanonicalTripDetailRepository {
           row['currency'] != payment.currency ||
           row['amount_paid_fils'] is! int ||
           row['amount_paid_fils'] != payment.amountFils ||
-          row['issued_at'] is! String ||
-          DateTime.tryParse(row['issued_at'] as String) == null ||
+          parsedIssuedAt == null ||
           payment.status != CashPaymentStatus.paid) {
-        return RiderReceiptEvidence.unverified;
+        return unverified;
       }
-      return RiderReceiptEvidence.issued;
+      final rawNumber = row['receipt_number'];
+      final receiptNumber = rawNumber is String && rawNumber.trim().isNotEmpty
+          ? rawNumber.trim()
+          : null;
+      return (
+        evidence: RiderReceiptEvidence.issued,
+        receiptNumber: receiptNumber,
+        issuedAt: parsedIssuedAt.toUtc(),
+      );
     } on PostgrestException catch (e) {
       _current();
       if (e.code == '42501' || e.code?.startsWith('PGRST3') == true) {
         _fail(RiderTripDetailFailure.unauthorized);
       }
-      return RiderReceiptEvidence.unverified;
+      return unverified;
     } on RiderTripDetailException {
       rethrow;
     } on Object {
       _current();
-      return RiderReceiptEvidence.unverified;
+      return unverified;
     }
   }
 }

@@ -52,13 +52,15 @@ Every Rider, Driver, and Admin screen must meet professional native Flutter rend
 - **Crisp typography & consistent stroke thickness**: Use native Flutter fonts (`PlusJakartaSans` / `IBMPlexSansArabic`) and consistent icon stroke weights across Light, Dark, English, and Arabic RTL.
 - **Native-resolution screenshot verification**: Always verify emulator captures at the device's native resolution and density (never with a downscaled `1.0×` `wm size`/`wm density` override).
 
-## 5. Mandatory Visual Verification Gate
+## 5. Mandatory Visual Verification & Consistency Audit Gate (Every Batch)
 
-Before claiming any screen or batch is visually aligned:
+Before claiming any screen or batch is ready for commit or moving to the next batch, perform a full visual fidelity and cross-screen consistency audit:
 
-1. Retrieve the exact approved reference screenshot(s) from checkpoint `4badc883599cb092c8fce4782f16a975bceccf98`.
-2. Inspect the original CSS, markup, and SVG assets.
-3. Capture actual Android emulator screenshots of the native Flutter implementation after all route transitions and loading states have completely settled.
-4. Compare approved references (left) against native Flutter screenshots (right) at equivalent viewport proportions, themes, locales (Light EN, Dark EN, Dark AR RTL), and key interaction states.
-5. Inspect every visible component and fix meaningful visual discrepancies before presenting for approval.
-6. Report remaining justified differences and backend limitations honestly; never claim pixel-perfect fidelity without side-by-side visual evidence.
+1. **Retrieve approved sources**: Retrieve the exact approved reference screenshot(s), original HTML/CSS/JS, SVG assets, and tokens from checkpoint `4badc883599cb092c8fce4782f16a975bceccf98`.
+2. **Cross-screen consistency**: Compare the new batch against previously approved native Flutter batches and reuse shared tokens (e.g., `HeritageHomePalette`) and components rather than duplicating palettes or creating divergent styles.
+3. **Native-resolution emulator captures**: Capture actual Android emulator screenshots at native `1080×2400 @ 420 dpi` (confirming `wm size` and `wm density` have no overrides) after all route transitions and loading states have completely settled.
+4. **Full theme, locale & state coverage**: Verify every primary screen in **Light English**, **Dark English**, **Light Arabic RTL**, and **Dark Arabic RTL**, plus key states (empty, error recovery, loading, cancelled/alternate states, expanded panels, and actual rendered PDF/document previews where applicable).
+5. **Standardized side-by-side comparison & crops**: Present comparisons with explicit labels (`LEFT: Original Approved UI/UX Reference` vs. `RIGHT: Current Native Flutter Implementation`), standalone native-resolution screenshots, and enlarged rendering-quality crops to catch jagged curves, misaligned icons, or clipping.
+6. **Functional & data-honesty check**: Distinguish estimated/locked route metrics and quoted fare breakdowns from actual measured metrics and verified final charges; never fabricate missing backend data.
+7. **Fix before reporting**: Correct every identifiable visual or localization discrepancy, recapture affected screens, and re-verify before presenting for approval.
+8. **Honest sign-off**: Report remaining justified differences and backend limitations explicitly; never claim visual fidelity without side-by-side native evidence, and wait for explicit user approval before committing.
