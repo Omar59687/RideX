@@ -22,12 +22,11 @@ import 'package:ridex/core/repositories/fare_repository.dart';
 import 'package:ridex/features/booking/presentation/providers/rider_payment_selection_provider.dart';
 import 'package:ridex/features/booking/presentation/screens/payment_method_screen.dart';
 import 'package:ridex/core/widgets/app_button.dart';
-import 'package:ridex/core/widgets/app_scaffold.dart';
 import 'package:ridex/core/widgets/fare_summary_card.dart';
-import 'package:ridex/core/widgets/route_timeline.dart';
 import 'package:ridex/core/widgets/route_status_panel.dart';
 import 'package:ridex/core/widgets/vehicle_silhouette.dart';
 import 'package:ridex/core/widgets/google_maps_attribution.dart';
+import 'package:ridex/features/rider_home/presentation/widgets/heritage_home_tokens.dart';
 
 /// Provisional backend vehicle-type codes (`public.vehicle_type_code`).
 ///
@@ -616,6 +615,16 @@ class _FareEstimateScreenState extends ConsumerState<FareEstimateScreen> {
             !recoveryBlocked &&
             _failure == null;
 
+    final palette = HeritageHomePalette.of(context);
+    final locale = Localizations.localeOf(context);
+    final isArabic = locale.languageCode == 'ar';
+    final routeDistanceKm = result != null
+        ? '${(result.distanceMeters / 1000).toStringAsFixed(1)} ${isArabic ? 'كم' : 'km'}'
+        : null;
+    final routeDurationMin = result != null
+        ? '~ ${(result.durationSeconds / 60).round().clamp(1, 999)} ${isArabic ? 'د' : 'min'}'
+        : null;
+
     return PopScope(
       // Leaving mid-lock would orphan a possibly-committed lock lineage
       // that this screen can no longer replay. Ordinary navigation stays
@@ -630,140 +639,295 @@ class _FareEstimateScreenState extends ConsumerState<FareEstimateScreen> {
           );
         }
       },
-      child: AppScaffold(
-        title: 'Review booking',
-        body: ListView(
-          padding: const EdgeInsets.only(bottom: AppSpacing.xl),
-          children: [
-            Container(
-              padding: const EdgeInsets.all(AppSpacing.lg),
-              decoration: BoxDecoration(
-                color: Theme.of(context).colorScheme.inverseSurface,
-                borderRadius: BorderRadius.circular(22),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'YOUR ROUTE',
-                    style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                          color: Theme.of(context).colorScheme.onInverseSurface,
-                        ),
-                  ),
-                  const SizedBox(height: AppSpacing.sm),
-                  Theme(
-                    data: Theme.of(context).copyWith(
-                      textTheme: Theme.of(context).textTheme.apply(
-                            bodyColor:
-                                Theme.of(context).colorScheme.onInverseSurface,
-                            displayColor:
-                                Theme.of(context).colorScheme.onInverseSurface,
-                          ),
-                    ),
-                    child: RouteTimeline(
-                      pickup: RouteTimelineStop(
-                        title: draft.pickup?.address ?? 'Pickup not selected',
-                        subtitle: draft.pickup?.label,
-                      ),
-                      destination: RouteTimelineStop(
-                        title: draft.destination?.address ??
-                            'Destination not selected',
-                        subtitle: draft.destination?.label,
-                      ),
-                      stops: [
-                        for (final stop in draft.stops)
-                          RouteTimelineStop(
-                            title: stop.address,
-                            subtitle: stop.label,
-                          ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            if (draft.pickup?.providerName == 'google' ||
-                draft.destination?.providerName == 'google')
-              const Align(
-                alignment: Alignment.centerRight,
-                child: GoogleMapsAttribution(),
-              ),
-            const SizedBox(height: AppSpacing.xl),
-            RouteStatusPanel(
-              state: route,
-              onRetry: () => ref.read(routeControllerProvider.notifier).retry(),
-            ),
-            const SizedBox(height: AppSpacing.md),
-            Text('Ride details', style: Theme.of(context).textTheme.titleLarge),
-            const SizedBox(height: AppSpacing.sm),
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.all(AppSpacing.lg),
-                child: Column(
+      child: Scaffold(
+        backgroundColor: palette.bg,
+        body: SafeArea(
+          child: Column(
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 6, 16, 4),
+                child: Row(
                   children: [
-                    Row(
-                      children: [
-                        const VehicleSilhouette(width: 72, height: 42),
-                        const SizedBox(width: AppSpacing.md),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                vehicle?.name ?? 'No ride selected',
-                                style: Theme.of(context).textTheme.titleMedium,
-                              ),
-                              Text(
-                                vehicle == null
-                                    ? 'Return to choose a ride'
-                                    : 'Arrives in ${vehicle.arrivalMinutes} min · ${vehicle.capacity} passengers',
-                                style: Theme.of(context).textTheme.bodySmall,
-                              ),
-                            ],
-                          ),
+                    Container(
+                      width: 42,
+                      height: 42,
+                      decoration: BoxDecoration(
+                        color: palette.surface,
+                        shape: BoxShape.circle,
+                        border: Border.all(color: palette.line),
+                      ),
+                      child: BackButton(
+                        color: palette.ink,
+                        style: const ButtonStyle(
+                          padding: WidgetStatePropertyAll(EdgeInsets.zero),
                         ),
-                      ],
+                      ),
                     ),
-                    const Divider(height: AppSpacing.xl),
-                    _SummaryRow(
-                      label: 'Passenger',
-                      value: rider?.name ?? 'Demo rider',
-                    ),
-                    _SummaryRow(
-                      label: 'Payment',
-                      value: _paymentDisplayLabel(paymentSelection),
-                    ),
-                    const _SummaryRow(
-                      label: 'Location status',
-                      value: 'Pickup and destination selected',
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Text(
+                        isArabic ? 'مراجعة الحجز' : 'Review booking',
+                        style: TextStyle(
+                          fontSize: 19,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: isArabic ? 0 : -0.2,
+                          color: palette.ink,
+                        ),
+                      ),
                     ),
                   ],
                 ),
               ),
-            ),
-            if (paymentSelection == PaymentMethod.card) ...[
-              const SizedBox(height: AppSpacing.md),
-              if (isDemo)
-                Semantics(
-                  container: true,
-                  liveRegion: true,
-                  label: 'Cash only in this demo. Card is selected but '
-                      'unavailable. Switch to Cash to continue.',
-                  child: Text(
-                    'Cash is the only payment method available in this demo. '
-                    'Card is selected but cannot continue. Switch to Cash to '
-                    'confirm a demo trip. No card payment is processed.',
-                    style: Theme.of(context).textTheme.bodySmall,
-                  ),
-                )
-              else
-                Text(
-                  'Card is your selected payment method. No card payment is '
-                  'processed in this flow yet.',
-                  style: Theme.of(context).textTheme.bodySmall,
-                ),
-            ],
-            const SizedBox(height: AppSpacing.md),
+              Expanded(
+                child: ListView(
+                  padding: const EdgeInsets.fromLTRB(18, 6, 18, 56),
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: palette.surface,
+                        borderRadius: BorderRadius.circular(18),
+                        border: Border.all(color: palette.line),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  isArabic ? 'مسار الرحلة' : 'YOUR ROUTE',
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w700,
+                                    letterSpacing: isArabic ? 0 : 0.6,
+                                    color: palette.secondary,
+                                  ),
+                                ),
+                              ),
+                              if (routeDistanceKm != null &&
+                                  routeDurationMin != null)
+                                Text(
+                                  '$routeDistanceKm · $routeDurationMin',
+                                  style: TextStyle(
+                                    fontSize: 11.5,
+                                    fontWeight: FontWeight.w700,
+                                    color: palette.iris,
+                                  ),
+                                ),
+                            ],
+                          ),
+                          const SizedBox(height: 8),
+                          _HeritageFareRoutePoint(
+                            icon: Icon(
+                              Icons.location_on_rounded,
+                              size: 17,
+                              color: palette.coral,
+                            ),
+                            title: draft.pickup != null
+                                ? localizedLocationLabel(
+                                    draft.pickup!,
+                                    locale,
+                                  )
+                                : (isArabic
+                                    ? 'لم يتم تحديد الانطلاق'
+                                    : 'Pickup not selected'),
+                            subtitle: draft.pickup != null
+                                ? localizedLocationAddress(
+                                    draft.pickup!,
+                                    locale,
+                                  )
+                                : null,
+                            palette: palette,
+                          ),
+                          for (var i = 0; i < draft.stops.length; i++) ...[
+                            const SizedBox(height: 8),
+                            _HeritageFareRoutePoint(
+                              icon: Container(
+                                width: 17,
+                                height: 17,
+                                decoration: BoxDecoration(
+                                  shape: BoxShape.circle,
+                                  color: palette.surface,
+                                  border: Border.all(
+                                    color: palette.iris,
+                                    width: 1.6,
+                                  ),
+                                ),
+                                alignment: Alignment.center,
+                                child: Text(
+                                  '${i + 1}',
+                                  style: TextStyle(
+                                    fontSize: 9.5,
+                                    fontWeight: FontWeight.w800,
+                                    color: palette.iris,
+                                  ),
+                                ),
+                              ),
+                              title: localizedLocationLabel(
+                                draft.stops[i],
+                                locale,
+                              ),
+                              subtitle: localizedLocationAddress(
+                                draft.stops[i],
+                                locale,
+                              ),
+                              palette: palette,
+                            ),
+                          ],
+                          const SizedBox(height: 8),
+                          _HeritageFareRoutePoint(
+                            icon: Icon(
+                              Icons.location_on_rounded,
+                              size: 17,
+                              color: palette.aqua,
+                            ),
+                            title: draft.destination != null
+                                ? localizedLocationLabel(
+                                    draft.destination!,
+                                    locale,
+                                  )
+                                : (isArabic
+                                    ? 'لم يتم تحديد الوجهة'
+                                    : 'Destination not selected'),
+                            subtitle: draft.destination != null
+                                ? localizedLocationAddress(
+                                    draft.destination!,
+                                    locale,
+                                  )
+                                : null,
+                            palette: palette,
+                          ),
+                        ],
+                      ),
+                    ),
+                    if (draft.pickup?.providerName == 'google' ||
+                        draft.destination?.providerName == 'google') ...[
+                      const SizedBox(height: 6),
+                      const Align(
+                        alignment: Alignment.centerRight,
+                        child: GoogleMapsAttribution(),
+                      ),
+                    ],
+                    if (route.status == RouteStatus.loading ||
+                        route.status == RouteStatus.failure) ...[
+                      const SizedBox(height: 12),
+                      RouteStatusPanel(
+                        state: route,
+                        onRetry: () =>
+                            ref.read(routeControllerProvider.notifier).retry(),
+                      ),
+                    ],
+                    const SizedBox(height: 10),
+                    Text(
+                      isArabic ? 'تفاصيل الرحلة' : 'Ride details',
+                      style: TextStyle(
+                        fontSize: 15.5,
+                        fontWeight: FontWeight.w800,
+                        color: palette.ink,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    Container(
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: palette.surface,
+                        borderRadius: BorderRadius.circular(18),
+                        border: Border.all(color: palette.line),
+                      ),
+                      child: Column(
+                        children: [
+                          Row(
+                            children: [
+                              VehicleSilhouette(
+                                width: 58,
+                                height: 34,
+                                color: palette.iris,
+                              ),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      vehicle?.name ??
+                                          (isArabic
+                                              ? 'لم يتم اختيار مركبة'
+                                              : 'No ride selected'),
+                                      style: TextStyle(
+                                        fontSize: 15,
+                                        fontWeight: FontWeight.w800,
+                                        color: palette.ink,
+                                      ),
+                                    ),
+                                    Text(
+                                      vehicle == null
+                                          ? (isArabic
+                                              ? 'ارجع لاختيار فئة المركبة'
+                                              : 'Return to choose a ride')
+                                          : (isArabic
+                                              ? '${vehicle.capacity} ركاب'
+                                              : '${vehicle.capacity} passengers'),
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        color: palette.secondary,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
+                          Divider(color: palette.line, height: 14),
+                          _SummaryRow(
+                            label: isArabic ? 'الراكب' : 'Passenger',
+                            value: rider?.name ?? 'Demo rider',
+                          ),
+                          _SummaryRow(
+                            label: isArabic ? 'الدفع' : 'Payment',
+                            value: isArabic &&
+                                    paymentSelection == PaymentMethod.cash
+                                ? 'نقداً'
+                                : _paymentDisplayLabel(paymentSelection),
+                          ),
+                          _SummaryRow(
+                            label: isArabic ? 'البطاقة والمحفظة' : 'Card & Wallet',
+                            value: isArabic ? 'غير متاح' : 'Unavailable',
+                          ),
+                        ],
+                      ),
+                    ),
+                    if (paymentSelection == PaymentMethod.card) ...[
+                      const SizedBox(height: 6),
+                      if (isDemo)
+                        Semantics(
+                          container: true,
+                          liveRegion: true,
+                          label: 'Cash only in this demo. Card is selected but '
+                              'unavailable. Switch to Cash to continue.',
+                          child: Text(
+                            'Cash is the only payment method available in this demo. '
+                            'Card is selected but cannot continue. Switch to Cash to '
+                            'confirm a demo trip. No card payment is processed.',
+                            style: TextStyle(
+                              fontSize: 12.5,
+                              height: 1.4,
+                              color: palette.secondary,
+                            ),
+                          ),
+                        )
+                      else
+                        Text(
+                          'Card is your selected payment method. No card payment is '
+                          'processed in this flow yet.',
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            height: 1.4,
+                            color: palette.secondary,
+                          ),
+                        ),
+                    ],
+                    const SizedBox(height: 8),
             if (isDemo)
               FareSummaryCard(
                 title: 'Demo fare',
@@ -1082,8 +1246,67 @@ class _FareEstimateScreenState extends ConsumerState<FareEstimateScreen> {
               ),
             ],
           ],
+                ),
+              ),
+            ],
+          ),
         ),
       ),
+    );
+  }
+}
+
+class _HeritageFareRoutePoint extends StatelessWidget {
+  const _HeritageFareRoutePoint({
+    required this.icon,
+    required this.title,
+    required this.palette,
+    this.subtitle,
+  });
+
+  final Widget icon;
+  final String title;
+  final String? subtitle;
+  final HeritageHomePalette palette;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(top: 1),
+          child: SizedBox(width: 18, height: 18, child: Center(child: icon)),
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w700,
+                  color: palette.ink,
+                ),
+              ),
+              if (subtitle != null && subtitle!.isNotEmpty)
+                Text(
+                  subtitle!,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    color: palette.secondary,
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ],
     );
   }
 }
@@ -1095,63 +1318,86 @@ class _AuthoritativeFareCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    final palette = HeritageHomePalette.of(context);
     final breakdown = quote.breakdown;
     return Semantics(
       container: true,
       label: 'Upfront fare, total ${formatFareFils(quote.fixedFareFils)}',
-      child: Card(
-        child: Padding(
-          padding: const EdgeInsets.all(AppSpacing.lg),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text('Upfront fare', style: theme.textTheme.titleLarge),
-              const SizedBox(height: AppSpacing.md),
-              _FareFilsRow(
-                  label: 'Base fare',
-                  value: formatFareFils(breakdown.baseFareFils)),
-              const SizedBox(height: AppSpacing.xs),
-              _FareFilsRow(
-                  label: 'Distance',
-                  value: formatFareFils(breakdown.distanceFils)),
-              const SizedBox(height: AppSpacing.xs),
-              _FareFilsRow(
-                  label: 'Duration',
-                  value: formatFareFils(breakdown.durationFils)),
-              const SizedBox(height: AppSpacing.xs),
-              _FareFilsRow(
-                  label: 'Stops', value: formatFareFils(breakdown.stopsFils)),
-              const SizedBox(height: AppSpacing.xs),
-              _FareFilsRow(
-                  label: 'Subtotal',
-                  value: formatFareFils(breakdown.subtotalFils)),
-              Divider(color: theme.colorScheme.outlineVariant),
-              const SizedBox(height: AppSpacing.xs),
-              Row(
-                children: [
-                  Expanded(
-                    child: Text('Total', style: theme.textTheme.titleMedium),
-                  ),
-                  Text(
-                    formatFareFils(quote.fixedFareFils),
-                    style: theme.textTheme.headlineSmall,
-                  ),
-                ],
+      child: Container(
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: palette.surface,
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(color: palette.line),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Upfront fare',
+              style: TextStyle(
+                fontSize: 15.5,
+                fontWeight: FontWeight.w800,
+                color: palette.ink,
               ),
-              const SizedBox(height: AppSpacing.sm),
-              Text(
-                'Fixed fare · Quote v${quote.quoteVersion} · '
-                'Pricing v${quote.pricingVersion} · '
-                '${quote.status == FareQuoteStatus.locked ? 'Locked' : 'Expires ${_expiryLabel(quote.expiresAt)}'}'
-                '${breakdown.minimumApplied ? ' · Minimum fare applied' : ''} · '
-                'Rounded to the nearest ${breakdown.roundingIncrementFils} fils.',
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: theme.colorScheme.onSurfaceVariant,
+            ),
+            const SizedBox(height: 8),
+            _FareFilsRow(
+                label: 'Base fare',
+                value: formatFareFils(breakdown.baseFareFils)),
+            const SizedBox(height: 4),
+            _FareFilsRow(
+                label: 'Distance',
+                value: formatFareFils(breakdown.distanceFils)),
+            const SizedBox(height: 4),
+            _FareFilsRow(
+                label: 'Duration',
+                value: formatFareFils(breakdown.durationFils)),
+            const SizedBox(height: 4),
+            _FareFilsRow(
+                label: 'Stops', value: formatFareFils(breakdown.stopsFils)),
+            const SizedBox(height: 4),
+            _FareFilsRow(
+                label: 'Subtotal',
+                value: formatFareFils(breakdown.subtotalFils)),
+            Divider(color: palette.line, height: 14),
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    'Total',
+                    style: TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w700,
+                      color: palette.ink,
+                    ),
+                  ),
                 ),
+                Text(
+                  formatFareFils(quote.fixedFareFils),
+                  style: TextStyle(
+                    fontSize: 22,
+                    fontWeight: FontWeight.w800,
+                    color: palette.iris,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Text(
+              'Fixed fare · Quote v${quote.quoteVersion} · '
+              'Pricing v${quote.pricingVersion} · '
+              '${quote.status == FareQuoteStatus.locked ? 'Locked' : 'Expires ${_expiryLabel(quote.expiresAt)}'}'
+              '${breakdown.minimumApplied ? ' · Minimum fare applied' : ''} · '
+              'Rounded to the nearest ${breakdown.roundingIncrementFils} fils.',
+              style: TextStyle(
+                fontSize: 12,
+                height: 1.4,
+                color: palette.secondary,
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );
@@ -1250,16 +1496,29 @@ class _SummaryRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = HeritageHomePalette.of(context);
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
+      padding: const EdgeInsets.symmetric(vertical: 5),
       child: Row(
         children: [
-          Expanded(child: Text(label)),
+          Expanded(
+            child: Text(
+              label,
+              style: TextStyle(
+                fontSize: 13.5,
+                color: palette.secondary,
+              ),
+            ),
+          ),
           Flexible(
             child: Text(
               value,
               textAlign: TextAlign.end,
-              style: Theme.of(context).textTheme.titleSmall,
+              style: TextStyle(
+                fontSize: 13.5,
+                fontWeight: FontWeight.w700,
+                color: palette.ink,
+              ),
             ),
           ),
         ],

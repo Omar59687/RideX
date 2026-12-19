@@ -83,13 +83,15 @@ void main() {
     await tester.scrollUntilVisible(
       find.text('Confirm & find a driver'),
       300,
-      scrollable: find.byType(Scrollable).first,
+      scrollable: find.byType(Scrollable).last,
     );
+    await tester.ensureVisible(find.text('Confirm & find a driver'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Confirm & find a driver'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 1000));
-    expect(find.text('Matching you with a nearby driver'), findsOneWidget);
-    await tester.tap(find.text('Demo: Driver found'));
+    expect(find.text('Finding your driver'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('driver-found-button')));
     await tester.pumpAndSettle();
 
     expect(find.text('Driver found'), findsOneWidget);
