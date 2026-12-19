@@ -701,7 +701,7 @@ abstract class AppLocalizations {
   /// No description provided for @confirmPickupPoint.
   ///
   /// In en, this message translates to:
-  /// **'Confirm pickup point'**
+  /// **'Confirm pickup'**
   String get confirmPickupPoint;
 
   /// No description provided for @resolvingPickup.

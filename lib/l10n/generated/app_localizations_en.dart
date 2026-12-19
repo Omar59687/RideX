@@ -321,7 +321,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get pickupLocation => 'Pickup location';
 
   @override
-  String get confirmPickupPoint => 'Confirm pickup point';
+  String get confirmPickupPoint => 'Confirm pickup';
 
   @override
   String get resolvingPickup => 'Resolving pickup...';

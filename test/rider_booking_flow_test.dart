@@ -55,12 +55,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 400));
     await tester.tap(find.text('Abdali Mall').first);
     await tester.pumpAndSettle();
-    await tester.scrollUntilVisible(
-      find.text('Choose pickup'),
-      250,
-      scrollable: find.byType(Scrollable).first,
-    );
-    await tester.tap(find.text('Choose pickup'));
+    await tester.tap(find.text('Continue'));
     await tester.pumpAndSettle();
     expect(find.text('Pickup location'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('pickup-open-search')));
@@ -72,12 +67,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 400));
     await tester.tap(find.text('Hashemite University').first);
     await tester.pumpAndSettle();
-    await tester.scrollUntilVisible(
-      find.text('Confirm pickup point'),
-      250,
-      scrollable: find.byType(Scrollable).first,
-    );
-    await tester.tap(find.text('Confirm pickup point'));
+    await tester.tap(find.text('Confirm pickup'));
     await tester.pumpAndSettle();
     expect(find.text('Economy'), findsOneWidget);
     expect(find.text('Standard'), findsOneWidget);

@@ -321,7 +321,7 @@ class AppLocalizationsAr extends AppLocalizations {
   String get pickupLocation => 'موقع الانطلاق';
 
   @override
-  String get confirmPickupPoint => 'تأكيد الانطلاق';
+  String get confirmPickupPoint => 'تأكيد موقع الانطلاق';
 
   @override
   String get resolvingPickup => 'جارٍ تحديد موقع الانطلاق...';
