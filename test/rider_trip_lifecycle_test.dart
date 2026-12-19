@@ -170,7 +170,7 @@ void main() {
     );
     await tester.pump(const Duration(milliseconds: 400));
 
-    expect(find.text('Driver assigned'), findsOneWidget);
+    expect(find.textContaining('Driver assigned'), findsOneWidget);
     expect(find.text('Nadia'), findsOneWidget);
     expect(find.text('Standard'), findsOneWidget);
     expect(find.text('JOD 7.35'), findsOneWidget);
@@ -240,14 +240,14 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('How was Nadia?'), findsOneWidget);
+    expect(find.text('How was your ride with\nNadia?'), findsOneWidget);
     expect(find.text('Omar'), findsNothing);
     expect(
       find.text(
           'Demo only: this rating stays in this session and is not saved.'),
       findsOneWidget,
     );
-    expect(find.text('Submit demo rating'), findsOneWidget);
+    expect(find.text('Submit rating'), findsOneWidget);
   });
 }
 

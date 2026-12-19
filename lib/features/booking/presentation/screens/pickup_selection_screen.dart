@@ -75,8 +75,8 @@ class _PickupSelectionScreenState extends ConsumerState<PickupSelectionScreen> {
     final current = ref.read(currentLocationControllerProvider);
     if (current.point != null) {
       await ref
-          .read(
-              placeSelectionControllerProvider(LocationEndpoint.pickup).notifier)
+          .read(placeSelectionControllerProvider(LocationEndpoint.pickup)
+              .notifier)
           .selectPoint(
             current.point!,
             source: LocationSelectionSource.gps,
@@ -179,9 +179,8 @@ class _PickupSelectionScreenState extends ConsumerState<PickupSelectionScreen> {
                       child: AnimatedSlide(
                         duration: const Duration(milliseconds: 160),
                         curve: Curves.easeOutCubic,
-                        offset: _draggingMap
-                            ? const Offset(0, -0.18)
-                            : Offset.zero,
+                        offset:
+                            _draggingMap ? const Offset(0, -0.18) : Offset.zero,
                         child: _CoralPickupPin(palette: palette),
                       ),
                     ),
@@ -573,13 +572,21 @@ class _TeardropPinPainter extends CustomPainter {
       )
       ..close();
 
-    canvas.drawPath(path, Paint()..color = color);
     canvas.drawPath(
       path,
       Paint()
+        ..isAntiAlias = true
+        ..color = color,
+    );
+    canvas.drawPath(
+      path,
+      Paint()
+        ..isAntiAlias = true
         ..color = Colors.white
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 2.2,
+        ..strokeWidth = 2.2
+        ..strokeCap = StrokeCap.round
+        ..strokeJoin = StrokeJoin.round,
     );
     canvas.drawCircle(
       Offset(cx, cy),

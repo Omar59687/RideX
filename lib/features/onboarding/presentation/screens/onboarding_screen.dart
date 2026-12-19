@@ -251,10 +251,12 @@ class _OnboardingIllustrationPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final roadPaint = Paint()
+      ..isAntiAlias = true
       ..color = roadColor
       ..strokeWidth = 18
       ..style = PaintingStyle.stroke
-      ..strokeCap = StrokeCap.round;
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
 
     if (slideIndex == 0) {
       // Slide 1: Approved Heritage Amman route map (Coral pickup -> Aqua curve -> Iris dest).

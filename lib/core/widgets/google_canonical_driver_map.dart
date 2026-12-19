@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
@@ -28,11 +29,100 @@ class _GoogleCanonicalDriverMapState extends State<GoogleCanonicalDriverMap> {
   GoogleMapController? _controller;
   Timer? _expiryTimer;
   int _cameraGeneration = 0;
+  BitmapDescriptor? _carIcon;
+  double? _loadedDpr;
 
   @override
   void initState() {
     super.initState();
     _scheduleExpiry();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final dpr = MediaQuery.devicePixelRatioOf(context).clamp(2.0, 4.0);
+    if (_loadedDpr != dpr) {
+      _loadedDpr = dpr;
+      unawaited(_loadCarIcon(dpr));
+    }
+  }
+
+  Future<void> _loadCarIcon(double dpr) async {
+    try {
+      const logicalW = 28.0;
+      const logicalH = 46.0;
+      final physW = (logicalW * dpr).round();
+      final physH = (logicalH * dpr).round();
+      final recorder = ui.PictureRecorder();
+      final canvas = Canvas(
+        recorder,
+        Rect.fromLTWH(0, 0, physW.toDouble(), physH.toDouble()),
+      );
+      canvas.scale(dpr, dpr);
+      canvas.translate(logicalW / 2, logicalH / 2);
+      canvas.drawOval(
+        Rect.fromCenter(center: const Offset(0, 1.5), width: 20, height: 35),
+        Paint()
+          ..isAntiAlias = true
+          ..color = const Color(0xFF242233).withValues(alpha: 0.22),
+      );
+      final chassis = RRect.fromRectAndRadius(
+        const Rect.fromLTWH(-9, -16, 18, 32),
+        const Radius.circular(6),
+      );
+      canvas.drawRRect(
+        chassis,
+        Paint()
+          ..isAntiAlias = true
+          ..color = Colors.white,
+      );
+      canvas.drawRRect(
+        chassis,
+        Paint()
+          ..isAntiAlias = true
+          ..color = const Color(0xFF242233)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.6
+          ..strokeCap = StrokeCap.round
+          ..strokeJoin = StrokeJoin.round,
+      );
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(
+          const Rect.fromLTWH(-5.6, -7, 11.2, 14),
+          const Radius.circular(2.6),
+        ),
+        Paint()
+          ..isAntiAlias = true
+          ..color = const Color(0xFF242233).withValues(alpha: 0.28),
+      );
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(
+          const Rect.fromLTWH(-5.2, -9.5, 10.4, 4.4),
+          const Radius.circular(1.6),
+        ),
+        Paint()
+          ..isAntiAlias = true
+          ..color = const Color(0xFF242233).withValues(alpha: 0.78),
+      );
+      final picture = recorder.endRecording();
+      final image = await picture.toImage(physW, physH);
+      final byteData = await image.toByteData(format: ui.ImageByteFormat.png);
+      image.dispose();
+      picture.dispose();
+      if (byteData == null || !mounted || _loadedDpr != dpr) return;
+      final descriptor = BitmapDescriptor.bytes(
+        byteData.buffer.asUint8List(),
+        imagePixelRatio: dpr,
+        width: logicalW,
+        height: logicalH,
+      );
+      if (mounted) {
+        setState(() => _carIcon = descriptor);
+      }
+    } on Object {
+      // Fallback to default marker if bitmap rendering is unavailable in tests.
+    }
   }
 
   @override
@@ -114,12 +204,18 @@ class _GoogleCanonicalDriverMapState extends State<GoogleCanonicalDriverMap> {
     return SizedBox(
       height: 240,
       child: GoogleMap(
-        key: ValueKey('canonical-driver-map-${widget.location.tripId}-${widget.location.driverId}'),
+        key: ValueKey(
+            'canonical-driver-map-${widget.location.tripId}-${widget.location.driverId}'),
         initialCameraPosition: CameraPosition(target: target, zoom: 15),
         markers: {
           Marker(
             markerId: const MarkerId('canonical-verified-driver'),
             position: target,
+            icon: _carIcon ?? BitmapDescriptor.defaultMarker,
+            rotation: widget.location.headingDegrees ?? 0.0,
+            flat: true,
+            anchor: const Offset(0.5, 0.5),
+            zIndexInt: 10,
             infoWindow: const InfoWindow(title: 'Verified Driver location'),
           ),
         },

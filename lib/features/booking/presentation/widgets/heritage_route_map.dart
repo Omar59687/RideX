@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:ridex/core/models/booking_draft.dart';
 import 'package:ridex/core/models/location_point.dart';
@@ -97,9 +99,21 @@ class _HeritageRouteMapPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final sx = size.width / 390;
-    final sy = size.height / 360;
-    Offset p(double x, double y) => Offset(x * sx, y * sy);
+    if (size.isEmpty) return;
+    const vbW = 390.0;
+    const vbH = 360.0;
+    final scale = math.max(size.width / vbW, size.height / vbH);
+    final dx = (size.width - vbW * scale) / 2;
+    final dy = (size.height - vbH * scale) / 2;
+
+    canvas.save();
+    canvas.clipRect(Offset.zero & size);
+    canvas.translate(dx, dy);
+    canvas.scale(scale, scale);
+
+    const sx = 1.0;
+    const sy = 1.0;
+    Offset p(double x, double y) => Offset(x, y);
 
     final mapBg = isDark ? const Color(0xFF1D1A33) : const Color(0xFFECEAE6);
     final minorRoad =
@@ -301,6 +315,8 @@ class _HeritageRouteMapPainter extends CustomPainter {
     if (hasDestination) {
       _drawPin(canvas, destPt, palette.aqua);
     }
+
+    canvas.restore();
   }
 
   void _drawPin(Canvas canvas, Offset tip, Color color) {
