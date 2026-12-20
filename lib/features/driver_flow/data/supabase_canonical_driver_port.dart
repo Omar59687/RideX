@@ -3,6 +3,8 @@ import 'package:ridex/core/models/driver_availability.dart';
 import 'package:ridex/core/models/location_point.dart';
 import '../domain/driver_flow_contract.dart';
 import 'driver_offer_command_journal.dart';
+import 'driver_trip_journey_port.dart';
+import '../domain/driver_trip_transition_policy.dart';
 import 'package:ridex/core/models/driver_trip_completion.dart';
 import 'package:ridex/core/services/supabase/auth_service.dart';
 import 'package:ridex/core/services/supabase/supabase_initialization_provenance.dart';
@@ -35,7 +37,7 @@ abstract interface class DriverHomePort
 /// Normal-user SDK adapter. Reuses application provenance, approved
 /// backend identity and AuthService's single-client/epoch binding. Never creates
 /// an SDK client, signs in, handles credentials or calls service-only matching.
-final class SupabaseCanonicalDriverPort implements DriverHomePort {
+final class SupabaseCanonicalDriverPort implements DriverHomePort, DriverTripJourneyPort {
   SupabaseCanonicalDriverPort._(
       this._access, this._binding, this._clientIdentity,
       {required bool ownsBinding, DriverOfferCommandJournal? offerJournal})
@@ -328,14 +330,64 @@ final class SupabaseCanonicalDriverPort implements DriverHomePort {
     );
   }
 
-  /// Only intermediate Cash Trip actions are exposed here. Completion keeps
-  /// using the separate coordinator and its durable command journal.
+  @override
+  Future<Map<String, Object?>?> readJourneyVehicle(String vehicleId) =>
+      _read('vehicles', 'id,driver_id,is_active', 'id', vehicleId);
+
+  @override
+  Future<DriverJourneyDetails?> readJourney(CanonicalDriverTrip trip) async {
+    final owner = currentOwner;
+    final session = sessionIdentity;
+    _check(owner, session);
+    if (trip.driverId != owner.driverId) return null;
+    final client = _access.client!;
+    final row = await client
+        .from('trips')
+        .select('pickup,destination,driver_arrived_at,version')
+        .eq('id', trip.id)
+        .eq('driver_id', trip.driverId)
+        .eq('version', trip.version)
+        .maybeSingle();
+    _check(owner, session);
+    if (row == null) return null;
+    final stops = await client
+        .from('trip_stops')
+        .select('location,label,sequence')
+        .eq('trip_id', trip.id)
+        .order('sequence');
+    _check(owner, session);
+    final latest = await readTrip(trip.id);
+    _check(owner, session);
+    if (latest?['version'] != trip.version ||
+        latest?['status'] != trip.status.backendValue) {
+      return null;
+    }
+    DriverJourneyPlace place(Object? value, [Object? explicitLabel]) {
+      final location = value as Map<String, dynamic>;
+      return DriverJourneyPlace(
+        ((explicitLabel ?? location['label']) as String? ?? '').trim(),
+        LocationPoint(
+          latitude: (location['latitude'] as num).toDouble(),
+          longitude: (location['longitude'] as num).toDouble(),
+        ),
+      );
+    }
+    final arrival = row['driver_arrived_at'];
+    return DriverJourneyDetails(
+      pickup: place(row['pickup']),
+      destination: place(row['destination']),
+      arrivedAt: arrival is String ? DateTime.tryParse(arrival)?.toUtc() : null,
+      stops: [for (final stop in stops) place(stop['location'], stop['label'])],
+    );
+  }
+
+  /// Completion stays with the separate coordinator and durable journal.
+  @override
   Future<void> advanceCashTrip(CanonicalDriverTrip trip,
       DriverTripLifecycleStatus next, String key) async {
     if (trip.driverId != currentOwner.driverId ||
-        (next != DriverTripLifecycleStatus.driverArriving &&
-            next != DriverTripLifecycleStatus.driverArrived &&
-            next != DriverTripLifecycleStatus.inProgress)) {
+        next == DriverTripLifecycleStatus.completed ||
+        !DriverTripTransitionPolicy.allows(trip.status, next)) {
       throw StateError('Unsupported Driver trip action.');
     }
     await _command('driver_transition_trip', {

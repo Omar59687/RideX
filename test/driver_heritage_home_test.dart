@@ -23,8 +23,9 @@ import 'package:shared_preferences_platform_interface/shared_preferences_async_p
 import 'helpers/canonical_driver_presentation_harness.dart' show driverSession;
 import 'helpers/fake_canonical_driver_port.dart' as fixture;
 import 'helpers/fake_location.dart';
+import 'helpers/driver_journey_fixture.dart';
 
-class _Port extends fixture.FakeCanonicalDriverPort implements DriverHomePort {
+class _Port extends JourneyPort {
   _Port(
       {bool expired = false,
       bool foreign = false,
@@ -303,6 +304,8 @@ void main() {
         await tester.tap(find.text(label));
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 400));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 400));
         expect(port.calls.single.$1, accept ? 'accept' : 'decline');
         expect(port.calls.single.$2, fixture.offerId);
         expect(port.calls.single.$3, 1);
@@ -313,10 +316,11 @@ void main() {
               .value
               .uri
               .path,
-          '/driver/home',
+          accept ? '/driver/arrival' : '/driver/home',
         );
         if (accept) {
-          expect(find.textContaining('Assignment verified'), findsOneWidget);
+          expect(find.text('Navigate to pickup'), findsOneWidget);
+          expect(find.text('Head to pickup'), findsOneWidget);
         } else {
           expect(find.text('You’re online'), findsOneWidget);
         }

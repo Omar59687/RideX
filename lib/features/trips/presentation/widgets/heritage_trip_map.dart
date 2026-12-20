@@ -109,6 +109,8 @@ class HeritageTripMap extends StatefulWidget {
     this.currentLocation,
     this.bottomSheetFraction = 0.40,
     this.recenterTrigger = 0,
+    this.showSchematicLabels = true,
+    this.animateDriverPosition = true,
   });
 
   final bool isEnRoute;
@@ -125,6 +127,8 @@ class HeritageTripMap extends StatefulWidget {
   final LocationPoint? currentLocation;
   final double bottomSheetFraction;
   final int recenterTrigger;
+  final bool showSchematicLabels;
+  final bool animateDriverPosition;
 
   /// Exposes the exact geographic projection used by the fallback painter so
   /// layout calculations and tests share the same coordinate transform.
@@ -206,7 +210,9 @@ class _HeritageTripMapState extends State<HeritageTripMap> {
         maxScale: 2.6,
         boundaryMargin: const EdgeInsets.all(60),
         child: TweenAnimationBuilder<Offset>(
-          duration: const Duration(milliseconds: 550),
+          duration: widget.animateDriverPosition
+              ? const Duration(milliseconds: 550)
+              : Duration.zero,
           curve: Curves.easeOutCubic,
           tween: Tween<Offset>(
             begin: Offset(targetLng, targetLat),
@@ -218,6 +224,7 @@ class _HeritageTripMapState extends State<HeritageTripMap> {
                 palette: palette,
                 isDark: isDark,
                 isArabic: isArabic,
+                showSchematicLabels: widget.showSchematicLabels,
                 isEnRoute: widget.isEnRoute,
                 stopCount: widget.stopCount,
                 stopPoints: widget.stopPoints,
@@ -248,6 +255,7 @@ class _HeritageTripMapPainter extends CustomPainter {
     required this.palette,
     required this.isDark,
     required this.isArabic,
+    required this.showSchematicLabels,
     required this.isEnRoute,
     required this.stopCount,
     required this.stopPoints,
@@ -263,6 +271,7 @@ class _HeritageTripMapPainter extends CustomPainter {
   final HeritageHomePalette palette;
   final bool isDark;
   final bool isArabic;
+  final bool showSchematicLabels;
   final bool isEnRoute;
   final int stopCount;
   final List<LocationPoint> stopPoints;
@@ -428,53 +437,55 @@ class _HeritageTripMapPainter extends CustomPainter {
       majorPaint,
     );
 
-    // Amman neighborhood & street labels (matching approved prototype)
-    _drawLabel(
-      canvas,
-      isArabic ? 'قلعة عمّان' : 'Amman\nCitadel',
-      p(328, 72),
-      labelColor,
-      11.5,
-      alignCenter: true,
-    );
-    _drawLabel(
-      canvas,
-      isArabic ? 'عمّان' : 'Amman',
-      p(190, 146),
-      palette.ink,
-      19,
-      weight: FontWeight.w800,
-      alignCenter: true,
-    );
-    _drawLabel(
-      canvas,
-      isArabic ? 'شارع الملك حسين' : 'King Hussein St.',
-      p(314, 214),
-      labelColor,
-      11,
-    );
-    _drawLabel(
-      canvas,
-      isArabic ? 'شارع زيد بن ثابت' : 'Zaid Ben Thabet St.',
-      p(106, 276),
-      labelColor,
-      11,
-      rotationRad: -0.22,
-    );
-    _drawLabel(
-      canvas,
-      isArabic ? 'جبل عمّان' : 'Jabal Amman',
-      p(292, 314),
-      labelColor,
-      11.5,
-    );
-    _drawLabel(
-      canvas,
-      isArabic ? 'شارع زهران' : 'Zahran St.',
-      p(144, 404),
-      labelColor,
-      12,
-    );
+    if (showSchematicLabels) {
+      // Amman neighborhood & street labels (matching approved prototype)
+      _drawLabel(
+        canvas,
+        isArabic ? 'قلعة عمّان' : 'Amman\nCitadel',
+        p(328, 72),
+        labelColor,
+        11.5,
+        alignCenter: true,
+      );
+      _drawLabel(
+        canvas,
+        isArabic ? 'عمّان' : 'Amman',
+        p(190, 146),
+        palette.ink,
+        19,
+        weight: FontWeight.w800,
+        alignCenter: true,
+      );
+      _drawLabel(
+        canvas,
+        isArabic ? 'شارع الملك حسين' : 'King Hussein St.',
+        p(314, 214),
+        labelColor,
+        11,
+      );
+      _drawLabel(
+        canvas,
+        isArabic ? 'شارع زيد بن ثابت' : 'Zaid Ben Thabet St.',
+        p(106, 276),
+        labelColor,
+        11,
+        rotationRad: -0.22,
+      );
+      _drawLabel(
+        canvas,
+        isArabic ? 'جبل عمّان' : 'Jabal Amman',
+        p(292, 314),
+        labelColor,
+        11.5,
+      );
+      _drawLabel(
+        canvas,
+        isArabic ? 'شارع زهران' : 'Zahran St.',
+        p(144, 404),
+        labelColor,
+        12,
+      );
+    }
 
     // Shared geographic projection for all markers and sourced route geometry
     // within the visible map viewport above the bottom sheet.
@@ -739,6 +750,7 @@ class _HeritageTripMapPainter extends CustomPainter {
   bool shouldRepaint(covariant _HeritageTripMapPainter oldDelegate) {
     return oldDelegate.isDark != isDark ||
         oldDelegate.isArabic != isArabic ||
+        oldDelegate.showSchematicLabels != showSchematicLabels ||
         oldDelegate.isEnRoute != isEnRoute ||
         oldDelegate.stopCount != stopCount ||
         oldDelegate.stopPoints != stopPoints ||

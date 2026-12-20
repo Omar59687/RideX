@@ -10,7 +10,9 @@ import 'package:ridex/features/driver_flow/presentation/widgets/driver_completio
 /// No route parameter, mock Trip, version or financial authority enters here.
 /// The existing session-scoped composition discovers canonical backend context.
 class DriverCanonicalTripScreen extends ConsumerStatefulWidget {
-  const DriverCanonicalTripScreen({super.key});
+  const DriverCanonicalTripScreen({super.key, this.expectedTripId});
+
+  final String? expectedTripId;
 
   @override
   ConsumerState<DriverCanonicalTripScreen> createState() =>
@@ -53,6 +55,9 @@ class _DriverCanonicalTripState extends ConsumerState<DriverCanonicalTripScreen>
     final runtime =
         enabled ? ref.watch(stagingDriverTripRuntimeProvider) : null;
     _runtime = runtime;
+    final expectedTripId = widget.expectedTripId;
+    final handoffAllowed = expectedTripId == null ||
+        runtime?.restrictToTrip(expectedTripId) == true;
     if (ModalRoute.of(context)?.isCurrent == false) {
       runtime?.invalidate(deferNotification: true);
       interaction?.invalidateInteraction(deferNotification: true);
@@ -62,7 +67,7 @@ class _DriverCanonicalTripState extends ConsumerState<DriverCanonicalTripScreen>
       body: SafeArea(
         child: SingleChildScrollView(
           padding: const EdgeInsets.all(24),
-          child: enabled && interaction != null
+          child: enabled && handoffAllowed && interaction != null
               ? Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
@@ -74,11 +79,15 @@ class _DriverCanonicalTripState extends ConsumerState<DriverCanonicalTripScreen>
                       'Trip completion does not by itself prove payment or receipt issuance.',
                     ),
                     const SizedBox(height: 24),
-                    if (runtime != null)
+                    if (runtime != null && expectedTripId == null)
                       _CanonicalProgression(runtime: runtime),
-                    const DriverCashCompletionPanel(),
-                    const SizedBox(height: 16),
-                    const DriverCompletionHandoffPanel(),
+                    DriverCashCompletionPanel(
+                      showSessionRecovery: expectedTripId == null,
+                    ),
+                    if (expectedTripId == null) ...[
+                      const SizedBox(height: 16),
+                      const DriverCompletionHandoffPanel(),
+                    ],
                   ],
                 )
               : const Text(

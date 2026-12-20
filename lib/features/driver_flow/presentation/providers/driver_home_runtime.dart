@@ -112,6 +112,7 @@ final class DriverHomeRuntime extends ChangeNotifier {
   late final CanonicalDriverPresentationController presentation;
   late final Timer _poll;
   CanonicalDriverResult? _availability;
+  CanonicalDriverResult? _restoration;
   CanonicalDriverOffer? _detailsOffer;
   DriverOfferDetails? _details;
   bool _disposed = false;
@@ -121,6 +122,9 @@ final class DriverHomeRuntime extends ChangeNotifier {
   bool detailsLoading = false;
 
   DriverFlowAvailability? get availability => _availability?.availability;
+  CanonicalDriverTrip? get assignedTrip =>
+      presentation.view.trip ?? _restoration?.trip;
+
   bool get loading => _availability == null;
   DriverOfferDetails? get details {
     final offer = presentation.view.offer;
@@ -135,8 +139,12 @@ final class DriverHomeRuntime extends ChangeNotifier {
     _refreshing = true;
     try {
       final result = await repository.observe();
+      final restored = result.availability?.state == DriverAvailabilityState.onTrip
+          ? await repository.restoreActiveTrip()
+          : null;
       if (!_disposed && !changing) {
         _availability = result;
+        _restoration = restored;
         notifyListeners();
       }
     } finally {

@@ -13,6 +13,7 @@ import 'package:ridex/features/driver_flow/data/canonical_driver_repository.dart
 import 'package:ridex/features/driver_flow/data/supabase_canonical_driver_port.dart';
 import 'package:ridex/features/driver_flow/presentation/providers/canonical_driver_presentation_controller.dart';
 import 'package:ridex/features/driver_flow/presentation/providers/driver_home_runtime.dart';
+import 'package:ridex/features/driver_flow/presentation/providers/driver_trip_journey_provider.dart';
 import 'package:ridex/features/rider_home/presentation/widgets/heritage_home_tokens.dart';
 import 'package:ridex/features/trips/presentation/widgets/heritage_trip_map.dart';
 
@@ -143,6 +144,17 @@ class _DriverHeritageHomeState extends ConsumerState<DriverHeritageHomeScreen>
   Widget build(BuildContext context) {
     final routeActive = _foreground && ModalRoute.isCurrentOf(context) != false;
     final runtime = ref.watch(driverHomeRuntimeProvider(routeActive));
+    final assigned = runtime?.assignedTrip;
+    final journeyPath = assigned == null ? null : driverJourneyPath(assigned.status);
+    if (routeActive && runtime != null && assigned != null && journeyPath != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _current(runtime) &&
+            runtime.assignedTrip?.id == assigned.id &&
+            runtime.assignedTrip?.status == assigned.status) {
+          context.go(journeyPath);
+        }
+      });
+    }
     final location = ref.watch(driverTrackingControllerProvider);
     final gps = ref.watch(currentLocationControllerProvider);
     final palette = HeritageHomePalette.of(context);

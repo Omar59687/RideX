@@ -1,0 +1,285 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:ridex/app/router/app_router.dart';
+import 'package:ridex/app/theme/app_theme.dart';
+import 'package:ridex/core/models/driver_trip_completion.dart';
+import 'package:ridex/core/providers/driver_cash_completion_providers.dart';
+import 'package:ridex/core/providers/driver_tracking_providers.dart';
+import 'package:ridex/core/providers/location_providers.dart';
+import 'package:ridex/core/providers/session_providers.dart';
+import 'package:ridex/features/driver_flow/presentation/providers/driver_home_runtime.dart';
+import 'package:ridex/features/driver_flow/presentation/providers/driver_trip_journey_provider.dart';
+import 'package:ridex/features/driver_flow/presentation/screens/driver_trip_journey_screen.dart';
+import 'package:ridex/features/trips/presentation/widgets/heritage_trip_map.dart';
+import 'package:ridex/l10n/generated/app_localizations.dart';
+
+import 'helpers/driver_journey_fixture.dart';
+import 'helpers/fake_canonical_driver_port.dart' as fixture;
+
+const _action = ValueKey('driver-journey-primary');
+
+Future<void> _frames(WidgetTester tester) async {
+  for (var index = 0; index < 4; index++) {
+    await tester.pump(const Duration(milliseconds: 350));
+  }
+}
+
+Future<void> _withJourney(
+  WidgetTester tester,
+  JourneyPort port,
+  Future<void> Function(ProviderContainer) verify, {
+  DriverTrackingState tracking = const DriverTrackingState.initial(),
+  Locale locale = const Locale('en'),
+  Brightness brightness = Brightness.light,
+  bool cashEnabled = false,
+  String path = '/driver/arrival',
+  JourneySession? session,
+}) async {
+  final container = ProviderContainer(overrides: [
+    sessionControllerProvider.overrideWith(() => session ?? JourneySession()),
+    driverHeritageHomeEnabledProvider.overrideWithValue(true),
+    driverHomePortFactoryProvider.overrideWithValue(() => port),
+    driverJourneyRouteReaderProvider.overrideWithValue((_) async => null),
+    driverCashRuntimeEnabledProvider.overrideWithValue(cashEnabled),
+    locationRepositoryProvider.overrideWithValue(journeyLocation()),
+    driverTrackingControllerProvider.overrideWith(() => JourneyTracking(tracking)),
+  ]);
+  final router = container.read(appRouterProvider);
+  try {
+    router.go(path);
+    await tester.pumpWidget(UncontrolledProviderScope(
+      container: container,
+      child: MaterialApp.router(
+        routerConfig: router,
+        theme: brightness == Brightness.dark
+            ? AppTheme.dark(locale: locale)
+            : AppTheme.light(locale: locale),
+        locale: locale,
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+      ),
+    ));
+    await _frames(tester);
+    await verify(container);
+  } finally {
+    await tester.pumpWidget(const SizedBox.shrink());
+    router.dispose();
+    container.dispose();
+    await tester.pump();
+  }
+}
+
+Future<void> _act(WidgetTester tester) async {
+  final button = find.byKey(_action);
+  await tester.ensureVisible(button);
+  await tester.tap(button);
+  await _frames(tester);
+}
+
+void main() {
+  for (final status in [
+    DriverTripLifecycleStatus.accepted,
+    DriverTripLifecycleStatus.driverArriving,
+    DriverTripLifecycleStatus.driverArrived,
+    DriverTripLifecycleStatus.inProgress,
+  ]) {
+    testWidgets('restores ${status.name} via Driver Home', (tester) async {
+      final port = JourneyPort()..assign(status);
+      await _withJourney(tester, port, (container) async {
+        expect(find.byType(DriverTripJourneyScreen), findsOneWidget);
+        expect(container.read(appRouterProvider).routeInformationProvider.value.uri.path,
+            driverJourneyPath(status));
+        expect(container.read(driverTripJourneyProvider(true))?.progression.trip?.id,
+            fixture.tripId);
+        expect(port.transitions, isEmpty);
+      }, path: '/driver/home');
+    });
+  }
+
+  testWidgets('foreign assignment never renders or dispatches', (tester) async {
+    final port = JourneyPort()..assign(DriverTripLifecycleStatus.driverArriving);
+    port.trip!['driver_id'] = fixture.otherId;
+    await _withJourney(tester, port, (_) async {
+      expect(find.text('Rainbow Street'), findsNothing);
+      expect(find.byKey(_action), findsNothing);
+      expect(port.transitions, isEmpty);
+    });
+  });
+
+  testWidgets('arrival and start follow backend status and version', (tester) async {
+    final port = JourneyPort()..assign(DriverTripLifecycleStatus.driverArriving);
+    await _withJourney(tester, port, (container) async {
+      final journey = container.read(driverTripJourneyProvider(true))!;
+      await journey.progression.advance();
+      await _frames(tester);
+      expect(find.text('Waiting for passenger'), findsOneWidget);
+      expect(port.transitions.single.$3, DriverTripLifecycleStatus.driverArrived);
+      await _act(tester);
+      expect(port.transitions.map((entry) => entry.$2), [1, 2]);
+      expect(port.transitions.last.$3, DriverTripLifecycleStatus.inProgress);
+      expect(find.text('Abdali Mall'), findsOneWidget);
+      expect(find.text('First Circle'), findsOneWidget);
+      expect(find.text('Cash ride'), findsOneWidget);
+      expect(tester.widget<FilledButton>(find.byKey(_action)).onPressed, isNull);
+      expect(find.textContaining('Receipt verified'), findsNothing);
+      await container.read(driverTripJourneyProvider(true))!.progression.advance();
+      expect(port.transitions, hasLength(2));
+    });
+  });
+
+  for (final status in [
+    DriverTripLifecycleStatus.driverArriving,
+    DriverTripLifecycleStatus.driverArrived,
+  ]) {
+    testWidgets('ambiguous command from ${status.name} is never replayed', (tester) async {
+      final port = JourneyPort()
+        ..assign(status)
+        ..beforeTransition = () async { throw StateError('Lost RPC response'); };
+      await _withJourney(tester, port, (container) async {
+        final progress = container.read(driverTripJourneyProvider(true))!.progression;
+        await Future.wait([progress.advance(), progress.advance()]);
+        await _frames(tester);
+        expect(port.transitions, hasLength(1));
+        expect(find.text('Trip status could not be confirmed.'), findsOneWidget);
+        expect(tester.widget<FilledButton>(find.byKey(_action)).onPressed, isNull);
+        await progress.advance();
+        expect(port.transitions, hasLength(1));
+      });
+    });
+  }
+
+  testWidgets('Rider cancellation clears owned journey actions and details', (tester) async {
+    final port = JourneyPort()..assign(DriverTripLifecycleStatus.driverArriving);
+    await _withJourney(tester, port, (container) async {
+      port.trip = {...port.trip!, 'status': 'cancelledByRider', 'version': 2};
+      await container.read(driverTripJourneyProvider(true))!.progression.refresh();
+      await _frames(tester);
+      expect(find.text('The passenger cancelled the trip.'), findsOneWidget);
+      expect(find.byKey(_action), findsNothing);
+      expect(find.text('Rainbow Street'), findsNothing);
+    });
+  });
+
+  testWidgets('assignment loss removes the pickup controls', (tester) async {
+    final port = JourneyPort()..assign(DriverTripLifecycleStatus.driverArriving);
+    await _withJourney(tester, port, (container) async {
+      port.availability = {
+        ...port.availability!,
+        'state': 'offline',
+        'vehicle_id': null,
+        'active_trip_id': null,
+        'version': 5,
+      };
+      await container.read(driverTripJourneyProvider(true))!.progression.refresh();
+      await _frames(tester);
+      expect(find.byKey(_action), findsNothing);
+      expect(find.text('Rainbow Street'), findsNothing);
+      expect(port.transitions, isEmpty);
+    });
+  });
+
+  testWidgets('confirmed pre-pickup cancellation uses the owned version',
+      (tester) async {
+    final port = JourneyPort()..assign(DriverTripLifecycleStatus.driverArrived);
+    await _withJourney(tester, port, (_) async {
+      final cancel = find.text('Cancel ride');
+      await tester.ensureVisible(cancel);
+      await tester.tap(cancel);
+      await _frames(tester);
+      final dialogCancel = find.descendant(
+        of: find.byType(AlertDialog),
+        matching: cancel,
+      );
+      expect(dialogCancel, findsOneWidget);
+      await tester.tap(dialogCancel);
+      await _frames(tester);
+      expect(port.transitions.single.$1, fixture.tripId);
+      expect(port.transitions.single.$2, 1);
+      expect(port.transitions.single.$3, DriverTripLifecycleStatus.cancelledByDriver);
+      expect(find.text('The trip was cancelled.'), findsOneWidget);
+    });
+  });
+
+  testWidgets('a newer trip version blocks stale arrival before RPC',
+      (tester) async {
+    final port = JourneyPort()..assign(DriverTripLifecycleStatus.driverArriving);
+    await _withJourney(tester, port, (container) async {
+      port.trip = {...port.trip!, 'version': 2};
+      await container.read(driverTripJourneyProvider(true))!.progression.advance();
+      await _frames(tester);
+      expect(port.transitions, isEmpty);
+      expect(find.text('Trip status could not be confirmed.'), findsOneWidget);
+    });
+  });
+
+  testWidgets('late transition response cannot publish to replacement session', (tester) async {
+    final hold = Completer<void>();
+    final session = JourneySession();
+    final port = JourneyPort()
+      ..assign(DriverTripLifecycleStatus.driverArriving)
+      ..beforeTransition = () => hold.future;
+    await _withJourney(tester, port, (container) async {
+      final progress = container.read(driverTripJourneyProvider(true))!.progression;
+      final pending = progress.advance();
+      try {
+        await _frames(tester);
+        expect(port.transitions, hasLength(1));
+        session.replace();
+        await _frames(tester);
+        expect(find.text('Rainbow Street'), findsNothing);
+      } finally {
+        hold.complete();
+        await pending;
+      }
+      await _frames(tester);
+      expect(find.text('Waiting for passenger'), findsNothing);
+      expect(port.transitions, hasLength(1));
+    }, session: session);
+  });
+
+  testWidgets('active trip hands off to existing gated route without a write', (tester) async {
+    final port = JourneyPort()..assign(DriverTripLifecycleStatus.inProgress);
+    await _withJourney(tester, port, (_) async {
+      await _act(tester);
+      expect(find.text('Canonical Cash Trip'), findsOneWidget);
+      expect(port.transitions, isEmpty);
+      expect(find.textContaining('Receipt verified'), findsNothing);
+    }, cashEnabled: true, path: '/driver/trip');
+  });
+
+  for (final kind in ['missing', 'stale', 'foreign', 'fresh']) {
+    testWidgets('GPS marker requires a fresh trip fix: $kind', (tester) async {
+      final tracking = switch (kind) {
+        'missing' => const DriverTrackingState.initial(),
+        'stale' => journeyGps(age: const Duration(minutes: 2)),
+        'foreign' => journeyGps(tripId: fixture.bookingId),
+        _ => journeyGps(),
+      };
+      await _withJourney(tester,
+          JourneyPort()..assign(DriverTripLifecycleStatus.inProgress), (_) async {
+        final map = tester.widget<HeritageTripMap>(find.byType(HeritageTripMap));
+        expect(map.driverPoint, kind == 'fresh' ? isNotNull : isNull);
+        expect(map.routeGeometry, isNull);
+      }, tracking: tracking, path: '/driver/trip');
+    });
+  }
+
+  for (final locale in [const Locale('en'), const Locale('ar')]) {
+    for (final brightness in Brightness.values) {
+      testWidgets('waiting journey in ${locale.languageCode} ${brightness.name}',
+          (tester) async {
+        await _withJourney(tester,
+            JourneyPort()..assign(DriverTripLifecycleStatus.driverArrived), (_) async {
+          final ar = locale.languageCode == 'ar';
+          final heading = find.text(ar ? 'بانتظار الراكب' : 'Waiting for passenger');
+          expect(heading, findsOneWidget);
+          expect(Directionality.of(tester.element(heading)), ar ? TextDirection.rtl : TextDirection.ltr);
+          expect(Theme.of(tester.element(heading)).brightness, brightness);
+        }, brightness: brightness, locale: locale);
+      });
+    }
+  }
+}

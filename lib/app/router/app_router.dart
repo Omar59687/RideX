@@ -1,3 +1,4 @@
+import 'package:ridex/features/driver_flow/presentation/screens/driver_trip_journey_screen.dart';
 import 'package:ridex/features/driver_flow/presentation/providers/driver_home_runtime.dart';
 import 'package:ridex/features/driver_flow/presentation/screens/controlled_driver_runtime_screen.dart';
 import 'package:flutter/material.dart';
@@ -300,21 +301,23 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(
           path: '/driver/arrival',
           name: RouteNames.driverArrival,
-          redirect: (_, __) => ref.read(driverHeritageHomeEnabledProvider)
-              ? '/driver/home'
-              : null,
-          builder: (_, __) => const DriverArrivalScreen()),
+          builder: (_, __) => ref.read(driverHeritageHomeEnabledProvider)
+              ? const DriverTripJourneyScreen()
+              : const DriverArrivalScreen()),
       GoRoute(
           path: '/driver/trip',
           name: RouteNames.driverTrip,
-          redirect: (_, __) => ref.read(driverHeritageHomeEnabledProvider)
-              ? '/driver/home'
-              : null,
-          builder: (_, __) => const DriverActiveTripScreen()),
+          builder: (_, __) => ref.read(driverHeritageHomeEnabledProvider)
+              ? const DriverTripJourneyScreen()
+              : const DriverActiveTripScreen()),
       GoRoute(
           path: '/driver/canonical-trip',
           name: RouteNames.driverCanonicalTrip,
-          builder: (_, __) => const DriverCanonicalTripScreen()),
+          builder: (_, state) => DriverCanonicalTripScreen(
+            expectedTripId: state.extra is DriverCompletionHandoff
+                ? (state.extra! as DriverCompletionHandoff).tripId
+                : null,
+          )),
       GoRoute(
           path: '/driver/completed',
           builder: (_, state) => DriverCompletionStatusScreen(
