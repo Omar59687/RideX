@@ -20,6 +20,7 @@ class CanonicalDriverReferencePanel extends ConsumerStatefulWidget {
 class _CanonicalDriverReferencePanelState
     extends ConsumerState<CanonicalDriverReferencePanel> {
   Timer? _clock;
+  String? _displayed;
   @override
   void initState() {
     super.initState();
@@ -54,6 +55,19 @@ class _CanonicalDriverReferencePanelState
     final view = controller?.view;
     final offer = view?.offer, trip = view?.trip;
     final terminal = view?.terminalTrip;
+    final details = view?.phase == CanonicalDriverPresentationPhase.offer
+        ? offer?.context
+        : null;
+    if (offer != null &&
+        view?.phase == CanonicalDriverPresentationPhase.offer &&
+        _displayed != offer.id) {
+      _displayed = offer.id;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && controller?.view.offer?.id == offer.id) {
+          recordOfferTiming(OfferTiming.displayed, DateTime.now());
+        }
+      });
+    }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -69,6 +83,12 @@ class _CanonicalDriverReferencePanelState
           key: const ValueKey('canonical-driver-status'),
         ),
         if (offer != null) ...[
+          if (details?.pickup != null) Text('Pickup: ${details!.pickup}'),
+          for (final stop in details?.stops ?? const <String>[])
+            Text('Stop: $stop'),
+          if (details?.destination != null)
+            Text('Destination: ${details!.destination}'),
+          if (details?.fare != null) Text('Cash fare: ${details!.fare}'),
           Text('Offer ID: ${offer.id}'),
           Text('Offer version: ${offer.version}'),
           Text('Booking ID: ${offer.bookingId}'),
@@ -160,6 +180,8 @@ String _message(CanonicalDriverPresentationPhase? phase) => switch (phase) {
         'Known Trip is terminal. No active Trip restored.',
       CanonicalDriverPresentationPhase.recoveryRequired =>
         'Completion outcome requires canonical recovery. Actions unavailable.',
+      CanonicalDriverPresentationPhase.rejected =>
+        'Offer rejected or cancelled. No Trip assigned by this offer.',
       CanonicalDriverPresentationPhase.declined => 'Canonical offer declined.',
       CanonicalDriverPresentationPhase.pending => 'Checking original decision.',
       CanonicalDriverPresentationPhase.unknown =>

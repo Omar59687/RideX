@@ -276,12 +276,27 @@ void main() {
     expect(result.trip!.id, f.tripId);
     expect(port.calls, hasLength(1));
   });
+  test('recovery pins the verified Trip and rejects a substituted identity',
+      () async {
+    final offer = await observed();
+    port.onCommand = (_) async {
+      port.accept();
+      return null;
+    };
+    expect((await accept(offer)).trip?.id, f.tripId);
+    port.trip = {...f.tripRow(), 'id': f.otherId};
+    expect(
+        (await repository.reconcile()).outcome, CanonicalDriverOutcome.unknown);
+    expect(port.reads.where((r) => r == 'booking-trip'), hasLength(1));
+    expect(port.calls, hasLength(1));
+  });
   test('RPC accepted payload alone never proves assignment', () async {
     final offer = await observed();
     port.onCommand = (_) async => {'trip_id': f.tripId, 'status': 'accepted'};
     expect((await accept(offer)).outcome, CanonicalDriverOutcome.unknown);
   });
-  test('post-dispatch expiry does not prove rejection', () async {
+  test('only canonical terminal expiry resolves an uncertain dispatch',
+      () async {
     final offer = await observed();
     port.onCommand = (_) async {
       clock = offer.expiresAt;
@@ -290,7 +305,7 @@ void main() {
     expect((await accept(offer)).outcome, CanonicalDriverOutcome.unknown);
     port.offer = {...port.offer!, 'status': 'expired', 'version': 2};
     expect(
-        (await repository.reconcile()).outcome, CanonicalDriverOutcome.unknown);
+        (await repository.reconcile()).outcome, CanonicalDriverOutcome.expired);
     expect(port.calls, hasLength(1));
   });
   test('filtered/missing row cannot prove rejection', () async {

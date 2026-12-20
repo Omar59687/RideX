@@ -10,6 +10,7 @@ import 'package:ridex/core/providers/session_providers.dart';
 import 'package:ridex/core/repositories/driver_eligibility_repository.dart';
 import '../domain/canonical_driver_delivery.dart';
 import 'canonical_driver_offer_discovery_port.dart';
+import 'canonical_driver_repository.dart' show OfferTiming, recordOfferTiming;
 
 /// Inactive B09 SELECT polling, not Realtime or assignment evidence.
 /// One instance/subscription per session lifetime. The owner must invalidate on
@@ -99,7 +100,7 @@ final class PollingCanonicalDriverOfferDelivery
     if (_stopped) return;
     _expiryTimer?.cancel();
     _connected = false;
-    _lastHint = null;
+    // Retain the locator only to withdraw it if reconnect finds no rows.
     _events.add(CanonicalDriverConnectionHint(_revision++, connected: false));
   }
 
@@ -160,14 +161,15 @@ final class PollingCanonicalDriverOfferDelivery
       // Accepted offers disappear from this SELECT. Healthy transport must not
       // disable explicit UNKNOWN recovery or hide an already verified Trip.
       // B08 refreshes through B07; this signal asserts no offer or assignment.
-      final refresh = !_connected || _lastHint != null;
+      final removed = _lastHint?.split(':').first;
+      final refresh = !_connected || removed != null;
       _expiryTimer?.cancel();
       _lastHint = null;
       _connected = true;
       // Duplicate connectivity must not continually supersede a slow B07 read.
       if (refresh) {
-        _events
-            .add(CanonicalDriverConnectionHint(_revision++, connected: true));
+        _events.add(CanonicalDriverConnectionHint(_revision++,
+            connected: true, removedOfferId: removed));
       }
       return;
     }
@@ -190,12 +192,14 @@ final class PollingCanonicalDriverOfferDelivery
       }
       _seen[observation.id] = observation;
       if (observation.status != 'offered' ||
-          !_clock().toUtc().isBefore(observation.expiresAt)) {
+          (!observation.serverLive &&
+              !_clock().toUtc().isBefore(observation.expiresAt))) {
         _terminal.add(observation.id);
         continue;
       }
       if (_terminal.contains(observation.id) ||
-          observation.offeredAt.isAfter(_clock().toUtc())) {
+          (!observation.serverLive &&
+              observation.offeredAt.isAfter(_clock().toUtc()))) {
         throw const FormatException('Retired or future offer');
       }
       candidates.add(observation);
@@ -209,15 +213,18 @@ final class PollingCanonicalDriverOfferDelivery
     final offer = candidates.single;
     final fingerprint = '${offer.id}:${offer.version}';
     _expiryTimer?.cancel();
-    _expiryTimer = Timer(offer.expiresAt.difference(_clock().toUtc()), () {
-      _terminal.add(offer.id);
-      if (!_current) {
-        dispose();
-      } else {
-        _disconnect();
-      }
-    });
+    _expiryTimer = offer.serverLive
+        ? null
+        : Timer(offer.expiresAt.difference(_clock().toUtc()), () {
+            _terminal.add(offer.id);
+            if (!_current) {
+              dispose();
+            } else {
+              _disconnect();
+            }
+          });
     if (!_connected) {
+      _lastHint = null;
       _connected = true;
       _events.add(CanonicalDriverConnectionHint(_revision++, connected: true));
     }
@@ -227,6 +234,8 @@ final class PollingCanonicalDriverOfferDelivery
     }
     if (_lastHint != fingerprint) {
       _lastHint = fingerprint;
+      recordOfferTiming(OfferTiming.created, offer.createdAt);
+      recordOfferTiming(OfferTiming.discovered, _clock());
       _events.add(CanonicalDriverOfferHint(_revision++, offer.id));
     }
   }
@@ -258,10 +267,13 @@ final class _OfferObservation {
     this.version,
     this.offeredAt,
     this.expiresAt,
+    this.serverLive,
+    this.createdAt,
   );
   final String id, identity, status;
   final int version;
-  final DateTime offeredAt, expiresAt;
+  final DateTime offeredAt, expiresAt, createdAt;
+  final bool serverLive;
 
   bool sameIdentity(_OfferObservation other) => identity == other.identity;
 
@@ -319,6 +331,8 @@ final class _OfferObservation {
       version,
       offered,
       expires,
+      row['_serverLive'] == true,
+      row['created_at'] == null ? offered : timestamp('created_at'),
     );
   }
 }

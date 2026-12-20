@@ -97,6 +97,40 @@ void main() {
     expect(acceptButton(tester).onPressed, isNull);
   });
 
+  testPanel('only authorized Cash booking and ordered stop labels are shown',
+      (tester) async {
+    h.port.booking!.addAll({
+      'pickup': {'label': 'Amman'},
+      'destination': {'label': 'Salt'},
+      'booking_stops': [
+        {'sequence': 2, 'label': 'Second'},
+        {
+          'sequence': 1,
+          'location': {'label': 'First'},
+          'rider_note': 'private'
+        },
+      ],
+      'quote': {
+        'id': f.quoteId,
+        'booking_request_id': f.bookingId,
+        'currency': 'JOD',
+        'fixed_fare_fils': 3250
+      },
+    });
+    await showOffer(tester);
+    expect(find.text('Pickup: Amman'), findsOneWidget);
+    expect(find.text('Destination: Salt'), findsOneWidget);
+    expect(find.text('Cash fare: 3.250 JOD'), findsOneWidget);
+    expect(tester.getTopLeft(find.text('Stop: First')).dy,
+        lessThan(tester.getTopLeft(find.text('Stop: Second')).dy));
+    expect(find.textContaining('private'), findsNothing);
+    h.port.booking!['fare_quote_id'] = f.otherId;
+    await h.controller.refresh();
+    await tester.pump();
+    expect(find.text('Pickup: Amman'), findsNothing);
+    expect(find.textContaining('Cash fare:'), findsNothing);
+  });
+
   testPanel('duplicate tap dispatches once; UNKNOWN survives panel remount',
       (tester) async {
     await showOffer(tester);
@@ -125,7 +159,12 @@ void main() {
     expect(h.keys, 1);
     h.delivery.offer();
     h.delivery.connect();
-    await tester.pumpAndSettle();
+    final before = h.port.reads.where((name) => name == 'offer').length;
+    for (final ms in [400, 800, 1600, 5000]) {
+      await tester.pump(Duration(milliseconds: ms));
+      await tester.pumpAndSettle();
+    }
+    expect(h.port.reads.where((name) => name == 'offer').length, before + 3);
     expect(find.text('Outcome unknown. No automatic replay.'), findsOneWidget);
     expect(h.port.calls, hasLength(1));
   });

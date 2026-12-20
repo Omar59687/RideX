@@ -158,6 +158,122 @@ void main() {
     },
   );
 
+  _testWidgets('transient exact read recovers without a repeated delivery hint',
+      (tester) async {
+    final h = _Harness(compose: true);
+    h.port.beforeRead = (name) async {
+      if (name == 'offer') throw StateError('temporary');
+    };
+    await tester.pump();
+    expect(h.controller!.view.canDecide, isFalse);
+    h.port.beforeRead = null;
+    await h.advance(tester, const Duration(seconds: 1));
+    expect(h.port.polls, 1);
+    expect(h.controller!.view.canDecide, isTrue);
+    expect(h.port.calls, isEmpty);
+  });
+
+  _testWidgets('a rejected offer cannot block the next distinct reservation',
+      (tester) async {
+    final h = _Harness(compose: true);
+    await tester.pump();
+    h.port.onCommand = (_) async {
+      h.port.offer = {..._row(), 'status': 'cancelled', 'version': 2};
+      throw StateError('competing driver');
+    };
+    await h.controller!
+        .decide(h.controller!.view, CanonicalOfferDecision.accept);
+    expect(h.controller!.view.phase, CanonicalDriverPresentationPhase.rejected);
+    final next = {..._row(), 'id': f.otherId};
+    h.port.offer = next;
+    h.port.rows = [next];
+    await h.advance(tester, const Duration(seconds: 2));
+    expect(h.controller!.view.offer?.id, f.otherId);
+    expect(h.controller!.view.canDecide, isTrue);
+    expect(h.port.calls, hasLength(1));
+  });
+
+  _testWidgets(
+      'delayed offer keeps its original deadline and disappears on empty poll',
+      (tester) async {
+    final h = _Harness(compose: true);
+    h.port.rows = [];
+    await tester.pump();
+    await h.advance(tester, const Duration(seconds: 10));
+    h.port.rows = [_row()];
+    await h.advance(tester, const Duration(seconds: 2));
+    expect(h.controller!.view.offer?.expiresAt,
+        f.now.add(const Duration(seconds: 15)));
+    h.port.rows = [];
+    await h.advance(tester, const Duration(seconds: 2));
+    expect(h.controller!.view.offer, isNull);
+    expect(h.controller!.view.canDecide, isFalse);
+    expect(h.port.calls, isEmpty);
+  });
+
+  _testWidgets(
+      'server-filtered offer ignores device clock skew and retires on server expiry',
+      (tester) async {
+    final h = _Harness(compose: true);
+    h.now = f.now.add(const Duration(minutes: 3));
+    h.port.rows = [
+      {..._row(), '_serverLive': true}
+    ];
+    h.port.offer!['_serverLive'] = true;
+    await tester.pump();
+    expect(h.controller!.view.canDecide, isTrue);
+    h.port.offer!['_serverLive'] = false;
+    h.port.rows = [];
+    await h.advance(tester, const Duration(seconds: 2));
+    expect(h.controller!.view.phase, CanonicalDriverPresentationPhase.expired);
+    expect(h.port.calls, isEmpty);
+  });
+
+  _testWidgets('replacement session cancels scheduled acceptance recovery',
+      (tester) async {
+    final h = _Harness(compose: true);
+    await tester.pump();
+    await h.controller!
+        .decide(h.controller!.view, CanonicalOfferDecision.accept);
+    h.port.accept();
+    h.session.value = const SessionState.unauthenticated();
+    final reads = h.port.reads.length;
+    await h.advance(tester, const Duration(seconds: 5));
+    expect(h.port.reads.length, reads);
+    expect(h.controller!.view.trip, isNull);
+    expect(h.port.calls, hasLength(1));
+  });
+
+  _testWidgets('a deduplicated new locator waits for the original decision',
+      (tester) async {
+    final h = _Harness(compose: true);
+    await tester.pump();
+    final release = Completer<void>();
+    h.port.onCommand = (_) async {
+      await release.future;
+      h.port.decline();
+      return null;
+    };
+    final pending = h.controller!
+        .decide(h.controller!.view, CanonicalOfferDecision.decline);
+    await tester.pump();
+    final next = {..._row(), 'id': f.otherId};
+    h.port.rows = [next];
+    await h.advance(tester, const Duration(seconds: 2));
+    expect(h.controller!.view.canDecide, isFalse);
+    h.port.beforeRead = (name) async {
+      if (name == 'booking-trip') {
+        h.port.offer = next;
+        h.port.availability = {...f.availabilityRow(), 'version': 5};
+      }
+    };
+    release.complete();
+    await pending;
+    await tester.pump();
+    expect(h.controller!.view.offer?.id, f.otherId);
+    expect(h.port.calls, hasLength(1));
+  });
+
   _testWidgets('valid owned offer emits ordered advisory hint with no command',
       (
     tester,
@@ -515,7 +631,7 @@ void main() {
   });
 
   _testWidgets(
-      'healthy empty discovery enables explicit UNKNOWN reconciliation',
+      'lost reply and delayed visibility recover automatically after empty discovery',
       (tester) async {
     final h = _Harness(compose: true);
     await tester.pump();
@@ -533,10 +649,9 @@ void main() {
     h.port.beforeRead = null;
     h.port.rows = [];
     await h.advance(tester, const Duration(seconds: 2));
-    expect(h.controller!.view.canReconcile, isTrue);
-    expect(h.controller!.view.trip, isNull);
+    expect(h.controller!.view.canReconcile, isFalse);
+    expect(h.controller!.view.trip?.id, f.tripId);
     expect(h.port.calls, hasLength(1));
-    await h.controller!.reconcile();
     await tester.pump();
     expect(h.controller!.view.phase, CanonicalDriverPresentationPhase.trip);
     expect(h.controller!.view.trip!.id, f.tripId);

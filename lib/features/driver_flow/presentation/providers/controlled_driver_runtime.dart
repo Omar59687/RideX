@@ -397,11 +397,22 @@ final class _ApprovedPort
       final row = await readOffer(id);
       final expires = DateTime.tryParse(row?['expires_at'] as String? ?? '');
       if (profile?['approval_status'] != 'approved' ||
-          row?['status'] != 'offered' ||
-          row?['version'] != version ||
-          expires == null ||
-          !(inputs.clock?.call() ?? DateTime.now()).toUtc().isBefore(expires)) {
+          row == null ||
+          row['id'] != id ||
+          row['driver_id'] != inputs.target.driverId ||
+          expires == null) {
         throw StateError('Original offer is no longer actionable.');
+      }
+      if (row['status'] == 'expired' ||
+          (row['status'] == 'offered' &&
+              !(row['_serverLive'] as bool? ??
+                  (inputs.clock?.call() ?? DateTime.now())
+                      .toUtc()
+                      .isBefore(expires)))) {
+        throw const OfferExpiredBeforeDispatch();
+      }
+      if (row['status'] != 'offered' || row['version'] != version) {
+        throw StateError('Original offer changed.');
       }
     })()
         .timeout(const Duration(seconds: 8));
