@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ridex/core/models/app_user.dart';
 import 'package:ridex/core/models/driver_trip_completion.dart';
+import 'package:ridex/core/models/rider_assigned_trip.dart';
 import 'package:ridex/core/models/ride_role.dart';
 import 'package:ridex/core/models/rider_trip_location.dart';
 import 'package:ridex/core/models/trip_realtime.dart';
@@ -24,7 +25,7 @@ void main() {
   testWidgets(
     'resume without a build while paused starts a fresh location watch',
     (tester) async {
-      final repository = FakeRiderTripTrackingRepository(
+      final repository = _GatedRiderTripTrackingRepository(
         trip: riderAssignedTripFixture(),
         authenticatedRiderId: riderIdFixture,
       );
@@ -94,9 +95,55 @@ void main() {
       expect(locationSource.watchCount, 2);
       expect(locationSource.activeSubscriptions, greaterThanOrEqualTo(1));
       expect(find.text('Trip state is canonically verified.'), findsOneWidget);
+
+      repository.trip = riderAssignedTripFixture(
+        version: 4,
+        status: DriverTripLifecycleStatus.driverArriving,
+      );
+      repository.emitStatus(
+        tripVersion: 4,
+        eventSequence: 1,
+        status: DriverTripLifecycleStatus.driverArriving,
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Trip status: driverArriving'), findsOneWidget);
+      expect(find.text('Trip status: accepted'), findsNothing);
+
+      final scheduledRead = Completer<RiderAssignedTrip?>();
+      repository.nextRead = scheduledRead;
+      await tester.pump(const Duration(seconds: 10));
+      await tester.pump();
+      expect(find.text('Trip status: driverArriving'), findsOneWidget);
+      expect(find.text('Trip state is canonically verified.'), findsOneWidget);
+      expect(find.text('Verifying current trip status'), findsNothing);
+      scheduledRead.complete(repository.trip);
+      await tester.pumpAndSettle();
+      expect(find.text('Trip status: driverArriving'), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );
+}
+
+final class _GatedRiderTripTrackingRepository
+    extends FakeRiderTripTrackingRepository {
+  _GatedRiderTripTrackingRepository({
+    required super.trip,
+    required super.authenticatedRiderId,
+  });
+
+  Completer<RiderAssignedTrip?>? nextRead;
+
+  @override
+  Future<RiderAssignedTrip?> findByTrip({required String tripId}) {
+    final gate = nextRead;
+    if (gate != null) {
+      nextRead = null;
+      tripLoadCount++;
+      requestedTripIds.add(tripId);
+      return gate.future;
+    }
+    return super.findByTrip(tripId: tripId);
+  }
 }
 
 class _WidgetSessionController extends SessionController {
