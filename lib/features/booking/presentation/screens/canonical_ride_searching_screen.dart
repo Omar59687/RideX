@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:ridex/core/models/booking_handoff.dart';
 import 'package:ridex/app/theme/app_spacing.dart';
@@ -63,7 +64,11 @@ class _CanonicalRideSearchingScreenState
   bool _foreground = true;
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    _foreground = state == AppLifecycleState.resumed;
+    final resumed = state == AppLifecycleState.resumed;
+    _foreground = resumed;
+    if (resumed && mounted && ModalRoute.of(context)?.isCurrent == true) {
+      unawaited(_controller.refresh(allowMatching: false));
+    }
   }
 
   late RiderSearchController _controller;
@@ -81,11 +86,6 @@ class _CanonicalRideSearchingScreenState
     final interval = widget.assignmentPollInterval;
     if (interval != null && interval >= const Duration(seconds: 2)) {
       _assignmentPoll = Timer.periodic(interval, (timer) {
-        if (timer.tick * interval.inMilliseconds >=
-            widget.softTimeout.inMilliseconds) {
-          timer.cancel();
-          return;
-        }
         if (!_foreground ||
             !mounted ||
             ModalRoute.of(context)?.isCurrent != true ||
@@ -343,16 +343,20 @@ class _CanonicalRideSearchingScreenState
                 key: const ValueKey('canonical-search-back'),
                 label: 'Back to booking',
                 variant: AppButtonVariant.secondary,
-                onPressed: ModalRoute.of(context)?.isCurrent == true &&
-                        Navigator.of(context).canPop()
+                onPressed: ModalRoute.of(context)?.isCurrent == true
                     ? () {
+                        if (!mounted) return;
                         final route = ModalRoute.of(context);
                         final navigator = Navigator.of(context);
-                        if (mounted &&
-                            route?.isCurrent == true &&
-                            identical(route?.navigator, navigator) &&
-                            navigator.canPop()) {
+                        if (route?.isCurrent != true ||
+                            !identical(route?.navigator, navigator)) {
+                          return;
+                        }
+                        if (navigator.canPop()) {
                           navigator.pop();
+                        } else {
+                          context.go('/rider/confirmation?booking='
+                              '${Uri.encodeQueryComponent(widget.bookingRequestId)}');
                         }
                       }
                     : null,
@@ -379,12 +383,15 @@ class _CanonicalRideSearchingScreenState
         trip.bookingRequestId.toLowerCase() !=
             widget.bookingRequestId.toLowerCase() ||
         trip.riderId.toLowerCase() != _pinnedRiderId?.toLowerCase() ||
-        trip.paymentMethod.name != 'cash') return;
+        trip.paymentMethod.name != 'cash') {
+      return;
+    }
     _navigatedTripId = trip.tripId;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted &&
-          identical(ref.read(sessionControllerProvider), _controllerSession))
+          identical(ref.read(sessionControllerProvider), _controllerSession)) {
         callback(trip);
+      }
     });
   }
 }

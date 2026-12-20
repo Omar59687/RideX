@@ -5,7 +5,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:ridex/core/models/booking_handoff.dart';
 import 'package:ridex/core/models/fare_quote.dart';
 import 'package:ridex/core/models/payment_method.dart';
+import 'package:ridex/core/models/rider_booking_search.dart';
 import 'package:ridex/core/providers/session_providers.dart';
+import 'package:ridex/core/providers/rider_booking_integration_providers.dart';
 import 'package:ridex/features/booking/application/rider_booking_integration_gate.dart';
 import 'package:ridex/core/providers/diagnostics_providers.dart';
 import 'package:ridex/core/widgets/app_button.dart';
@@ -28,6 +30,7 @@ class _BookingConfirmationScreenState
   bool _busy = false;
   bool _failed = false;
   bool _paymentMethodUnavailable = false;
+  RiderBookingSearchStatus? _terminalStatus;
   // One confirmed booking may initiate at most one navigation at a time.
   // Do not treat a missing confirmed reference as permission to dispatch twice.
   bool _matchingNavigationInProgress = false;
@@ -47,6 +50,7 @@ class _BookingConfirmationScreenState
       _requestGeneration++;
       _handoff = null;
       _ownerSession = null;
+      _terminalStatus = null;
       _busy = false;
       unawaited(_resolve());
     }
@@ -63,6 +67,40 @@ class _BookingConfirmationScreenState
       return;
     }
     final requestGeneration = ++_requestGeneration;
+    if (widget.bookingRequestId != null &&
+        widget.bookingRequestId!.isNotEmpty &&
+        !confirm &&
+        !retire) {
+      try {
+        final booking = await ref
+            .read(riderBookingSearchRepositoryProvider)
+            .readBooking(bookingRequestId: widget.bookingRequestId!);
+        if (!mounted ||
+            requestGeneration != _requestGeneration ||
+            !identical(ref.read(sessionControllerProvider), session)) {
+          return;
+        }
+        if (booking != null &&
+            booking.riderId.toLowerCase() == session.user?.id.toLowerCase() &&
+            booking.bookingRequestId.toLowerCase() ==
+                widget.bookingRequestId!.toLowerCase() &&
+            (booking.status == RiderBookingSearchStatus.cancelled ||
+                booking.status == RiderBookingSearchStatus.expired ||
+                booking.status == RiderBookingSearchStatus.failed)) {
+          setState(() {
+            _terminalStatus = booking.status;
+            _handoff = null;
+            _ownerSession = session;
+            _busy = false;
+            _failed = false;
+            _paymentMethodUnavailable = false;
+          });
+          return;
+        }
+      } on Object {
+        // The existing fare-lock read below still controls confirmation.
+      }
+    }
     final retirementCommand = retire ? _handoff?.command : null;
     setState(() {
       // A displayed snapshot is never retained as authorization while a fresh
@@ -89,6 +127,7 @@ class _BookingConfirmationScreenState
         return;
       }
       setState(() {
+        _terminalStatus = null;
         _handoff = result;
         _ownerSession = session;
         _busy = false;
@@ -164,7 +203,9 @@ class _BookingConfirmationScreenState
   ConfirmedBookingReference? _confirmedReference(String bookingId) {
     for (final reference in ref.read(confirmedBookingReferencesProvider)) {
       if (reference.command.bookingRequestId.toLowerCase() ==
-          bookingId.toLowerCase()) return reference;
+          bookingId.toLowerCase()) {
+        return reference;
+      }
     }
     return null;
   }
@@ -179,6 +220,7 @@ class _BookingConfirmationScreenState
         _requestGeneration++;
         _handoff = null;
         _ownerSession = null;
+        _terminalStatus = null;
         _busy = false;
         _failed = true;
         _paymentMethodUnavailable = false;
@@ -203,7 +245,27 @@ class _BookingConfirmationScreenState
           children: [
             if (_busy)
               const Center(child: CircularProgressIndicator())
-            else if (handoff != null) ...[
+            else if (_terminalStatus != null) ...[
+              Text(
+                  switch (_terminalStatus!) {
+                    RiderBookingSearchStatus.cancelled => 'Booking cancelled',
+                    RiderBookingSearchStatus.expired => 'Booking expired',
+                    RiderBookingSearchStatus.failed => 'Booking ended',
+                    _ => 'Booking status verified',
+                  },
+                  key: const ValueKey('confirmation-terminal-status')),
+              const Text(
+                  'The original booking is terminal. No new booking was created.'),
+              AppButton(
+                label: 'Return to Rider home',
+                onPressed: () => context.go('/rider/home'),
+              ),
+              AppButton(
+                label: 'Check booking status',
+                variant: AppButtonVariant.secondary,
+                onPressed: () => unawaited(_resolve()),
+              ),
+            ] else if (handoff != null) ...[
               Text(handoff.isConfirmed
                   ? 'Booking confirmed'
                   : 'Fare locked — booking not yet confirmed'),
@@ -226,7 +288,8 @@ class _BookingConfirmationScreenState
               if (!handoff.isConfirmed && handoff.booking.paymentMethod == null)
                 const Text(
                     'The locked booking payment method could not be verified. Confirmation is paused.'),
-              if (handoff.isConfirmed && !retired &&
+              if (handoff.isConfirmed &&
+                  !retired &&
                   !riderCashMatchingIntegrationEnabled)
                 AppButton(
                     label: 'Resolve evidence for another booking',
