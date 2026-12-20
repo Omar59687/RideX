@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'helpers/test_app.dart';
+import 'package:ridex/core/models/driver_availability.dart';
+import 'package:ridex/features/driver_home/presentation/providers/canonical_home_availability.dart';
 
 void main() {
   testWidgets(
@@ -18,7 +20,9 @@ void main() {
       tester.platformDispatcher.clearAccessibilityFeaturesTestValue();
     });
 
-    await tester.pumpWidget(buildTestApp());
+    await tester.pumpWidget(buildTestApp(overrides: [
+      homeAvailabilityRepositoryProvider.overrideWith((_) => _DemoCanonicalAvailability()),
+    ]));
     await tester.pump(const Duration(milliseconds: 950));
     await tester.pumpAndSettle();
 
@@ -67,4 +71,12 @@ void main() {
         findsOneWidget);
     expect(tester.takeException(), isNull);
   });
+}
+
+class _DemoCanonicalAvailability implements HomeAvailabilityRepository {
+  @override
+  Future<HomeAvailabilitySnapshot> read(String driverId) async => const HomeAvailabilitySnapshot(
+      state: DriverAvailabilityState.available, version: 1, vehicleId: 'demo-test-vehicle', eligibleVehicleId: 'demo-test-vehicle');
+  @override
+  Future<void> set(String driverId, String vehicleId, bool online, int version) async {}
 }

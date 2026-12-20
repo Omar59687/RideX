@@ -7,6 +7,10 @@ import 'package:ridex/app/theme/app_theme.dart';
 import 'package:ridex/core/errors/driver_location_exception.dart';
 import 'package:ridex/core/models/current_location_state.dart';
 import 'package:ridex/core/models/driver_availability.dart';
+import 'package:ridex/core/models/app_user.dart';
+import 'package:ridex/core/models/driver_approval_status.dart';
+import 'package:ridex/core/models/ride_role.dart';
+import 'package:ridex/features/driver_home/presentation/providers/canonical_home_availability.dart';
 import 'package:ridex/core/models/driver_location.dart';
 import 'package:ridex/core/models/location_point.dart';
 import 'package:ridex/core/providers/driver_tracking_providers.dart';
@@ -30,6 +34,7 @@ void main() {
   late FakeConnection connection;
   late DriverTrackingState trackingState;
   late DateTime clock;
+  final canonical = _CanonicalAvailability();
 
   Widget buildSubject({bool cashEnabled = false}) => ProviderScope(
         overrides: [
@@ -40,7 +45,8 @@ void main() {
           driverGpsStreamServiceProvider.overrideWithValue(gps),
           driverTrackingLifecycleProvider.overrideWithValue(lifecycle),
           driverTrackingConnectionProvider.overrideWithValue(connection),
-          driverOnlineProvider.overrideWith((_) => true),
+          homeAvailabilityRepositoryProvider.overrideWith((_) => canonical),
+          sessionControllerProvider.overrideWith(_ApprovedDriverSession.new),
         ],
         observers: [
           _TrackingObserver((state) => trackingState = state),
@@ -138,7 +144,7 @@ void main() {
 
     expect(trackingState.status, DriverTrackingStatus.stopped);
     expect(find.text('You are online'), findsOneWidget);
-    expect(find.text('Mock presence only for this phase.'), findsOneWidget);
+    expect(find.text('Backend availability is authoritative.'), findsOneWidget);
 
     await tester.pumpWidget(const SizedBox());
     await tester.pump();
@@ -294,6 +300,29 @@ void main() {
     expect(find.text('Start sharing'), findsOneWidget);
     expect(find.textContaining(rawErrorCanary), findsNothing);
   });
+}
+
+class _CanonicalAvailability implements HomeAvailabilityRepository {
+  @override
+  Future<HomeAvailabilitySnapshot> read(String driverId) async =>
+      const HomeAvailabilitySnapshot(
+          state: DriverAvailabilityState.available,
+          version: 1,
+          vehicleId: 'vehicle-test', eligibleVehicleId: 'vehicle-test');
+  @override
+  Future<void> set(
+      String driverId, String vehicleId, bool online, int version) async {}
+}
+
+class _ApprovedDriverSession extends SessionController {
+  @override
+  SessionState build() => SessionState.fromUser(const AppUser(
+        id: 'driver-test',
+        name: 'Test Driver',
+        email: 'driver-test@example.test',
+        role: RideRole.driver,
+        driverApprovalStatus: DriverApprovalStatus.approved,
+      ));
 }
 
 class _TrackingObserver extends ProviderObserver {

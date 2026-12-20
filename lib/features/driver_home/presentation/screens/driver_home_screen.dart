@@ -9,7 +9,9 @@ import 'package:go_router/go_router.dart';
 import 'package:ridex/app/theme/app_colors.dart';
 import 'package:ridex/app/theme/app_spacing.dart';
 import 'package:ridex/app/theme/ridex_theme.dart';
-import 'package:ridex/core/providers/session_providers.dart';
+import 'package:ridex/core/models/driver_availability.dart';
+import 'package:ridex/core/services/driver_location/driver_tracking_connection.dart';
+import 'package:ridex/features/driver_home/presentation/providers/canonical_home_availability.dart';
 import 'package:ridex/core/providers/driver_cash_completion_providers.dart';
 import 'package:ridex/core/providers/driver_tracking_providers.dart';
 import 'package:ridex/core/providers/location_providers.dart';
@@ -29,6 +31,48 @@ class DriverHomeScreen extends ConsumerStatefulWidget {
 }
 
 class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen> {
+  late final StreamSubscription<DriverTrackingConnectionEvent> _connection;
+  late final StreamSubscription<DriverTrackingLifecycleState> _lifecycle;
+  Timer? _poll;
+
+  @override
+  void initState() {
+    super.initState();
+    _connection = ref.read(driverTrackingConnectionProvider).events.listen((event) {
+      if (event.status == DriverTrackingConnectionStatus.subscribed) _refresh();
+    });
+    _lifecycle = ref.read(driverTrackingLifecycleProvider).changes.listen((event) {
+      _poll?.cancel();
+      if (event == DriverTrackingLifecycleState.foreground) {
+        _refresh();
+        _startPolling();
+      }
+    });
+    _startPolling();
+  }
+
+  // Tracking may be disconnected while sharing is off.
+  void _startPolling() {
+    _poll = Timer.periodic(const Duration(seconds: 30), (_) => _refresh());
+  }
+
+  void _refresh() {
+    if (mounted) unawaited(ref.read(homeAvailabilityProvider.notifier).refresh());
+  }
+
+  Future<void> _openTripFlow(String path) async {
+    await context.push<void>(path);
+    _refresh();
+  }
+
+  @override
+  void dispose() {
+    _poll?.cancel();
+    unawaited(_connection.cancel());
+    unawaited(_lifecycle.cancel());
+    super.dispose();
+  }
+
   bool _permissionRequestRunning = false;
   String? _permissionMessage;
 
@@ -68,7 +112,23 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final online = ref.watch(driverOnlineProvider);
+    final availability = ref.watch(homeAvailabilityProvider);
+    final ready = availability.phase == HomeAvailabilityPhase.ready;
+    final online = ready && availability.state == DriverAvailabilityState.available;
+    final label = switch (availability.state) {
+      DriverAvailabilityState.available => 'Available',
+      DriverAvailabilityState.offline => 'Offline',
+      DriverAvailabilityState.reserved => 'Reserved',
+      DriverAvailabilityState.onTrip => 'On trip',
+      null => 'Unverified',
+    };
+    final headline = switch (availability.state) {
+      DriverAvailabilityState.available => 'You are online',
+      DriverAvailabilityState.offline => 'You are offline',
+      DriverAvailabilityState.reserved => 'Booking reserved',
+      DriverAvailabilityState.onTrip => 'Trip in progress',
+      null => 'Availability',
+    };
     return AppScaffold(
       title: 'Driver mode',
       bottomNavigationBar: const MockBottomNavBar(
@@ -77,7 +137,7 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen> {
         if (ref.watch(controlledDriverRuntimeEnabledProvider))
           IconButton(
               tooltip: 'Controlled Driver discovery',
-              onPressed: () => context.push('/driver/canonical-discovery'),
+              onPressed: () => _openTripFlow('/driver/canonical-discovery'),
               icon: const Icon(Icons.manage_search)),
         IconButton(
             tooltip: 'Local Trip preview',
@@ -118,7 +178,7 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen> {
                 key: const ValueKey('driver-canonical-trip-button'),
                 label: 'Canonical Cash Trip (test backend)',
                 variant: AppButtonVariant.secondary,
-                onPressed: () => context.push('/driver/canonical-trip')),
+                onPressed: () => _openTripFlow('/driver/canonical-trip')),
             const SizedBox(height: AppSpacing.md),
           ],
           Container(
@@ -132,7 +192,7 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen> {
                 Row(
                   children: [
                     Expanded(
-                        child: Text('You are ${online ? 'online' : 'offline'}',
+                        child: Text(headline,
                             style: Theme.of(context)
                                 .textTheme
                                 .headlineLarge
@@ -140,7 +200,7 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen> {
                                     color: context
                                         .rideXTheme.brandedPanelForeground))),
                     StatusChip(
-                        label: online ? 'Available' : 'Offline',
+                        label: label,
                         color: online ? AppColors.accent : AppColors.warning),
                   ],
                 ),
@@ -164,13 +224,23 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen> {
           const SizedBox(height: AppSpacing.md),
           Card(
             child: SwitchListTile.adaptive(
-              value: online,
+              value: availability.state == DriverAvailabilityState.available,
               title: const Text('Accept incoming requests'),
-              subtitle: const Text('Mock presence only for this phase.'),
-              onChanged: (value) =>
-                  ref.read(driverOnlineProvider.notifier).state = value,
+              subtitle: Text(availability.reason ?? (ready
+                  ? 'Backend availability is authoritative.'
+                  : 'Checking availability...')),
+              onChanged: ready &&
+                      availability.state != DriverAvailabilityState.reserved &&
+                      availability.state != DriverAvailabilityState.onTrip
+                  ? ref.read(homeAvailabilityProvider.notifier).setOnline
+                  : null,
             ),
           ),
+          if (availability.reason != null)
+            TextButton(
+              onPressed: _refresh,
+              child: const Text('Check availability'),
+            ),
           const SizedBox(height: AppSpacing.md),
           _DriverLocationSharingCardConsumer(
             permissionRequestRunning: _permissionRequestRunning,
@@ -207,7 +277,7 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen> {
                           child: AppButton(
                               label: 'Accept',
                               onPressed: online
-                                  ? () => context.push('/driver/request')
+                                  ? () => _openTripFlow('/driver/request')
                                   : null)),
                     ],
                   ),
@@ -225,7 +295,7 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen> {
               key: const ValueKey('driver-demo-request-button'),
               label: 'Demo incoming trip',
               icon: Icons.campaign_outlined,
-              onPressed: online ? () => context.push('/driver/request') : null),
+              onPressed: online ? () => _openTripFlow('/driver/request') : null),
           const SizedBox(height: AppSpacing.md),
           Row(
             children: [
