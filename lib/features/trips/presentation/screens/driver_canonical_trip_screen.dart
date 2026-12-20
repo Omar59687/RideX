@@ -1,3 +1,4 @@
+import 'package:ridex/features/driver_finance/driver_heritage_cash_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:ridex/core/models/driver_trip_completion.dart';
@@ -62,6 +63,17 @@ class _DriverCanonicalTripState extends ConsumerState<DriverCanonicalTripScreen>
       runtime?.invalidate(deferNotification: true);
       interaction?.invalidateInteraction(deferNotification: true);
     }
+    if (expectedTripId != null) {
+      final owner = enabled && handoffAllowed ? interaction : null;
+      if (owner == null) return DriverHeritageCashScreen(tripId: expectedTripId);
+      return ListenableBuilder(
+        listenable: owner,
+        builder: (context, _) => DriverHeritageCashScreen(
+          tripId: expectedTripId,
+          controller: owner,
+        ),
+      );
+    }
     return Scaffold(
       appBar: AppBar(title: const Text('Canonical Cash Trip')),
       body: SafeArea(
@@ -79,15 +91,11 @@ class _DriverCanonicalTripState extends ConsumerState<DriverCanonicalTripScreen>
                       'Trip completion does not by itself prove payment or receipt issuance.',
                     ),
                     const SizedBox(height: 24),
-                    if (runtime != null && expectedTripId == null)
+                    if (runtime != null)
                       _CanonicalProgression(runtime: runtime),
-                    DriverCashCompletionPanel(
-                      showSessionRecovery: expectedTripId == null,
-                    ),
-                    if (expectedTripId == null) ...[
-                      const SizedBox(height: 16),
-                      const DriverCompletionHandoffPanel(),
-                    ],
+                    const DriverCashCompletionPanel(),
+                    const SizedBox(height: 16),
+                    const DriverCompletionHandoffPanel(),
                   ],
                 )
               : const Text(

@@ -181,6 +181,7 @@ const _driverLocations = {
   '/driver/trip',
   '/driver/canonical-trip',
   '/driver/completed',
+  '/driver/earnings',
 };
 
 const _riderP9Locations = {

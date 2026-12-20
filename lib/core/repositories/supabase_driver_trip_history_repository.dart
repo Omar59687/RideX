@@ -4,13 +4,14 @@ import 'package:ridex/core/models/ride_role.dart';
 import 'package:ridex/core/models/session_status.dart';
 import 'package:ridex/core/providers/session_providers.dart';
 import 'package:ridex/features/history/data/driver_trip_history_contract.dart';
+import 'package:ridex/features/history/data/driver_cash_records.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 /// Read-only Driver history adapter using the existing participant RLS
 /// contracts on `trips` and `trip_stops` (migrations 008:857-864).
-/// The projections intentionally omit fares, Payment, Receipt and Rider data.
+/// Uses minimal owned Trip projections and the authorized Cash receipt RPC.
 final class SupabaseDriverTripHistoryRepository
-    implements DriverTripHistoryReader {
+    implements DriverTripHistoryReader, DriverCashRecordsReader {
   SupabaseDriverTripHistoryRepository({
     required this.client,
     required this.driverId,
@@ -20,6 +21,8 @@ final class SupabaseDriverTripHistoryRepository
 
   static const _tripColumns =
       'id,driver_id,version,status,created_at,updated_at,pickup,destination';
+  static const _tripDetailsColumns =
+      '$_tripColumns,payment_method,currency,current_fare_fils';
   static const _maxPageSize = 50;
   static const _timeout = Duration(seconds: 15);
 
@@ -107,7 +110,7 @@ final class SupabaseDriverTripHistoryRepository
       final response = await _read(
         () => _pageRequest(limit: limit, cursor: cursor),
       );
-      if (response is! List || response.length > limit + 1) {
+      if (response.length > limit + 1) {
         _fail(DriverTripHistoryFailure.invalidResponse);
       }
       final hasMore = response.length > limit;
@@ -176,7 +179,7 @@ final class SupabaseDriverTripHistoryRepository
       final row = await _read(
           () => client
               .from('trips')
-              .select(_tripColumns)
+              .select(_tripDetailsColumns)
               .eq('id', tripId)
               .eq('driver_id', driverId)
               .maybeSingle(),
@@ -194,7 +197,7 @@ final class SupabaseDriverTripHistoryRepository
               .eq('trip_id', tripId)
               .order('sequence', ascending: true),
           preserveP0002: true);
-      if (rawStops is! List || rawStops.length > 3) {
+      if (rawStops.length > 3) {
         _fail(DriverTripHistoryFailure.invalidResponse);
       }
       final stops =
@@ -207,7 +210,7 @@ final class SupabaseDriverTripHistoryRepository
       final confirmedRow = await _read(
           () => client
               .from('trips')
-              .select(_tripColumns)
+              .select(_tripDetailsColumns)
               .eq('id', tripId)
               .eq('driver_id', driverId)
               .maybeSingle(),
@@ -229,6 +232,7 @@ final class SupabaseDriverTripHistoryRepository
         pickup: trip.pickup,
         destination: trip.destination,
         stops: stops,
+        cashFareFils: trip.cashFareFils,
       );
     } on DriverTripHistoryException {
       rethrow;
@@ -242,6 +246,96 @@ final class SupabaseDriverTripHistoryRepository
       if (!_authorized) _fail(DriverTripHistoryFailure.staleSession);
       _fail(DriverTripHistoryFailure.unavailable);
     }
+  }
+
+  @override
+  Future<DriverCashReceipt?> readCashReceipt(String tripId) async {
+    if (!isCanonicalTripId(tripId)) {
+      _fail(DriverTripHistoryFailure.invalidResponse);
+    }
+    await _verifyProfile();
+    final trip = await _read(() => client
+        .from('trips')
+        .select('id,driver_id,status,payment_method')
+        .eq('id', tripId)
+        .eq('driver_id', driverId)
+        .maybeSingle());
+    if (trip?['id'] != tripId ||
+        trip?['driver_id'] != driverId ||
+        trip?['status'] != 'completed' ||
+        trip?['payment_method'] != 'cash') {
+      return null;
+    }
+
+    try {
+      final result = await _read(
+        () => client.rpc('user_trip_receipt_summary',
+            params: {'target_trip_id': tripId}),
+        preserveP0002: true,
+      );
+      if (result is! List || result.length != 1) return null;
+      final row = result.single;
+      if (row is! Map ||
+          row['id'] is! String ||
+          !isCanonicalTripId(row['id'] as String) ||
+          row['trip_id'] != tripId ||
+          row['currency'] != 'JOD' ||
+          row['payment_method'] != 'cash' ||
+          row['amount_paid_fils'] is! int ||
+          (row['amount_paid_fils'] as int) < 0 ||
+          row['receipt_number'] is! String ||
+          (row['receipt_number'] as String).trim().isEmpty) {
+        _fail(DriverTripHistoryFailure.invalidResponse);
+      }
+      return DriverCashReceipt(
+        tripId: tripId,
+        number: (row['receipt_number'] as String).trim(),
+        amountFils: row['amount_paid_fils'] as int,
+        issuedAt: _timestamp(row['issued_at']),
+      );
+    } on PostgrestException catch (error) {
+      if (error.code == 'P0002') return null;
+      rethrow;
+    }
+  }
+
+  @override
+  Future<List<DriverCompletedCashTrip>> readCompletedCashPage(
+    DriverEarningsWindow window, {
+    String? afterTripId,
+  }) async {
+    if (afterTripId != null && !isCanonicalTripId(afterTripId)) {
+      _fail(DriverTripHistoryFailure.invalidResponse);
+    }
+    await _verifyProfile();
+    final rows = await _read(() async {
+      var query = client
+          .from('trips')
+          .select('$_tripColumns,completed_at,payment_method')
+          .eq('driver_id', driverId)
+          .eq('status', 'completed')
+          .eq('payment_method', 'cash')
+          .gte('completed_at', window.start.toIso8601String())
+          .lte('completed_at', window.asOf.toIso8601String());
+      if (afterTripId != null) query = query.gt('id', afterTripId);
+      return await query.order('id').limit(driverCashPageSize);
+    });
+    var previous = afterTripId;
+    final verified = <DriverCompletedCashTrip>[];
+    for (final row in rows) {
+      final trip = _parseTrip(row);
+      final completed = _timestamp(row['completed_at']);
+      if (trip.status != DriverTripLifecycleStatus.completed ||
+          row['payment_method'] != 'cash' ||
+          completed.isBefore(window.start) ||
+          completed.isAfter(window.asOf) ||
+          (previous != null && trip.tripId.compareTo(previous) <= 0)) {
+        _fail(DriverTripHistoryFailure.invalidResponse);
+      }
+      previous = trip.tripId;
+      verified.add(DriverCompletedCashTrip(trip, completed));
+    }
+    return verified;
   }
 
   DriverTripHistoryTrip _parseTrip(Object? value) {
@@ -261,6 +355,12 @@ final class SupabaseDriverTripHistoryRepository
         driverId: row['driver_id'] as String,
         version: row['version'] as int,
         status: DriverTripLifecycleStatus.fromBackendValue(status),
+        cashFareFils: row['payment_method'] == 'cash' &&
+                row['currency'] == 'JOD' &&
+                row['current_fare_fils'] is int &&
+                (row['current_fare_fils'] as int) >= 0
+            ? row['current_fare_fils'] as int
+            : null,
         createdAt: _timestamp(row['created_at']),
         updatedAt: _timestamp(row['updated_at']),
         pickup: _location(row['pickup']),

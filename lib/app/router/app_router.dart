@@ -1,3 +1,4 @@
+import 'package:ridex/features/driver_finance/driver_earnings_screen.dart';
 import 'package:ridex/features/driver_flow/presentation/screens/driver_trip_journey_screen.dart';
 import 'package:ridex/features/driver_flow/presentation/providers/driver_home_runtime.dart';
 import 'package:ridex/features/driver_flow/presentation/screens/controlled_driver_runtime_screen.dart';
@@ -318,6 +319,9 @@ final appRouterProvider = Provider<GoRouter>((ref) {
                 ? (state.extra! as DriverCompletionHandoff).tripId
                 : null,
           )),
+      GoRoute(
+          path: '/driver/earnings',
+          builder: (_, __) => const DriverEarningsScreen()),
       GoRoute(
           path: '/driver/completed',
           builder: (_, state) => DriverCompletionStatusScreen(

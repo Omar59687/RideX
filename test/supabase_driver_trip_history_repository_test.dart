@@ -9,6 +9,7 @@ import 'package:ridex/core/models/ride_role.dart';
 import 'package:ridex/core/providers/session_providers.dart';
 import 'package:ridex/core/repositories/supabase_driver_trip_history_repository.dart';
 import 'package:ridex/features/history/data/driver_trip_history_contract.dart';
+import 'package:ridex/features/history/data/driver_cash_records.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 const _driver = 'a8000000-0000-0000-0000-000000000001';
@@ -26,6 +27,7 @@ final class _Backend {
   Map<String, dynamic>? exactTrip;
   bool blocked = false;
   bool exactP0002 = false;
+  List<Map<String, dynamic>> receiptRows = [];
 
   Future<void> start() async {
     server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
@@ -44,16 +46,18 @@ final class _Backend {
       } else if (request.uri.path.endsWith('/trips')) {
         if (!tripsStarted.isCompleted) tripsStarted.complete();
         await tripBarrier?.future;
-        if (request.uri.queryParameters.containsKey('id') && exactP0002) {
+        if (request.uri.queryParameters['id']?.startsWith('eq.') == true && exactP0002) {
           request.response.statusCode = 404;
           response = {'code': 'P0002', 'message': 'hidden Trip'};
           request.response.write(jsonEncode(response));
           await request.response.close();
           return;
         }
-        response = request.uri.queryParameters.containsKey('id')
+        response = request.uri.queryParameters['id']?.startsWith('eq.') == true
             ? (exactTrip == null ? <Map<String, dynamic>>[] : [exactTrip!])
             : pageRows;
+      } else if (request.uri.path.endsWith('/rpc/user_trip_receipt_summary')) {
+        response = receiptRows;
       } else if (request.uri.path.endsWith('/trip_stops')) {
         response = [
           {
@@ -146,6 +150,50 @@ void main() {
         readSession: () => session,
         isCurrent: () => true,
       );
+
+  test('Cash receipt requires an owned completed Cash trip and matching RPC payload', () async {
+    backend.exactTrip = {
+      ..._trip(id: _trip1, driverId: _otherDriver, createdAt: '2026-12-18T07:00:00Z'),
+      'payment_method': 'cash',
+    };
+    expect(await repository().readCashReceipt(_trip1), isNull);
+    expect(backend.requests.where((request) => request.$1 == 'POST'), isEmpty);
+
+    backend.exactTrip!['driver_id'] = _driver;
+    backend.receiptRows = [{
+      'id': _trip2,
+      'trip_id': _trip2,
+      'receipt_number': 'RX-1',
+      'amount_paid_fils': 5201,
+      'currency': 'JOD',
+      'issued_at': '2026-12-18T07:20:00Z',
+      'payment_method': 'cash',
+    }];
+    await expectLater(repository().readCashReceipt(_trip1),
+        throwsA(isA<DriverTripHistoryException>()));
+    backend.receiptRows.single['trip_id'] = _trip1;
+    expect((await repository().readCashReceipt(_trip1))?.amountFils, 5201);
+  });
+
+  test('Cash earnings bounds paging by completion time, driver and UUID', () async {
+    backend.pageRows = [{
+      ..._trip(id: _trip2, driverId: _driver, createdAt: '2026-12-17T07:00:00Z'),
+      'completed_at': '2026-12-18T07:20:00Z',
+      'payment_method': 'cash',
+    }];
+    final window = DriverEarningsWindow(DriverEarningsPeriod.today, DateTime.utc(2026, 12, 18, 12));
+    final page = await repository().readCompletedCashPage(window, afterTripId: _trip1);
+    expect(page.single.trip.tripId, _trip2);
+    final filters = backend.requests.last.$2.queryParametersAll;
+    expect(filters['driver_id'], ['eq.$_driver']);
+    expect(filters['status'], ['eq.completed']);
+    expect(filters['payment_method'], ['eq.cash']);
+    expect(filters['id'], ['gt.$_trip1']);
+    expect(filters['completed_at'], [
+      'gte.2026-12-17T21:00:00.000Z',
+      'lte.2026-12-18T12:00:00.000Z',
+    ]);
+  });
 
   test('keyset pages use exact Driver filter and stable order', () async {
     const timestamp = '2026-11-28T10:00:00.000Z';
