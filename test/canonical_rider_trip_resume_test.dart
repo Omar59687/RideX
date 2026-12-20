@@ -78,7 +78,10 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('Trip state is canonically verified.'), findsOneWidget);
+      expect(
+          find.byKey(
+              const ValueKey('canonical-trip-verified-$riderTripIdFixture')),
+          findsOneWidget);
       expect(locationSource.watchCount, 1);
 
       // A backgrounded app can skip building the paused state, so no frame
@@ -93,7 +96,10 @@ void main() {
 
       expect(locationSource.watchCount, 2);
       expect(locationSource.activeSubscriptions, greaterThanOrEqualTo(1));
-      expect(find.text('Trip state is canonically verified.'), findsOneWidget);
+      expect(
+          find.byKey(
+              const ValueKey('canonical-trip-verified-$riderTripIdFixture')),
+          findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );

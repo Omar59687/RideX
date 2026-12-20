@@ -23,93 +23,122 @@ class WelcomeScreen extends StatelessWidget {
       backgroundColor: AppColors.iris500,
       body: SafeArea(
         bottom: false,
-        child: Column(
-          children: [
-            Expanded(
-              child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: AppSpacing.lg,
-                  vertical: AppSpacing.md,
-                ),
-                child: Column(
-                  children: [
-                    const Align(
-                      alignment: AlignmentDirectional.centerEnd,
-                      child: HeritageLanguagePill(inverted: true),
-                    ),
-                    const Spacer(),
-                    const RideXHeritageWordmark(
-                      fontSize: 44,
-                      inverted: true,
-                    ),
-                    const SizedBox(height: AppSpacing.sm),
-                    Text(
-                      l10n.splashTagline,
-                      style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                            color: Colors.white.withValues(alpha: 0.90),
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            return SingleChildScrollView(
+              child: ConstrainedBox(
+                constraints: BoxConstraints(minHeight: constraints.maxHeight),
+                child: IntrinsicHeight(
+                  child: Column(
+                    children: [
+                      Expanded(
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: AppSpacing.lg,
+                            vertical: AppSpacing.md,
                           ),
-                      textAlign: TextAlign.center,
-                    ),
-                    const Spacer(),
-                  ],
-                ),
-              ),
-            ),
-            Container(
-              width: double.infinity,
-              decoration: BoxDecoration(
-                color: panelBg,
-                borderRadius: const BorderRadius.vertical(
-                  top: Radius.circular(AppRadii.sheet + 4),
-                ),
-              ),
-              child: SafeArea(
-                top: false,
-                child: Center(
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 520),
-                    child: Padding(
-                      padding: const EdgeInsets.fromLTRB(
-                        AppSpacing.lg,
-                        AppSpacing.xl,
-                        AppSpacing.lg,
-                        AppSpacing.xl,
+                          child: Column(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              const Align(
+                                alignment: AlignmentDirectional.centerEnd,
+                                child: HeritageLanguagePill(inverted: true),
+                              ),
+                              Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  vertical: AppSpacing.lg,
+                                ),
+                                child: Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    const RideXHeritageWordmark(
+                                      fontSize: 44,
+                                      inverted: true,
+                                    ),
+                                    const SizedBox(height: AppSpacing.sm),
+                                    Text(
+                                      l10n.splashTagline,
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .bodyLarge
+                                          ?.copyWith(
+                                            color: Colors.white
+                                                .withValues(alpha: 0.90),
+                                          ),
+                                      textAlign: TextAlign.center,
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              const SizedBox.shrink(),
+                            ],
+                          ),
+                        ),
                       ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text(
-                            l10n.welcomeHeadline,
-                            style: Theme.of(context).textTheme.displaySmall,
+                      Container(
+                        width: double.infinity,
+                        decoration: BoxDecoration(
+                          color: panelBg,
+                          borderRadius: const BorderRadius.vertical(
+                            top: Radius.circular(AppRadii.sheet + 4),
                           ),
-                          const SizedBox(height: AppSpacing.xs),
-                          Text(
-                            l10n.welcomeSubtitle,
-                            style: Theme.of(context)
-                                .textTheme
-                                .bodyMedium
-                                ?.copyWith(color: colors.onSurfaceVariant),
+                        ),
+                        child: SafeArea(
+                          top: false,
+                          child: Center(
+                            child: ConstrainedBox(
+                              constraints: const BoxConstraints(maxWidth: 520),
+                              child: Padding(
+                                padding: const EdgeInsets.fromLTRB(
+                                  AppSpacing.lg,
+                                  AppSpacing.xl,
+                                  AppSpacing.lg,
+                                  AppSpacing.xl,
+                                ),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Text(
+                                      l10n.welcomeHeadline,
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .displaySmall,
+                                    ),
+                                    const SizedBox(height: AppSpacing.xs),
+                                    Text(
+                                      l10n.welcomeSubtitle,
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .bodyMedium
+                                          ?.copyWith(
+                                            color: colors.onSurfaceVariant,
+                                          ),
+                                    ),
+                                    const SizedBox(height: AppSpacing.xl),
+                                    AppButton(
+                                      label: l10n.signIn,
+                                      onPressed: () => context.go('/sign-in'),
+                                    ),
+                                    const SizedBox(height: AppSpacing.sm),
+                                    AppButton(
+                                      label: l10n.createAccount,
+                                      variant: AppButtonVariant.secondary,
+                                      onPressed: () => context.push('/sign-up'),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
                           ),
-                          const SizedBox(height: AppSpacing.xl),
-                          AppButton(
-                            label: l10n.signIn,
-                            onPressed: () => context.go('/sign-in'),
-                          ),
-                          const SizedBox(height: AppSpacing.sm),
-                          AppButton(
-                            label: l10n.createAccount,
-                            variant: AppButtonVariant.secondary,
-                            onPressed: () => context.push('/sign-up'),
-                          ),
-                        ],
+                        ),
                       ),
-                    ),
+                    ],
                   ),
                 ),
               ),
-            ),
-          ],
+            );
+          },
         ),
       ),
     );

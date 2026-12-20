@@ -5,6 +5,7 @@ import 'package:ridex/app/theme/app_spacing.dart';
 import 'package:ridex/core/models/session_status.dart';
 import 'package:ridex/core/providers/session_providers.dart';
 import 'package:ridex/core/widgets/ride_x_brand.dart';
+import 'package:ridex/features/onboarding/data/onboarding_preferences.dart';
 
 class SplashScreen extends ConsumerStatefulWidget {
   const SplashScreen({super.key});
@@ -20,9 +21,16 @@ class _SplashScreenState extends ConsumerState<SplashScreen> {
     ref.listenManual(sessionControllerProvider, (previous, next) {
       if (!mounted || next.status == SessionStatus.loading) return;
       if (next.status == SessionStatus.unauthenticated) {
-        context.go('/onboarding');
+        _routeUnauthenticated();
       }
     });
+  }
+
+  Future<void> _routeUnauthenticated() async {
+    final completed =
+        await ref.read(onboardingPreferencesProvider).isCompleted();
+    if (!mounted) return;
+    context.go(completed ? '/welcome' : '/onboarding');
   }
 
   @override

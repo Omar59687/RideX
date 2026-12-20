@@ -152,6 +152,7 @@ const _supabaseInfrastructureFiles = {
   'lib/core/services/places/supabase_place_service.dart',
   'lib/core/services/routes/supabase_route_service.dart',
   'lib/core/services/supabase/auth_service.dart',
+  'lib/core/services/supabase/password_recovery_service.dart',
   'lib/core/services/supabase/profile_service.dart',
   'lib/core/services/supabase/rider_avatar_repository.dart',
   'lib/features/p9_backend/supabase_notification_realtime.dart',

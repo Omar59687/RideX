@@ -14,6 +14,9 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Skip'));
       await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Sign in'));
+      await tester.tap(find.text('Sign in'));
+      await tester.pumpAndSettle();
       await tester.ensureVisible(find.text('Continue as Demo Rider'));
       await tester.tap(find.text('Continue as Demo Rider'));
       await tester.pumpAndSettle();
@@ -38,6 +41,9 @@ void main() {
     await tester.pumpAndSettle();
 
     await tester.tap(find.text('Skip'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Sign in'));
+    await tester.tap(find.text('Sign in'));
     await tester.pumpAndSettle();
     final demo = find.text('Continue as Demo Rider');
     await tester.ensureVisible(demo);

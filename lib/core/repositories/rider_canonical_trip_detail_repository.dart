@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:ridex/core/models/cash_payment.dart';
 import 'package:ridex/core/repositories/canonical_payment_repository.dart';
 import 'package:ridex/core/repositories/payment_repository.dart';
@@ -20,6 +21,16 @@ final class RiderCanonicalTripDetail {
     this.tripVersion,
     this.payment,
     this.receipt, {
+    this.receiptNumber,
+    this.receiptIssuedAt,
+  });
+
+  @visibleForTesting
+  const RiderCanonicalTripDetail.forTest({
+    required this.tripId,
+    required this.tripVersion,
+    required this.payment,
+    required this.receipt,
     this.receiptNumber,
     this.receiptIssuedAt,
   });

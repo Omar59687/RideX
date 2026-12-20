@@ -8,7 +8,9 @@ import 'package:ridex/app/theme/app_motion.dart';
 import 'package:ridex/core/providers/diagnostics_providers.dart';
 import 'package:ridex/core/services/diagnostics/app_error_reporter.dart';
 import 'package:ridex/core/providers/session_providers.dart';
+import 'package:ridex/core/services/supabase/password_recovery_service.dart';
 import 'package:ridex/features/auth/presentation/screens/forgot_password_screen.dart';
+import 'package:ridex/features/auth/presentation/screens/reset_password_screen.dart';
 import 'package:ridex/features/auth/presentation/screens/account_blocked_screen.dart';
 import 'package:ridex/features/auth/presentation/screens/admin_placeholder_screen.dart';
 import 'package:ridex/features/auth/presentation/screens/profile_error_screen.dart';
@@ -53,11 +55,20 @@ import 'package:ridex/features/p9_backend/p9_engagement_routes.dart';
 import 'package:ridex/core/models/ride_role.dart';
 
 final appRouterProvider = Provider<GoRouter>((ref) {
-  return GoRouter(
+  final router = GoRouter(
     initialLocation: '/',
     refreshListenable: RouterRefresh(ref),
-    redirect: (context, state) =>
-        redirectForSession(state, ref.read(sessionControllerProvider)),
+    redirect: (context, state) {
+      final session = ref.read(sessionControllerProvider);
+      final hasRecoveryAuthority = ref
+          .read(passwordRecoveryAuthorityProvider.notifier)
+          .hasValidAuthorityFor(session);
+      return redirectForSession(
+        state,
+        session,
+        hasVerifiedRecoveryAuthority: hasRecoveryAuthority,
+      );
+    },
     routes: [
       GoRoute(
           path: '/',
@@ -83,6 +94,10 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           path: '/forgot-password',
           name: RouteNames.forgotPassword,
           builder: (_, __) => const ForgotPasswordScreen()),
+      GoRoute(
+          path: '/reset-password',
+          name: RouteNames.resetPassword,
+          builder: (_, __) => const ResetPasswordScreen()),
       GoRoute(
         path: '/verify-otp',
         name: RouteNames.verifyOtp,
@@ -301,6 +316,20 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       errorReporter: ref.read(appErrorReporterProvider),
     ),
   );
+
+  ref.listen<VerifiedPasswordRecoveryContext?>(
+    passwordRecoveryAuthorityProvider,
+    (previous, next) {
+      if (next != null &&
+          previous?.sessionFingerprint != next.sessionFingerprint) {
+        router.go('/reset-password');
+      }
+    },
+  );
+  // Ensure the recovery authority listener is active for the router lifetime.
+  ref.read(passwordRecoveryAuthorityProvider);
+
+  return router;
 });
 
 class NavigationErrorScreen extends StatefulWidget {
@@ -372,6 +401,7 @@ String? _otpPhoneFromState(GoRouterState state) {
 class RouterRefresh extends ChangeNotifier {
   RouterRefresh(this.ref) {
     ref.listen(sessionControllerProvider, (_, __) => notifyListeners());
+    ref.listen(passwordRecoveryAuthorityProvider, (_, __) => notifyListeners());
   }
 
   final Ref ref;

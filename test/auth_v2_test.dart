@@ -128,6 +128,9 @@ void main() {
     await tester.ensureVisible(find.text('Skip'));
     await tester.tap(find.text('Skip'));
     await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Sign in'));
+    await tester.tap(find.text('Sign in'));
+    await tester.pumpAndSettle();
     await tester.ensureVisible(find.text('Phone'));
     await tester.tap(find.text('Phone'));
     await tester.pumpAndSettle();

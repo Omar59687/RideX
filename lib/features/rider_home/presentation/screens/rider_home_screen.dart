@@ -1,3 +1,4 @@
+import 'package:ridex/app/config/env_config.dart';
 import 'package:ridex/core/providers/rider_notification_preferences.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -8,7 +9,6 @@ import 'package:ridex/core/models/booking_draft.dart';
 import 'package:ridex/core/providers/location_providers.dart';
 import 'package:ridex/core/providers/place_providers.dart';
 import 'package:ridex/core/providers/session_providers.dart';
-import 'package:ridex/core/widgets/app_scaffold.dart';
 import 'package:ridex/core/widgets/ride_current_location_map.dart';
 import 'package:ridex/core/widgets/ride_x_bottom_navigation.dart';
 import 'package:ridex/features/p9_backend/p9_integration_providers.dart';
@@ -127,27 +127,30 @@ class _RiderHomeScreenState extends ConsumerState<RiderHomeScreen> {
     final userWork = savedPlacesState.places
         .where((p) => p.kind == SavedPlaceKind.work)
         .firstOrNull;
-    final savedPlaces = <RideLocation>[
-      userHome?.location ?? MockData.locations[0],
-      userWork?.location ?? MockData.locations[1],
+    final useDemoPlaces = !EnvConfig.hasBackendConfig;
+    final savedPlaces = <RideLocation?>[
+      userHome?.location ?? (useDemoPlaces ? MockData.locations[0] : null),
+      userWork?.location ?? (useDemoPlaces ? MockData.locations[1] : null),
     ];
-    final recentPlaces = MockData.locations.skip(1).take(2).toList();
+    final recentPlaces = useDemoPlaces
+        ? MockData.locations.skip(1).take(2).toList()
+        : ref.watch(riderRecentDestinationsProvider);
 
-    final homeScaffold = AppScaffold(
-      showBack: false,
-      useSafeArea: false,
+    final homeScaffold = Scaffold(
       backgroundColor: palette.bg,
-      padding: EdgeInsets.zero,
-      maxContentWidth: 440,
       bottomNavigationBar: const RideXBottomNavigation(currentIndex: 0),
       body: SafeArea(
         bottom: false,
-        child: SingleChildScrollView(
-          key: const ValueKey('rider-home-scroll'),
-          padding: const EdgeInsets.only(bottom: 24),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
+        child: Align(
+          alignment: Alignment.topCenter,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 440),
+            child: SingleChildScrollView(
+              key: const ValueKey('rider-home-scroll'),
+              padding: const EdgeInsets.only(bottom: 24),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
               if (p9Notifications != null)
                 ListenableBuilder(
                   listenable: p9Notifications,
@@ -171,7 +174,8 @@ class _RiderHomeScreenState extends ConsumerState<RiderHomeScreen> {
                 HomeMapHeader(
                   firstName: firstName,
                   pickup: booking.pickup,
-                  unreadCount: showBadge ? fallbackUnreadCount : 0,
+                  unreadCount:
+                      showBadge && useDemoPlaces ? fallbackUnreadCount : 0,
                   onNotifications: () => context.push('/notifications'),
                   onChangePickup: () => context.push('/rider/pickup'),
                   showCompactMap: false,
@@ -341,6 +345,8 @@ class _RiderHomeScreenState extends ConsumerState<RiderHomeScreen> {
                 ),
               ),
             ],
+          ),
+        ),
           ),
         ),
       ),

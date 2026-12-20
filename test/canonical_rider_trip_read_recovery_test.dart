@@ -57,10 +57,16 @@ void main() {
                 tripId: riderTripIdFixture,
                 bookingRequestId: riderBookingIdFixture))));
     await tester.pumpAndSettle();
-    expect(find.text('Trip ID: $riderTripIdFixture'), findsOneWidget);
+    expect(
+        find.byKey(
+            const ValueKey('canonical-trip-verified-$riderTripIdFixture')),
+        findsOneWidget);
     repository.emitDisconnected();
     await tester.pumpAndSettle();
-    expect(find.text('Trip ID: $riderTripIdFixture'), findsNothing);
+    expect(
+        find.byKey(
+            const ValueKey('canonical-trip-verified-$riderTripIdFixture')),
+        findsNothing);
     final read = Completer<RiderAssignedTrip?>();
     repository.pending = read;
     await tester.tap(find.text('Check Trip status'));
@@ -71,8 +77,11 @@ void main() {
     expect(repository.watchCount, 1);
     read.complete(riderAssignedTripFixture());
     await tester.pumpAndSettle();
-    expect(find.text('Trip state is canonically verified.'), findsOneWidget);
-    expect(find.text('Trip ID: $riderTripIdFixture'), findsOneWidget);
+    expect(find.text('Meet at pickup'), findsOneWidget);
+    expect(
+        find.byKey(
+            const ValueKey('canonical-trip-verified-$riderTripIdFixture')),
+        findsOneWidget);
     expect(repository.watchCount, 1);
     repository.pending = null;
     repository.tripLoadError = StateError('read failed');
@@ -80,7 +89,10 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Check Trip status'));
     await tester.pumpAndSettle();
-    expect(find.text('Trip ID: $riderTripIdFixture'), findsNothing);
+    expect(
+        find.byKey(
+            const ValueKey('canonical-trip-verified-$riderTripIdFixture')),
+        findsNothing);
     expect(find.text('Check Trip status'), findsOneWidget);
     await tester.pumpWidget(const SizedBox.shrink());
   });

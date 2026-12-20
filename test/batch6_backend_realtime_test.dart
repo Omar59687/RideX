@@ -80,7 +80,8 @@ class _FakeRemoteSavedPlacesRepo implements RemoteSavedPlacesRepository {
   }
 
   @override
-  Future<SavedPlace> upsert(String userId, SavedPlace place) async {
+  Future<SavedPlace> upsert(String userId, SavedPlace place,
+      {String? operationId}) async {
     if (undeployed) {
       throw const SavedPlacesBackendUnavailableException('PGRST202');
     }
@@ -101,12 +102,23 @@ class _FakeRemoteSavedPlacesRepo implements RemoteSavedPlacesRepository {
   }
 
   @override
-  Future<void> delete(String userId, String placeId) async {
+  Future<RemoteSavedPlaceDeleteOutcome> delete(
+    String userId,
+    String placeId, {
+    int? expectedRevision,
+    DateTime? expectedUpdatedAt,
+  }) async {
     if (undeployed) {
       throw const SavedPlacesBackendUnavailableException('PGRST202');
     }
     deleteCalls++;
-    store[userId]?.removeWhere((p) => p.id == placeId);
+    final list = store[userId];
+    if (list == null) return RemoteSavedPlaceDeleteOutcome.notFound;
+    final before = list.length;
+    list.removeWhere((p) => p.id == placeId);
+    return list.length < before
+        ? RemoteSavedPlaceDeleteOutcome.deleted
+        : RemoteSavedPlaceDeleteOutcome.notFound;
   }
 }
 
@@ -344,10 +356,11 @@ void main() {
       ];
 
       final afterSync = await hybrid.load(_riderA.id);
-      expect(hybrid.lastSyncMode, SavedPlacesSyncMode.synced);
-      // Merged: 1 Home (newer local), 1 Work (server), 1 Gym (local uploaded) -> 3 total, 0 duplicates
+      expect(hybrid.lastSyncMode, SavedPlacesSyncMode.pendingSync);
+      // A saved Home without a server revision cannot overwrite the server Home.
       expect(afterSync.length, 3);
-      expect(afterSync.where((p) => p.isHome).single.label, 'Home (Local Newer)');
+      expect(
+          afterSync.where((p) => p.isHome).single.label, 'Home (Old Server)');
       expect(afterSync.where((p) => p.isWork).single.label, 'Work');
       expect(afterSync.any((p) => p.label == 'Gym'), isTrue);
       // Local-only Gym was uploaded to server
@@ -404,7 +417,8 @@ void main() {
       sub.emitChange();
       await Future<void>.delayed(const Duration(milliseconds: 20));
 
-      expect(controller.notifications.map((e) => e.id).toList(), ['n-2', 'n-1']);
+      expect(
+          controller.notifications.map((e) => e.id).toList(), ['n-2', 'n-1']);
       expect(controller.totalUnreadCount, 2);
 
       // Transient connectivity error during silent refresh preserves ready UI
@@ -428,7 +442,8 @@ void main() {
   });
 
   group('SQL Migration Contract Checks (Local Files)', () {
-    test('20261219120000_p9_y06_rider_saved_places.sql contains required security & concurrency guards',
+    test(
+        '20261219120000_p9_y06_rider_saved_places.sql contains required security & concurrency guards',
         () {
       final sql = File(
         'supabase/migrations/20261219120000_p9_y06_rider_saved_places.sql',
@@ -445,14 +460,19 @@ void main() {
       expect(sql, contains('public.rider_delete_saved_place'));
     });
 
-    test('20261219120500_p9_y07_notifications_realtime_publication.sql configures publication safely',
+    test(
+        '20261219120500_p9_y07_notifications_realtime_publication.sql configures publication safely',
         () {
       final sql = File(
         'supabase/migrations/20261219120500_p9_y07_notifications_realtime_publication.sql',
       ).readAsStringSync();
 
-      expect(sql, contains('alter table public.notifications replica identity full'));
-      expect(sql, contains('alter publication supabase_realtime add table public.notifications'));
+      expect(sql,
+          contains('alter table public.notifications replica identity full'));
+      expect(
+          sql,
+          contains(
+              'alter publication supabase_realtime add table public.notifications'));
     });
   });
 }

@@ -13,7 +13,7 @@ class SavedRecentPlaces extends StatelessWidget {
   });
 
   final List<RideLocation> locations;
-  final List<RideLocation>? savedPlaces;
+  final List<RideLocation?>? savedPlaces;
   final ValueChanged<RideLocation> onPlaceTap;
   final VoidCallback onViewAll;
 
@@ -35,76 +35,81 @@ class SavedRecentPlaces extends StatelessWidget {
       color: palette.ink,
     );
 
+    final hasSavedPlaces = places.any((place) => place != null);
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Padding(
-          padding: const EdgeInsets.only(top: 14, bottom: 8),
-          child: Text(
-            l10n.yourPlaces,
-            style: sectionHeadingStyle,
+        if (hasSavedPlaces) ...[
+          Padding(
+            padding: const EdgeInsets.only(top: 14, bottom: 8),
+            child: Text(
+              l10n.yourPlaces,
+              style: sectionHeadingStyle,
+            ),
           ),
-        ),
-        if (places.isNotEmpty)
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              for (var i = 0; i < places.length; i++) ...[
-                if (i > 0) const SizedBox(width: 11),
-                Expanded(
-                  child: _SavedPlaceTile(
-                    key: ValueKey(
-                      i == 0
-                          ? 'rider-home-place-home'
-                          : 'rider-home-place-work',
+              for (var i = 0; i < places.length; i++)
+                if (places[i] case final place?) ...[
+                  if (i > 0 && places.first != null) const SizedBox(width: 11),
+                  Expanded(
+                    child: _SavedPlaceTile(
+                      key: ValueKey(
+                        i == 0
+                            ? 'rider-home-place-home'
+                            : 'rider-home-place-work',
+                      ),
+                      icon: i == 0
+                          ? Icons.home_outlined
+                          : Icons.work_outline_rounded,
+                      title: i == 0 ? l10n.placeHome : l10n.placeWork,
+                      subtitle: localizedLocationAddress(place, locale),
+                      onTap: () => onPlaceTap(place),
+                      palette: palette,
                     ),
-                    icon: i == 0
-                        ? Icons.home_outlined
-                        : Icons.work_outline_rounded,
-                    title: i == 0 ? l10n.placeHome : l10n.placeWork,
-                    subtitle: localizedLocationAddress(places[i], locale),
-                    onTap: () => onPlaceTap(places[i]),
-                    palette: palette,
                   ),
-                ),
-              ],
+                ],
             ],
           ),
-        Padding(
-          padding: const EdgeInsets.only(top: 14, bottom: 6),
-          child: SizedBox(
-            width: double.infinity,
-            child: Wrap(
-              alignment: WrapAlignment.spaceBetween,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              spacing: 10,
-              children: [
-                Text(
-                  l10n.recentDestinations,
-                  style: sectionHeadingStyle,
-                ),
-                InkWell(
-                  key: const ValueKey('rider-home-see-all'),
-                  onTap: onViewAll,
-                  borderRadius: BorderRadius.circular(8),
-                  child: Padding(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 2, vertical: 6),
-                    child: Text(
-                      l10n.viewAll,
-                      style: theme.textTheme.labelLarge?.copyWith(
-                        fontSize: 13.5,
-                        fontWeight: FontWeight.w600,
-                        letterSpacing: 0,
-                        color: palette.iris,
+        ],
+        if (recent.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: 14, bottom: 6),
+            child: SizedBox(
+              width: double.infinity,
+              child: Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: 10,
+                children: [
+                  Text(
+                    l10n.recentDestinations,
+                    style: sectionHeadingStyle,
+                  ),
+                  InkWell(
+                    key: const ValueKey('rider-home-see-all'),
+                    onTap: onViewAll,
+                    borderRadius: BorderRadius.circular(8),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 2, vertical: 6),
+                      child: Text(
+                        l10n.viewAll,
+                        style: theme.textTheme.labelLarge?.copyWith(
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w600,
+                          letterSpacing: 0,
+                          color: palette.iris,
+                        ),
                       ),
                     ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
-        ),
         for (final location in recent)
           _RecentDestinationRow(
             title: localizedLocationLabel(location, locale),

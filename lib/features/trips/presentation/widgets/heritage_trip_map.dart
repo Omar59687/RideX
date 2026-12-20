@@ -4,13 +4,94 @@ import 'package:flutter/material.dart';
 import 'package:ridex/core/models/location_point.dart';
 import 'package:ridex/features/rider_home/presentation/widgets/heritage_home_tokens.dart';
 
+/// Deterministic aspect-preserving geographic-to-viewport projector shared by
+/// pickup, destination, intermediate stops, driver position, rider GPS, and
+/// sourced route geometry so every marker uses the exact same transformation.
+class HeritageGeoProjector {
+  HeritageGeoProjector._({
+    required this.hasCoordinates,
+    required this.viewport,
+    required double centerLat,
+    required double centerLng,
+    required double cosCenterLat,
+    required double scale,
+  })  : _centerLat = centerLat,
+        _centerLng = centerLng,
+        _cosCenterLat = cosCenterLat,
+        _scale = scale;
+
+  factory HeritageGeoProjector.fromPoints({
+    required Iterable<LocationPoint> points,
+    required Rect viewport,
+    double minSpanDegrees = 0.008,
+  }) {
+    final list = points.toList(growable: false);
+    if (list.isEmpty || viewport.isEmpty) {
+      return HeritageGeoProjector._(
+        hasCoordinates: false,
+        viewport: viewport,
+        centerLat: 0,
+        centerLng: 0,
+        cosCenterLat: 1,
+        scale: 1,
+      );
+    }
+
+    var minLat = list.first.latitude;
+    var maxLat = list.first.latitude;
+    var minLng = list.first.longitude;
+    var maxLng = list.first.longitude;
+    for (final pt in list.skip(1)) {
+      if (pt.latitude < minLat) minLat = pt.latitude;
+      if (pt.latitude > maxLat) maxLat = pt.latitude;
+      if (pt.longitude < minLng) minLng = pt.longitude;
+      if (pt.longitude > maxLng) maxLng = pt.longitude;
+    }
+
+    final centerLat = (minLat + maxLat) / 2.0;
+    final centerLng = (minLng + maxLng) / 2.0;
+    final cosCenterLat =
+        math.cos(centerLat * math.pi / 180.0).abs().clamp(0.1, 1.0);
+
+    final spanX = math.max((maxLng - minLng) * cosCenterLat, minSpanDegrees);
+    final spanY = math.max(maxLat - minLat, minSpanDegrees);
+    final scale = math.min(viewport.width / spanX, viewport.height / spanY);
+
+    return HeritageGeoProjector._(
+      hasCoordinates: true,
+      viewport: viewport,
+      centerLat: centerLat,
+      centerLng: centerLng,
+      cosCenterLat: cosCenterLat,
+      scale: scale,
+    );
+  }
+
+  final bool hasCoordinates;
+  final Rect viewport;
+  final double _centerLat;
+  final double _centerLng;
+  final double _cosCenterLat;
+  final double _scale;
+
+  /// Projects a geographic [point] into [viewport] coordinates (north is up).
+  Offset project(LocationPoint point) {
+    final dx = (point.longitude - _centerLng) * _cosCenterLat * _scale;
+    final dy = -(point.latitude - _centerLat) * _scale;
+    return Offset(
+      viewport.center.dx + dx,
+      viewport.center.dy + dy,
+    );
+  }
+}
+
 /// Offline Heritage Amman map fallback for Driver Arrival and Active Trip.
 ///
 /// Faithfully translates `renderArrivalMapSvg()` from approved prototype
-/// checkpoint `4badc883599cb092c8fce4782f16a975bceccf98` while framing all
-/// active route markers (driver car, route polyline, coral pickup / aqua
-/// destination, numbered stops, and independent blue rider GPS dot) strictly
-/// above [bottomSheetFraction] so nothing is obscured by the sheet.
+/// checkpoint `4badc883599cb092c8fce4782f16a975bceccf98` while projecting
+/// verified geographic coordinates (pickup, destination, stops, driver, rider
+/// GPS, and sourced route geometry) through a single shared
+/// [HeritageGeoProjector] strictly above [bottomSheetFraction].
 ///
 /// Strictly an offline fallback when Google Maps is unavailable. Supports
 /// pinch-to-zoom and panning via [InteractiveViewer] (no +/− zoom buttons).
@@ -19,6 +100,8 @@ class HeritageTripMap extends StatefulWidget {
     super.key,
     required this.isEnRoute,
     this.stopCount = 0,
+    this.stopPoints = const <LocationPoint>[],
+    this.routeGeometry,
     this.pickupPoint,
     this.destinationPoint,
     this.driverPoint,
@@ -30,6 +113,11 @@ class HeritageTripMap extends StatefulWidget {
 
   final bool isEnRoute;
   final int stopCount;
+  final List<LocationPoint> stopPoints;
+
+  /// Actual sourced route polyline geometry. When null or fewer than 2 points,
+  /// no fabricated route polyline is rendered.
+  final List<LocationPoint>? routeGeometry;
   final LocationPoint? pickupPoint;
   final LocationPoint? destinationPoint;
   final LocationPoint? driverPoint;
@@ -37,6 +125,47 @@ class HeritageTripMap extends StatefulWidget {
   final LocationPoint? currentLocation;
   final double bottomSheetFraction;
   final int recenterTrigger;
+
+  /// Exposes the exact geographic projection used by the fallback painter so
+  /// layout calculations and tests share the same coordinate transform.
+  static HeritageGeoProjector buildProjector({
+    required Size canvasSize,
+    required double bottomSheetFraction,
+    LocationPoint? pickupPoint,
+    LocationPoint? destinationPoint,
+    List<LocationPoint> stopPoints = const <LocationPoint>[],
+    LocationPoint? driverPoint,
+    LocationPoint? currentLocation,
+    List<LocationPoint>? routeGeometry,
+  }) {
+    const vbW = 390.0;
+    const vbH = 460.0;
+    final visibleH = canvasSize.height * (1.0 - bottomSheetFraction);
+    final scale = math.min(canvasSize.width / vbW, visibleH / vbH);
+    final dx = (canvasSize.width - vbW * scale) / 2;
+    final dy = (visibleH - vbH * scale) / 2;
+
+    const viewBoxContentRect = Rect.fromLTRB(44, 76, 346, 396);
+    final screenViewport = Rect.fromLTRB(
+      dx + viewBoxContentRect.left * scale,
+      dy + viewBoxContentRect.top * scale,
+      dx + viewBoxContentRect.right * scale,
+      dy + viewBoxContentRect.bottom * scale,
+    );
+
+    final anchors = <LocationPoint>[
+      if (pickupPoint != null) pickupPoint,
+      if (destinationPoint != null) destinationPoint,
+      ...stopPoints,
+      if (driverPoint != null) driverPoint,
+      if (currentLocation != null) currentLocation,
+      if (routeGeometry != null) ...routeGeometry,
+    ];
+    return HeritageGeoProjector.fromPoints(
+      points: anchors,
+      viewport: screenViewport,
+    );
+  }
 
   @override
   State<HeritageTripMap> createState() => _HeritageTripMapState();
@@ -91,6 +220,8 @@ class _HeritageTripMapState extends State<HeritageTripMap> {
                 isArabic: isArabic,
                 isEnRoute: widget.isEnRoute,
                 stopCount: widget.stopCount,
+                stopPoints: widget.stopPoints,
+                routeGeometry: widget.routeGeometry,
                 pickupPoint: widget.pickupPoint,
                 destinationPoint: widget.destinationPoint,
                 driverPoint: widget.driverPoint != null
@@ -119,6 +250,8 @@ class _HeritageTripMapPainter extends CustomPainter {
     required this.isArabic,
     required this.isEnRoute,
     required this.stopCount,
+    required this.stopPoints,
+    required this.routeGeometry,
     required this.pickupPoint,
     required this.destinationPoint,
     required this.driverPoint,
@@ -132,6 +265,8 @@ class _HeritageTripMapPainter extends CustomPainter {
   final bool isArabic;
   final bool isEnRoute;
   final int stopCount;
+  final List<LocationPoint> stopPoints;
+  final List<LocationPoint>? routeGeometry;
   final LocationPoint? pickupPoint;
   final LocationPoint? destinationPoint;
   final LocationPoint? driverPoint;
@@ -341,59 +476,59 @@ class _HeritageTripMapPainter extends CustomPainter {
       12,
     );
 
-    if (!isEnRoute) {
-      // DRIVER ARRIVAL: Exact prototype path from approaching driver car to coral pickup pin
-      final pickupPos = p(54, 368);
-      final waypoints = [
-        pickupPos,
-        p(94, 326),
-        p(148, 304),
-        p(226, 278),
-        p(276, 232),
-        p(342, 160),
-      ];
-      final carPos = waypoints.last;
+    // Shared geographic projection for all markers and sourced route geometry
+    // within the visible map viewport above the bottom sheet.
+    const geoViewport = Rect.fromLTRB(44, 76, 346, 396);
+    final geoAnchors = <LocationPoint>[
+      if (pickupPoint != null) pickupPoint!,
+      if (destinationPoint != null) destinationPoint!,
+      ...stopPoints,
+      if (driverPoint != null) driverPoint!,
+      if (currentLocation != null) currentLocation!,
+      if (routeGeometry != null) ...routeGeometry!,
+    ];
+    final projector = HeritageGeoProjector.fromPoints(
+      points: geoAnchors,
+      viewport: geoViewport,
+    );
 
-      _drawIrisRoute(canvas, waypoints);
-
-      // Independent blue rider GPS indicator (offset when currentLocation differs from pickup!)
-      if (currentLocation != null) {
-        final gpsPos = _independentGpsOffset(
-          anchor: pickupPos,
-          referencePoint: pickupPoint,
-          gpsPoint: currentLocation!,
-          sx: sx,
-          sy: sy,
-        );
-        _drawBlueGpsDot(canvas, gpsPos);
+    if (projector.hasCoordinates) {
+      // Draw route geometry ONLY when backed by actual sourced route points.
+      // Never fabricate a decorative driver-to-pickup or active-trip polyline.
+      if (routeGeometry != null && routeGeometry!.length >= 2) {
+        final projectedRoute =
+            routeGeometry!.map(projector.project).toList(growable: false);
+        _drawIrisRoute(canvas, projectedRoute);
       }
 
-      // Coral pickup pin
-      _drawPin(canvas, pickupPos, palette.coral, haloColor: palette.iris);
+      // Independent blue rider GPS dot projected in the exact same coordinate space.
+      if (currentLocation != null) {
+        _drawBlueGpsDot(canvas, projector.project(currentLocation!));
+      }
 
-      // Top-down driver vehicle marker on top of polyline
-      final heading = driverHeadingDegrees ?? -142.0;
-      _drawTopDownCar(canvas, carPos, heading * math.pi / 180.0);
-    } else {
-      // ACTIVE TRIP: Exact prototype route from driver car -> stops -> Aqua destination pin
-      final carPos = p(48, 386);
-      final destPos = p(186, 120);
-      final waypoints = [
-        carPos,
-        p(102, 328),
-        p(184, 294),
-        p(250, 248),
-        p(228, 178),
-        p(148, 146),
-        destPos,
-      ];
+      // Coral pickup pin (arrival or when pickup coordinate is supplied).
+      if (pickupPoint != null) {
+        _drawPin(
+          canvas,
+          projector.project(pickupPoint!),
+          palette.coral,
+          haloColor: palette.iris,
+        );
+      }
 
-      _drawIrisRoute(canvas, waypoints);
+      // Aqua destination pin (en route or when destination coordinate is supplied).
+      if (destinationPoint != null && (isEnRoute || pickupPoint == null)) {
+        _drawPin(
+          canvas,
+          projector.project(destinationPoint!),
+          palette.aqua,
+          haloColor: palette.aqua,
+        );
+      }
 
-      // Intermediate numbered stop markers
-      final stopCoords = [p(184, 294), p(250, 248), p(228, 178)];
-      for (var i = 0; i < stopCount && i < stopCoords.length; i++) {
-        final sp = stopCoords[i];
+      // Intermediate numbered stops using actual projected stop coordinates.
+      for (var i = 0; i < stopPoints.length; i++) {
+        final sp = projector.project(stopPoints[i]);
         canvas.drawCircle(sp, 11.5, Paint()..color = palette.surface);
         canvas.drawCircle(
           sp,
@@ -417,49 +552,16 @@ class _HeritageTripMapPainter extends CustomPainter {
         tp.paint(canvas, sp - Offset(tp.width / 2, tp.height / 2));
       }
 
-      // Independent blue rider GPS dot
-      if (currentLocation != null) {
-        final gpsPos = _independentGpsOffset(
-          anchor: carPos + const Offset(28, -14),
-          referencePoint: pickupPoint,
-          gpsPoint: currentLocation!,
-          sx: sx,
-          sy: sy,
-        );
-        _drawBlueGpsDot(canvas, gpsPos);
+      // Verified top-down driver vehicle marker ONLY when a verified driverPoint
+      // is supplied — projected from its actual geographic coordinates.
+      if (driverPoint != null) {
+        final carPos = projector.project(driverPoint!);
+        final heading = driverHeadingDegrees ?? (isEnRoute ? -35.0 : -142.0);
+        _drawTopDownCar(canvas, carPos, heading * math.pi / 180.0);
       }
-
-      // Aqua destination pin
-      _drawPin(canvas, destPos, palette.aqua, haloColor: palette.aqua);
-
-      // Top-down driver car marker above polyline
-      final heading = driverHeadingDegrees ?? -35.0;
-      _drawTopDownCar(canvas, carPos, heading * math.pi / 180.0);
     }
 
     canvas.restore();
-  }
-
-  /// Computes an independent screen offset for the rider's actual GPS marker
-  /// relative to [anchor] so moving or separating pickup vs GPS coordinates
-  /// clearly separates the two markers without fabricating coordinates.
-  Offset _independentGpsOffset({
-    required Offset anchor,
-    required LocationPoint? referencePoint,
-    required LocationPoint gpsPoint,
-    required double sx,
-    required double sy,
-  }) {
-    if (referencePoint == null) return anchor + const Offset(0, 8);
-    final dLat = gpsPoint.latitude - referencePoint.latitude;
-    final dLng = gpsPoint.longitude - referencePoint.longitude;
-    if (dLat.abs() < 0.00005 && dLng.abs() < 0.00005) {
-      // Co-located: keep blue GPS dot visibly anchored at the pin base
-      return anchor + const Offset(0, 4);
-    }
-    final dx = (dLng * 18000.0).clamp(-70.0, 90.0) * sx;
-    final dy = (-dLat * 18000.0).clamp(-70.0, 50.0) * sy;
-    return anchor + Offset(dx, dy);
   }
 
   void _drawIrisRoute(Canvas canvas, List<Offset> pts) {
@@ -639,6 +741,8 @@ class _HeritageTripMapPainter extends CustomPainter {
         oldDelegate.isArabic != isArabic ||
         oldDelegate.isEnRoute != isEnRoute ||
         oldDelegate.stopCount != stopCount ||
+        oldDelegate.stopPoints != stopPoints ||
+        oldDelegate.routeGeometry != routeGeometry ||
         oldDelegate.pickupPoint != pickupPoint ||
         oldDelegate.destinationPoint != destinationPoint ||
         oldDelegate.driverPoint != driverPoint ||

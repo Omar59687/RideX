@@ -1,10 +1,12 @@
 import 'package:go_router/go_router.dart';
+import 'package:ridex/app/config/env_config.dart';
 import 'package:ridex/core/models/ride_role.dart';
 import 'package:ridex/core/models/session_status.dart';
 import 'package:ridex/core/providers/session_providers.dart';
 
 enum _RoutePolicy {
   public,
+  passwordRecovery,
   rider,
   driver,
   admin,
@@ -15,12 +17,33 @@ enum _RoutePolicy {
   unknown,
 }
 
-String? redirectForSession(GoRouterState state, SessionState session) {
-  return redirectForLocation(state.matchedLocation, session);
+String? redirectForSession(
+  GoRouterState state,
+  SessionState session, {
+  bool hasVerifiedRecoveryAuthority = false,
+}) {
+  return redirectForLocation(
+    state.matchedLocation,
+    session,
+    hasVerifiedRecoveryAuthority: hasVerifiedRecoveryAuthority,
+  );
 }
 
-String? redirectForLocation(String location, SessionState session) {
+String? redirectForLocation(
+  String location,
+  SessionState session, {
+  bool? backendConfigured,
+  bool hasVerifiedRecoveryAuthority = false,
+}) {
   final policy = _policyForLocation(location);
+
+  if (policy == _RoutePolicy.passwordRecovery) {
+    if (hasVerifiedRecoveryAuthority) return null;
+    if (session.status == SessionStatus.authenticated && session.role != null) {
+      return locationForRole(session.role!);
+    }
+    return '/sign-in';
+  }
 
   if (session.status == SessionStatus.loading) {
     // Keep public auth forms mounted during a submission so errors can render.
@@ -50,8 +73,20 @@ String? redirectForLocation(String location, SessionState session) {
   if (role == null) return '/profile-error';
   final home = locationForRole(role);
 
+  if (role == RideRole.rider &&
+      (backendConfigured ?? EnvConfig.hasBackendConfig)) {
+    if (location == '/notifications') return '/rider/notifications';
+    if (location == '/rider/searching' || location == '/rider/trip') {
+      return home;
+    }
+    if (location == '/rider/completed' || location == '/rider/rating') {
+      return '/history';
+    }
+  }
+
   return switch (policy) {
     _RoutePolicy.public ||
+    _RoutePolicy.passwordRecovery ||
     _RoutePolicy.applicationStatus ||
     _RoutePolicy.blocked ||
     _RoutePolicy.profileError ||
@@ -65,6 +100,7 @@ String? redirectForLocation(String location, SessionState session) {
 }
 
 _RoutePolicy _policyForLocation(String location) {
+  if (location == '/reset-password') return _RoutePolicy.passwordRecovery;
   if (_publicLocations.contains(location)) return _RoutePolicy.public;
   if (_riderLocations.contains(location)) return _RoutePolicy.rider;
   if (_driverLocations.contains(location)) return _RoutePolicy.driver;

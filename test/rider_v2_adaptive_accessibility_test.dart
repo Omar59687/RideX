@@ -1,3 +1,4 @@
+import 'package:ridex/features/rider_home/data/saved_places_repository.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -91,6 +92,9 @@ void main() {
 
     await tester.ensureVisible(find.text('Skip'));
     await tester.tap(find.text('Skip'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Sign in'));
+    await tester.tap(find.text('Sign in'));
     await tester.pumpAndSettle();
     await tester.ensureVisible(find.text('Continue as Demo Rider'));
     await tester.tap(find.text('Continue as Demo Rider'));
@@ -187,6 +191,9 @@ void main() {
       await tester.ensureVisible(find.text('Skip'));
       await tester.tap(find.text('Skip'));
       await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Sign in'));
+      await tester.tap(find.text('Sign in'));
+      await tester.pumpAndSettle();
       await tester.ensureVisible(find.text('Continue as Demo Rider'));
       await tester.tap(find.text('Continue as Demo Rider'));
       await tester.pumpAndSettle();
@@ -210,6 +217,9 @@ void main() {
 
     await tester.ensureVisible(find.text('Skip'));
     await tester.tap(find.text('Skip'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Sign in'));
+    await tester.tap(find.text('Sign in'));
     await tester.pumpAndSettle();
     await tester.ensureVisible(find.widgetWithText(ElevatedButton, 'Sign in'));
     expect(tester.takeException(), isNull, reason: 'authentication at 2x text');
@@ -241,6 +251,9 @@ void main() {
       await tester.ensureVisible(find.text('Skip'));
       await tester.tap(find.text('Skip'));
       await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Sign in'));
+      await tester.tap(find.text('Sign in'));
+      await tester.pumpAndSettle();
       await tester.ensureVisible(find.text('Continue as Demo Rider'));
       await tester.tap(find.text('Continue as Demo Rider'));
       await tester.pumpAndSettle();
@@ -265,12 +278,17 @@ void main() {
     addTearDown(
       tester.platformDispatcher.clearPlatformBrightnessTestValue,
     );
-    await tester.pumpWidget(buildTestApp());
+    await tester.pumpWidget(buildTestApp(overrides: [
+      savedPlacesStorageProvider.overrideWithValue(MemorySavedPlacesStorage()),
+    ]));
     await tester.pump(const Duration(milliseconds: 950));
     await tester.pumpAndSettle();
 
     await tester.ensureVisible(find.text('Skip'));
     await tester.tap(find.text('Skip'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Sign in'));
+    await tester.tap(find.text('Sign in'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Continue as Demo Rider'));
     await tester.pumpAndSettle();

@@ -63,8 +63,10 @@ class _Batch5FakeHistory implements RiderHistorySummaryReader {
       tripId: _tripCompletedId,
       version: 2,
       status: DriverTripLifecycleStatus.completed,
-      createdAt: DateTime.utc(2026, 12, 18, 7, 24),
-      completedAt: DateTime.utc(2026, 12, 18, 7, 45),
+      createdAt: DateTime.now()
+          .toUtc()
+          .subtract(const Duration(days: 1, minutes: 21)),
+      completedAt: DateTime.now().toUtc().subtract(const Duration(days: 1)),
       paymentId: 'b5200000-0000-0000-0000-000000000001',
       paymentVersion: 1,
       paymentMethod: PaymentMethod.cash,

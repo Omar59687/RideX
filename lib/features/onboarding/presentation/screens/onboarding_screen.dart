@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:ridex/app/l10n/l10n_extensions.dart';
 import 'package:ridex/app/theme/app_colors.dart';
@@ -9,15 +10,16 @@ import 'package:ridex/app/theme/app_radii.dart';
 import 'package:ridex/app/theme/app_spacing.dart';
 import 'package:ridex/core/widgets/app_button.dart';
 import 'package:ridex/core/widgets/ride_x_brand.dart';
+import 'package:ridex/features/onboarding/data/onboarding_preferences.dart';
 
-class OnboardingScreen extends StatefulWidget {
+class OnboardingScreen extends ConsumerStatefulWidget {
   const OnboardingScreen({super.key});
 
   @override
-  State<OnboardingScreen> createState() => _OnboardingScreenState();
+  ConsumerState<OnboardingScreen> createState() => _OnboardingScreenState();
 }
 
-class _OnboardingScreenState extends State<OnboardingScreen> {
+class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
   final PageController _pageController = PageController();
   int _index = 0;
 
@@ -27,9 +29,16 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     super.dispose();
   }
 
+  Future<void> _completeOnboarding() async {
+    await ref.read(onboardingPreferencesProvider).markCompleted();
+    if (mounted) {
+      context.go('/welcome');
+    }
+  }
+
   void _advance(int slideCount) {
     if (_index >= slideCount - 1) {
-      context.go('/sign-in');
+      _completeOnboarding();
       return;
     }
     final next = _index + 1;
@@ -114,7 +123,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                               ),
                               const SizedBox(width: AppSpacing.sm),
                               TextButton(
-                                onPressed: () => context.go('/sign-in'),
+                                onPressed: _completeOnboarding,
                                 child: Text(l10n.skip),
                               ),
                             ],

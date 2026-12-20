@@ -57,3 +57,20 @@ The full Flutter run recorded 3,404 passes, 6 skips, and 6 failures. The
 same six failures reproduced on the pre-Batch 7 commit `4ffc69e`. The
 `pre-batch7-regression-baseline.log` and `pre-batch7-dark-mode-baseline.log`
 files identify those failures.
+
+## Rider Phase A & Targeted QA Corrections
+
+See [Rider production routes](RIDER_PRODUCTION_ROUTE_MATRIX.md) for local
+routing, repository, ownership, and feature-gate verification.
+
+Completed locally on `feature/heritage-integration` (uncommitted, awaiting QA sign-off):
+- Heritage visual parity integrated directly on canonical production routes (`/rider/confirmation`, `/rider/cash-searching`, `/rider/canonical-trip` arrival/active/completed, `/rider/rating/:tripId`, `/rider/canonical-payment`, `/rider/payment-status/:tripId`, `/rider/payment-method`) with Arabic RTL localization.
+- Fixed Account capture fixture root cause (`profileRepositoryProvider` + `riderCompletedRideCountProvider`) and verified loading, error, retry, and populated states.
+- Enforced driver location freshness (45s), trip/driver/rider ownership, hidden unverified driver markers on `HeritageTripMap` and `CanonicalRiderTripScreen`, and honest ETA distinction (never reusing booked passenger trip duration as live driver-to-pickup ETA).
+- Fixed Saved Places offline deletion resurrection with durable account-scoped deletion tombstones (`PendingSavedPlaceDeletionsStorage`).
+- Fixed Onboarding → Welcome flow, returning-user onboarding persistence, `/reset-password` recovery landing & `AuthChangeEvent.passwordRecovery` routing, and strict separation of Recent destinations from unrelated Saved Places.
+
+Remaining hosted / live verification dependencies:
+- Keep `RIDEX_ENABLE_CASH_MATCHING_INTEGRATION` off by default until hosted acceptance passes.
+- Configure and verify hosted Supabase password recovery redirect URLs (`AuthChangeEvent.passwordRecovery` deep-link delivery).
+- Deploy prepared migrations (`y06`–`y09`) and verify live Google Maps/Places/GPS, live driver-to-pickup ETA routing, foreground Realtime notifications, cross-device Saved Places sync, and private avatars only after explicit authorization.

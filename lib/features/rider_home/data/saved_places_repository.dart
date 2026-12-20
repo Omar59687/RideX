@@ -36,6 +36,7 @@ class SavedPlace extends Equatable {
     required this.kind,
     required this.location,
     required this.updatedAt,
+    this.serverRevision = 0,
   });
 
   final String id;
@@ -43,6 +44,12 @@ class SavedPlace extends Equatable {
   final SavedPlaceKind kind;
   final RideLocation location;
   final DateTime updatedAt;
+
+  /// Server-controlled monotonic revision counter used for optimistic
+  /// concurrency on atomic conditional deletes and conflict reconciliation.
+  /// `0` indicates a local-only record that has not yet been assigned a server
+  /// revision.
+  final int serverRevision;
 
   bool get isHome => kind == SavedPlaceKind.home || id == 'home';
   bool get isWork => kind == SavedPlaceKind.work || id == 'work';
@@ -53,6 +60,7 @@ class SavedPlace extends Equatable {
     SavedPlaceKind? kind,
     RideLocation? location,
     DateTime? updatedAt,
+    int? serverRevision,
   }) {
     return SavedPlace(
       id: id ?? this.id,
@@ -60,6 +68,7 @@ class SavedPlace extends Equatable {
       kind: kind ?? this.kind,
       location: location ?? this.location,
       updatedAt: updatedAt ?? this.updatedAt,
+      serverRevision: serverRevision ?? this.serverRevision,
     );
   }
 
@@ -72,8 +81,10 @@ class SavedPlace extends Equatable {
         'latitude': location.point.latitude,
         'longitude': location.point.longitude,
         'providerPlaceReference': location.providerPlaceReference,
+        'providerName': location.providerName,
         'source': location.source.name,
         'updatedAt': updatedAt.toUtc().toIso8601String(),
+        'serverRevision': serverRevision,
       };
 
   static SavedPlace? fromJson(Object? raw) {
@@ -106,6 +117,11 @@ class SavedPlace extends Equatable {
         ? DateTime.tryParse(raw['updatedAt'] as String)?.toUtc() ??
             DateTime.now().toUtc()
         : DateTime.now().toUtc();
+    final serverRevision = raw['serverRevision'] is int
+        ? raw['serverRevision'] as int
+        : (raw['serverRevision'] is num
+            ? (raw['serverRevision'] as num).toInt()
+            : 0);
     return SavedPlace(
       id: id.trim(),
       label: label.trim(),
@@ -121,13 +137,16 @@ class SavedPlace extends Equatable {
         providerPlaceReference: raw['providerPlaceReference'] is String
             ? raw['providerPlaceReference'] as String
             : null,
+        providerName: raw['providerName'] as String?,
       ),
       updatedAt: updatedAt,
+      serverRevision: serverRevision,
     );
   }
 
   @override
-  List<Object?> get props => [id, label, kind, location, updatedAt];
+  List<Object?> get props =>
+      [id, label, kind, location, updatedAt, serverRevision];
 }
 
 abstract interface class SavedPlacesStorage {
@@ -234,9 +253,9 @@ class SavedPlacesState extends Equatable {
 
 final savedPlacesStorageProvider = Provider<SavedPlacesStorage>((ref) {
   final remote = ref.watch(remoteSavedPlacesRepositoryProvider);
-  if (remote == null) {
-    return const SharedPrefsSavedPlacesStorage();
-  }
+  // Always route through HybridSavedPlacesStorage even when remote is null so
+  // offline deletions durably persist tombstones and synchronize atomically on
+  // reconnect or app restart.
   return HybridSavedPlacesStorage(
     local: const SharedPrefsSavedPlacesStorage(),
     remote: remote,
@@ -248,6 +267,15 @@ final savedPlacesControllerProvider =
   SavedPlacesController.new,
 );
 
+/// Authorized recent destinations for Rider Home and Plan Your Ride.
+///
+/// Never conflates unrelated Saved Places with recent trip destinations.
+/// Returns an empty list in configured production builds until backed by an
+/// authorized recent-destinations history contract with coordinates.
+final riderRecentDestinationsProvider = Provider<List<RideLocation>>((ref) {
+  return const <RideLocation>[];
+});
+
 /// Manages Rider saved places with strict per-user scoping and device-local
 /// persistence. Automatically reloads when the authenticated user changes.
 class SavedPlacesController extends Notifier<SavedPlacesState> {
@@ -255,21 +283,22 @@ class SavedPlacesController extends Notifier<SavedPlacesState> {
 
   String? _loadedUserId;
   int _generation = 0;
-  int _idSequence = 0;
 
   @override
   SavedPlacesState build() {
-    final userId = ref.watch(sessionControllerProvider).user?.id;
+    final userId = ref.watch(
+      sessionControllerProvider.select((session) => session.user?.id),
+    );
+    _loadedUserId = userId;
+    final generation = ++_generation;
+    ref.onDispose(() => _generation++);
     if (userId == null || userId.trim().isEmpty) {
-      _loadedUserId = null;
       return const SavedPlacesState(places: [], loading: false, loaded: true);
     }
-    if (_loadedUserId != userId) {
-      _loadedUserId = userId;
-      Future.microtask(() => _loadForUser(userId));
-      return const SavedPlacesState(places: [], loading: true, loaded: false);
-    }
-    return state;
+    Future.microtask(() {
+      if (_generation == generation) return _loadForUser(userId);
+    });
+    return const SavedPlacesState(places: [], loading: true, loaded: false);
   }
 
   Future<void> _loadForUser(String userId) async {
@@ -333,7 +362,8 @@ class SavedPlacesController extends Notifier<SavedPlacesState> {
       return;
     }
 
-    final current = List<SavedPlace>.of(state.places);
+    final previous = state.places;
+    final current = List<SavedPlace>.of(previous);
     final now = DateTime.now().toUtc();
 
     // Preserve Home/Work uniqueness even when editing an existing custom place
@@ -341,17 +371,16 @@ class SavedPlacesController extends Notifier<SavedPlacesState> {
     String targetId;
     if (kind == SavedPlaceKind.home || kind == SavedPlaceKind.work) {
       final existingSlot = current.where((p) => p.kind == kind).firstOrNull;
-      if (existingId != null && existingSlot != null && existingSlot.id != existingId) {
+      if (existingId != null &&
+          existingSlot != null &&
+          existingSlot.id != existingId) {
         current.removeWhere((p) => p.id == existingId);
         targetId = existingSlot.id;
       } else {
-        targetId = existingSlot?.id ??
-            existingId ??
-            (kind == SavedPlaceKind.home ? 'home' : 'work');
+        targetId = existingSlot?.id ?? existingId ?? newSavedPlaceUuid();
       }
     } else {
-      targetId =
-          existingId ?? 'place-${now.microsecondsSinceEpoch}-${++_idSequence}';
+      targetId = existingId ?? newSavedPlaceUuid();
     }
 
     final updated = SavedPlace(
@@ -369,6 +398,9 @@ class SavedPlacesController extends Notifier<SavedPlacesState> {
         providerPlaceReference: location.providerPlaceReference,
       ),
       updatedAt: now,
+      serverRevision:
+          previous.where((p) => p.id == targetId).firstOrNull?.serverRevision ??
+              0,
     );
 
     final index = current.indexWhere((p) => p.id == targetId);
@@ -386,7 +418,7 @@ class SavedPlacesController extends Notifier<SavedPlacesState> {
 
     final sorted = _sorted(current);
     state = state.copyWith(places: sorted, loaded: true, clearError: true);
-    await ref.read(savedPlacesStorageProvider).save(userId, sorted);
+    await _persistChanges(userId, previous, sorted);
   }
 
   Future<void> deletePlace(String id) async {
@@ -394,9 +426,27 @@ class SavedPlacesController extends Notifier<SavedPlacesState> {
     if (userId == null || userId.trim().isEmpty) return;
 
     ++_generation;
-    final next = state.places.where((p) => p.id != id).toList(growable: false);
+    final previous = state.places;
+    final next = previous.where((p) => p.id != id).toList(growable: false);
     state = state.copyWith(places: next, clearError: true);
-    await ref.read(savedPlacesStorageProvider).save(userId, next);
+    await _persistChanges(userId, previous, next);
+  }
+
+  Future<void> _persistChanges(
+    String userId,
+    List<SavedPlace> previous,
+    List<SavedPlace> next,
+  ) async {
+    final generation = _generation;
+    final storage = ref.read(savedPlacesStorageProvider);
+    if (storage is HybridSavedPlacesStorage) {
+      final saved = await storage.saveChanges(userId, previous, next);
+      if (generation == _generation && userId == _loadedUserId) {
+        state = state.copyWith(places: _sorted(saved));
+      }
+    } else {
+      await storage.save(userId, next);
+    }
   }
 
   List<SavedPlace> _sorted(List<SavedPlace> input) {

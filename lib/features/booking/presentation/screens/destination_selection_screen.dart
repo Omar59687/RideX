@@ -1,3 +1,4 @@
+import 'package:ridex/app/config/env_config.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -357,11 +358,10 @@ class _DestinationSelectionScreenState
         source: LocationSelectionSource.map,
       );
       try {
-        final resolved =
-            await ref.read(placeRepositoryProvider).reverseGeocode(
-                  point: point,
-                  source: LocationSelectionSource.map,
-                );
+        final resolved = await ref.read(placeRepositoryProvider).reverseGeocode(
+              point: point,
+              source: LocationSelectionSource.map,
+            );
         if (!mounted) return;
         setState(() => _stopSearching = false);
         _applyStopLocation(resolved ?? fallback);
@@ -415,11 +415,14 @@ class _DestinationSelectionScreenState
     final userWork = savedPlacesState.places
         .where((p) => p.kind == SavedPlaceKind.work)
         .firstOrNull;
-    final savedPlaces = <RideLocation>[
-      userHome?.location ?? MockData.locations[0],
-      userWork?.location ?? MockData.locations[1],
+    final useDemoPlaces = !EnvConfig.hasBackendConfig;
+    final savedPlaces = <RideLocation?>[
+      userHome?.location ?? (useDemoPlaces ? MockData.locations[0] : null),
+      userWork?.location ?? (useDemoPlaces ? MockData.locations[1] : null),
     ];
-    final recentPlaces = MockData.locations.skip(1).take(2).toList();
+    final recentPlaces = useDemoPlaces
+        ? MockData.locations.skip(1).take(2).toList()
+        : ref.watch(riderRecentDestinationsProvider);
     final stops = draft.stops;
     final canAddMoreStops =
         stops.length < BookingController.maxStops && !_addingNewStop;
@@ -429,10 +432,10 @@ class _DestinationSelectionScreenState
         !selection.hasUncommittedQuery &&
         !_stopSearching;
 
-    final mapPickLabel = _activeField == _ActiveFieldKind.stop ||
-            stops.isNotEmpty
-        ? (isArabic ? 'اختر المحطة على الخريطة' : 'Choose stop on map')
-        : l10n.chooseOnMap;
+    final mapPickLabel =
+        _activeField == _ActiveFieldKind.stop || stops.isNotEmpty
+            ? (isArabic ? 'اختر المحطة على الخريطة' : 'Choose stop on map')
+            : l10n.chooseOnMap;
 
     final totalJourneyRows =
         stops.length + (_addingNewStop ? 1 : 0) + 1; // stops + destination
@@ -441,14 +444,15 @@ class _DestinationSelectionScreenState
       backgroundColor: palette.bg,
       body: SafeArea(
         bottom: false,
-        child: Center(
+        child: Align(
+          alignment: Alignment.topCenter,
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 440),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 12, 20, 14),
+                  padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
                   child: Row(
                     children: [
                       _HeritageSquareBackButton(
@@ -523,9 +527,9 @@ class _DestinationSelectionScreenState
                                 palette: palette,
                                 isFirst: i == 0,
                                 isLast: false,
-                                isActive: _activeField ==
-                                        _ActiveFieldKind.stop &&
-                                    _editingStopIndex == i,
+                                isActive:
+                                    _activeField == _ActiveFieldKind.stop &&
+                                        _editingStopIndex == i,
                                 showTopDivider: i > 0,
                                 marker: _StopNumberMarker(
                                   number: i + 1,
@@ -555,8 +559,7 @@ class _DestinationSelectionScreenState
                                         i < stops.length - 1) ...[
                                       _JourneyMiniButton(
                                         key: ValueKey('journey-stop-down-$i'),
-                                        icon:
-                                            Icons.keyboard_arrow_down_rounded,
+                                        icon: Icons.keyboard_arrow_down_rounded,
                                         color: palette.ink,
                                         palette: palette,
                                         tooltip: 'Move stop down',
@@ -594,8 +597,8 @@ class _DestinationSelectionScreenState
                                         onSubmitted: (_) =>
                                             _submitStopAddress(),
                                         textInputAction: TextInputAction.search,
-                                        style: _inputStyle(
-                                            theme, palette, locale),
+                                        style:
+                                            _inputStyle(theme, palette, locale),
                                         decoration: _inputDecoration(
                                           isArabic
                                               ? 'ابحث عن محطة'
@@ -605,8 +608,8 @@ class _DestinationSelectionScreenState
                                       )
                                     : GestureDetector(
                                         behavior: HitTestBehavior.opaque,
-                                        onTap: () => _startEditStop(
-                                            i, stops[i], locale),
+                                        onTap: () =>
+                                            _startEditStop(i, stops[i], locale),
                                         child: Padding(
                                           padding: const EdgeInsets.symmetric(
                                               vertical: 3),
@@ -835,10 +838,10 @@ class _DestinationSelectionScreenState
                                               'Address unavailable'
                                       ? 'Retry address'
                                       : null),
-                          onAction: selection.status ==
-                                  PlaceSearchStatus.failure
-                              ? selectionController.retrySearch
-                              : selectionController.retryAddress,
+                          onAction:
+                              selection.status == PlaceSearchStatus.failure
+                                  ? selectionController.retrySearch
+                                  : selectionController.retryAddress,
                         ),
                       ],
                       if (_stopFeedback != null) ...[
@@ -857,56 +860,62 @@ class _DestinationSelectionScreenState
                           child: GoogleMapsAttribution(),
                         ),
                       ],
-                      Padding(
-                        padding: const EdgeInsets.only(top: 18, bottom: 9),
-                        child: Text(
-                          l10n.yourPlaces,
-                          style: theme.textTheme.titleMedium?.copyWith(
-                            fontSize: 16.5,
-                            fontWeight: FontWeight.w800,
-                            letterSpacing: isArabic ? 0 : -0.5,
-                            color: palette.ink,
-                          ),
-                        ),
-                      ),
-                      Row(
-                        children: [
-                          for (var i = 0; i < savedPlaces.length; i++) ...[
-                            if (i > 0) const SizedBox(width: 11),
-                            Expanded(
-                              child: _JourneySavedPlaceTile(
-                                key: ValueKey(
-                                  i == 0
-                                      ? 'journey-place-home'
-                                      : 'journey-place-work',
-                                ),
-                                icon: i == 0
-                                    ? Icons.home_outlined
-                                    : Icons.work_outline_rounded,
-                                title:
-                                    i == 0 ? l10n.placeHome : l10n.placeWork,
-                                subtitle: localizedLocationAddress(
-                                    savedPlaces[i], locale),
-                                palette: palette,
-                                onTap: () => _selectLocationForActiveField(
-                                    savedPlaces[i], locale),
-                              ),
+                      if (savedPlaces.any((place) => place != null)) ...[
+                        Padding(
+                          padding: const EdgeInsets.only(top: 16, bottom: 9),
+                          child: Text(
+                            l10n.yourPlaces,
+                            style: theme.textTheme.titleMedium?.copyWith(
+                              fontSize: 16.5,
+                              fontWeight: FontWeight.w800,
+                              letterSpacing: isArabic ? 0 : -0.5,
+                              color: palette.ink,
                             ),
-                          ],
-                        ],
-                      ),
-                      Padding(
-                        padding: const EdgeInsets.only(top: 18, bottom: 9),
-                        child: Text(
-                          l10n.recentDestinations,
-                          style: theme.textTheme.titleMedium?.copyWith(
-                            fontSize: 16.5,
-                            fontWeight: FontWeight.w800,
-                            letterSpacing: isArabic ? 0 : -0.5,
-                            color: palette.ink,
                           ),
                         ),
-                      ),
+                        Row(
+                          children: [
+                            for (var i = 0; i < savedPlaces.length; i++)
+                              if (savedPlaces[i] case final location?) ...[
+                                if (i > 0 && savedPlaces.first != null)
+                                  const SizedBox(width: 11),
+                                Expanded(
+                                  child: _JourneySavedPlaceTile(
+                                    key: ValueKey(
+                                      i == 0
+                                          ? 'journey-place-home'
+                                          : 'journey-place-work',
+                                    ),
+                                    icon: i == 0
+                                        ? Icons.home_outlined
+                                        : Icons.work_outline_rounded,
+                                    title: i == 0
+                                        ? l10n.placeHome
+                                        : l10n.placeWork,
+                                    subtitle: localizedLocationAddress(
+                                        location, locale),
+                                    palette: palette,
+                                    onTap: () => _selectLocationForActiveField(
+                                        location, locale),
+                                  ),
+                                ),
+                              ],
+                          ],
+                        ),
+                      ],
+                      if (recentPlaces.isNotEmpty)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 18, bottom: 9),
+                          child: Text(
+                            l10n.recentDestinations,
+                            style: theme.textTheme.titleMedium?.copyWith(
+                              fontSize: 16.5,
+                              fontWeight: FontWeight.w800,
+                              letterSpacing: isArabic ? 0 : -0.5,
+                              color: palette.ink,
+                            ),
+                          ),
+                        ),
                       for (final location in recentPlaces)
                         _JourneyRecentRow(
                           title: localizedLocationLabel(location, locale),
@@ -1433,14 +1442,11 @@ class _InlineFeedbackBanner extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 10),
       decoration: BoxDecoration(
-        color: isError
-            ? palette.coral.withValues(alpha: 0.11)
-            : palette.surface,
+        color:
+            isError ? palette.coral.withValues(alpha: 0.11) : palette.surface,
         borderRadius: BorderRadius.circular(12),
         border: Border.all(
-          color: isError
-              ? palette.coral.withValues(alpha: 0.25)
-              : palette.line,
+          color: isError ? palette.coral.withValues(alpha: 0.25) : palette.line,
         ),
       ),
       child: Row(
@@ -1669,9 +1675,8 @@ class _MapPickerOverlayState extends State<_MapPickerOverlay> {
     final palette = widget.palette;
     final safePadding = MediaQuery.paddingOf(context);
     final isArabic = Localizations.localeOf(context).languageCode == 'ar';
-    final effectivePoint = _pickedPoint ??
-        widget.currentLocation ??
-        MockData.locations[1].point;
+    final effectivePoint =
+        _pickedPoint ?? widget.currentLocation ?? MockData.locations[1].point;
 
     return Material(
       key: const ValueKey('destination-map-picker-overlay'),
