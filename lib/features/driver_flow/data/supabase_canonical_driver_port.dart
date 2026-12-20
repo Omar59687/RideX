@@ -1,23 +1,51 @@
 import 'package:ridex/core/models/driver_authority.dart';
+import 'package:ridex/core/models/driver_availability.dart';
+import 'package:ridex/core/models/location_point.dart';
+import '../domain/driver_flow_contract.dart';
+import 'driver_offer_command_journal.dart';
 import 'package:ridex/core/models/driver_trip_completion.dart';
 import 'package:ridex/core/services/supabase/auth_service.dart';
 import 'package:ridex/core/services/supabase/supabase_initialization_provenance.dart';
 import 'canonical_driver_repository.dart';
 import 'canonical_driver_offer_discovery_port.dart';
 
-/// Unmounted normal-user SDK adapter. Reuses application provenance, approved
+/// A minimal, authorized display projection of a currently offered Cash ride.
+final class DriverOfferDetails {
+  const DriverOfferDetails({
+    required this.pickup,
+    required this.destination,
+    required this.pickupPoint,
+    required this.destinationPoint,
+    required this.fareFils,
+  });
+
+  final String pickup, destination;
+  final LocationPoint pickupPoint, destinationPoint;
+  final int fareFils;
+}
+
+abstract interface class DriverHomePort
+    implements CanonicalDriverPort, CanonicalDriverOfferDiscoveryPort {
+  Future<DriverOfferDetails?> readOfferDetails(CanonicalDriverOffer offer);
+  Future<void> setAvailability(
+      DriverFlowAvailability availability, bool online);
+  Future<void> dispose();
+}
+
+/// Normal-user SDK adapter. Reuses application provenance, approved
 /// backend identity and AuthService's single-client/epoch binding. Never creates
 /// an SDK client, signs in, handles credentials or calls service-only matching.
-final class SupabaseCanonicalDriverPort
-    implements CanonicalDriverPort, CanonicalDriverOfferDiscoveryPort {
+final class SupabaseCanonicalDriverPort implements DriverHomePort {
   SupabaseCanonicalDriverPort._(
       this._access, this._binding, this._clientIdentity,
-      {required bool ownsBinding})
-      : _ownsBinding = ownsBinding;
+      {required bool ownsBinding, DriverOfferCommandJournal? offerJournal})
+      : _ownsBinding = ownsBinding,
+        _offerJournal = offerJournal;
 
   factory SupabaseCanonicalDriverPort.create({
     required VerifiedSupabaseDriverAccess access,
     required AuthService auth,
+    DriverOfferCommandJournal? offerJournal,
   }) {
     final client = access.client;
     if (client == null) throw StateError('Driver access is unavailable.');
@@ -26,6 +54,7 @@ final class SupabaseCanonicalDriverPort
       auth.driverBinding(access),
       client,
       ownsBinding: true,
+      offerJournal: offerJournal,
     );
   }
 
@@ -49,6 +78,7 @@ final class SupabaseCanonicalDriverPort
   final SupabaseDriverAuthorityBinding _binding;
   final Object _clientIdentity;
   final bool _ownsBinding;
+  final DriverOfferCommandJournal? _offerJournal;
   bool _disposed = false;
 
   @override
@@ -58,6 +88,7 @@ final class SupabaseCanonicalDriverPort
   Object? get sessionIdentity =>
       _disposed ? null : _access.client?.auth.currentSession;
 
+  @override
   Future<void> dispose() async {
     _disposed = true;
     if (_ownsBinding) await _binding.dispose();
@@ -89,7 +120,7 @@ final class SupabaseCanonicalDriverPort
       );
 
   static const _offerColumns =
-      'id,driver_id,booking_request_id,fare_quote_id,vehicle_id,status,version,expires_at';
+      'id,driver_id,booking_request_id,fare_quote_id,vehicle_id,status,version,offered_at,expires_at';
   static const _tripColumns =
       'id,driver_id,rider_id,booking_request_id,fare_quote_id,vehicle_id,status,version,payment_method';
 
@@ -101,7 +132,7 @@ final class SupabaseCanonicalDriverPort
     try {
       final rows = await _access.client!
           .from('driver_match_offers')
-          .select('$_offerColumns,offered_at')
+          .select(_offerColumns)
           .eq('driver_id', owner.driverId!)
           .eq('status', 'offered')
           .gt('expires_at', after.toUtc().toIso8601String())
@@ -160,21 +191,142 @@ final class SupabaseCanonicalDriverPort
   }
 
   @override
+  Future<DriverOfferDetails?> readOfferDetails(
+      CanonicalDriverOffer offer) async {
+    final owner = currentOwner;
+    final session = sessionIdentity;
+    _check(owner, session);
+    if (owner.driverId?.toLowerCase() != offer.driverId ||
+        !DateTime.now().toUtc().isBefore(offer.expiresAt)) {
+      return null;
+    }
+    final client = _access.client!;
+    final booking = await client
+        .from('booking_requests')
+        .select(
+            'id, fare_quote_id, status, payment_method, pickup, destination')
+        .eq('id', offer.bookingId)
+        .maybeSingle();
+    _check(owner, session);
+    if (booking == null ||
+        booking['fare_quote_id'] != offer.quoteId ||
+        booking['status'] != 'searching' ||
+        booking['payment_method'] != 'cash') {
+      return null;
+    }
+    final quote = await client
+        .from('fare_quotes')
+        .select('fixed_fare_fils, currency')
+        .eq('id', offer.quoteId)
+        .eq('booking_request_id', offer.bookingId)
+        .eq('status', 'locked')
+        .maybeSingle();
+    _check(owner, session);
+    final latest = await readOffer(offer.id);
+    _check(owner, session);
+    final fare = quote?['fixed_fare_fils'];
+    if (latest?['status'] != 'offered' ||
+        latest?['version'] != offer.version ||
+        latest?['booking_request_id'] != offer.bookingId ||
+        latest?['fare_quote_id'] != offer.quoteId ||
+        latest?['vehicle_id'] != offer.vehicleId ||
+        !DateTime.now().toUtc().isBefore(offer.expiresAt) ||
+        quote?['currency'] != 'JOD' ||
+        fare is! int ||
+        fare < 0) {
+      return null;
+    }
+    final pickup = booking['pickup'] as Map;
+    final destination = booking['destination'] as Map;
+    LocationPoint point(Map place) => LocationPoint(
+          latitude: (place['latitude'] as num).toDouble(),
+          longitude: (place['longitude'] as num).toDouble(),
+        );
+    String label(Map place) => (place['label'] as String).trim();
+    if (label(pickup).isEmpty || label(destination).isEmpty) return null;
+    return DriverOfferDetails(
+      pickup: label(pickup),
+      destination: label(destination),
+      pickupPoint: point(pickup),
+      destinationPoint: point(destination),
+      fareFils: fare,
+    );
+  }
+
+  @override
+  Future<void> setAvailability(
+      DriverFlowAvailability availability, bool online) async {
+    final owner = currentOwner;
+    final session = sessionIdentity;
+    _check(owner, session);
+    final expected = online
+        ? DriverAvailabilityState.offline
+        : DriverAvailabilityState.available;
+    if (availability.state != expected) {
+      throw StateError('Availability cannot be changed.');
+    }
+    String? vehicleId;
+    if (online) {
+      final vehicle = await _access.client!
+          .from('vehicles')
+          .select('id')
+          .eq('driver_id', owner.driverId!)
+          .eq('is_active', true)
+          .maybeSingle();
+      _check(owner, session);
+      final id = vehicle?['id'];
+      if (id is! String || !isCanonicalTripId(id)) {
+        throw StateError('An active owned vehicle is required.');
+      }
+      vehicleId = id;
+    }
+    await _command('driver_set_availability', {
+      'requested_state': online ? 'available' : 'offline',
+      'requested_vehicle_id': vehicleId,
+      'expected_version': availability.version,
+    });
+    _check(owner, session);
+  }
+
+  @override
   Future<Object?> acceptOffer(String offerId, int version, String key) =>
-      _command('driver_transition_trip', {
-        'target_id': offerId,
-        'requested_status': 'accepted',
-        'expected_version': version,
-        'idempotency_key': key,
-      });
+      _decideOffer(offerId, version, key, accept: true);
 
   @override
   Future<Object?> declineOffer(String offerId, int version, String key) =>
-      _command('driver_decline_match_offer', {
-        'target_offer_id': offerId,
-        'expected_offer_version': version,
+      _decideOffer(offerId, version, key, accept: false);
+
+  Future<Object?> _decideOffer(String id, int version, String key,
+      {required bool accept}) async {
+    final owner = currentOwner;
+    final session = sessionIdentity;
+    _check(owner, session);
+    final journal = _offerJournal;
+    if (journal != null) {
+      await journal
+          .reserve(_access.backend, owner.driverId!, id, version, key, accept)
+          .timeout(const Duration(seconds: 6));
+      _check(owner, session);
+      final latest = await readOffer(id).timeout(const Duration(seconds: 4));
+      _check(owner, session);
+      final expiry = DateTime.tryParse(latest?['expires_at'] as String? ?? '');
+      if (latest?['status'] != 'offered' ||
+          latest?['version'] != version ||
+          expiry == null ||
+          !DateTime.now().toUtc().isBefore(expiry)) {
+        throw StateError('Original offer is no longer actionable.');
+      }
+    }
+    return _command(
+      accept ? 'driver_transition_trip' : 'driver_decline_match_offer',
+      {
+        (accept ? 'target_id' : 'target_offer_id'): id,
+        if (accept) 'requested_status': 'accepted',
+        (accept ? 'expected_version' : 'expected_offer_version'): version,
         'idempotency_key': key,
-      });
+      },
+    );
+  }
 
   /// Only intermediate Cash Trip actions are exposed here. Completion keeps
   /// using the separate coordinator and its durable command journal.

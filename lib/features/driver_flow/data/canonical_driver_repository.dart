@@ -47,6 +47,7 @@ final class CanonicalDriverOffer {
         vehicleId = _id(row['vehicle_id']),
         version = _version(row['version']),
         status = _text(row['status']),
+        offeredAt = _optionalDate(row['offered_at']),
         expiresAt = _date(row['expires_at']) {
     if (!{'offered', 'accepted', 'declined', 'expired', 'cancelled'}
         .contains(status)) {
@@ -55,7 +56,13 @@ final class CanonicalDriverOffer {
   }
   final String id, driverId, bookingId, quoteId, vehicleId, status;
   final int version;
+  final DateTime? offeredAt;
   final DateTime expiresAt;
+
+  static DateTime? _optionalDate(Object? value) {
+    if (value is! String || value.trim().isEmpty) return null;
+    return DateTime.tryParse(value.trim())?.toUtc();
+  }
 
   bool _sameJourney(CanonicalDriverOffer other) =>
       id == other.id &&

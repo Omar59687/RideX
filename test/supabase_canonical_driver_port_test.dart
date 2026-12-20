@@ -136,7 +136,10 @@ void main() {
     expect(request.$2.queryParameters['order'],
         'expires_at.asc.nullslast,id.asc.nullslast');
     expect(request.$2.queryParameters['limit'], '2');
-    expect(request.$2.queryParameters['select'], contains('offered_at'));
+    final selectedOfferColumns =
+        request.$2.queryParameters['select']!.split(',');
+    expect(selectedOfferColumns.where((column) => column == 'offered_at'),
+        hasLength(1));
   });
 
   test('discovery after application logout sends no query', () async {

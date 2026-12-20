@@ -1,3 +1,4 @@
+import 'package:ridex/features/driver_flow/presentation/providers/driver_home_runtime.dart';
 import 'package:ridex/features/driver_flow/presentation/screens/controlled_driver_runtime_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -292,14 +293,23 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(
           path: '/driver/request',
           name: RouteNames.driverTripRequest,
+          redirect: (_, __) => ref.read(driverHeritageHomeEnabledProvider)
+              ? '/driver/home'
+              : null,
           builder: (_, __) => const DriverTripRequestScreen()),
       GoRoute(
           path: '/driver/arrival',
           name: RouteNames.driverArrival,
+          redirect: (_, __) => ref.read(driverHeritageHomeEnabledProvider)
+              ? '/driver/home'
+              : null,
           builder: (_, __) => const DriverArrivalScreen()),
       GoRoute(
           path: '/driver/trip',
           name: RouteNames.driverTrip,
+          redirect: (_, __) => ref.read(driverHeritageHomeEnabledProvider)
+              ? '/driver/home'
+              : null,
           builder: (_, __) => const DriverActiveTripScreen()),
       GoRoute(
           path: '/driver/canonical-trip',
