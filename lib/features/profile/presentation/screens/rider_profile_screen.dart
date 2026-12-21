@@ -211,10 +211,10 @@ class _ProfileHero extends StatelessWidget {
               ),
               const Spacer(),
               Tooltip(
-                message: 'Edit profile - Coming soon',
+                message: 'Edit profile',
                 child: IconButton.outlined(
                   key: const Key('profile-edit'),
-                  onPressed: null,
+                  onPressed: () => context.push('/rider/profile-help'),
                   icon: const Icon(Icons.edit_outlined),
                   color: context.rideXTheme.brandedPanelForeground,
                   disabledColor: AppColors.midnight300,

@@ -192,6 +192,21 @@ class _CanonicalRiderTripScreenState
                 onPressed:
                     _cancelling ? null : () => _cancel(request, trip.version),
               ),
+            if (trip.status == DriverTripLifecycleStatus.completed) ...[
+              AppButton(
+                key: const ValueKey('canonical-trip-history-receipt'),
+                label: 'View Trip and receipt',
+                variant: AppButtonVariant.secondary,
+                onPressed: () => context.push('/history/${trip.tripId}'),
+              ),
+              AppButton(
+                key: const ValueKey('canonical-trip-rate-driver'),
+                label: 'Rate driver',
+                onPressed: () => context.push(
+                  '/rider/rating/${Uri.encodeComponent(trip.tripId)}',
+                ),
+              ),
+            ],
           ],
           const SizedBox(height: AppSpacing.md),
           AppButton(

@@ -274,7 +274,7 @@ class _RiderHomeScreenState extends ConsumerState<RiderHomeScreen>
             firstName: firstName,
             pickup: booking.pickup,
             unreadCount: unreadCount,
-            onNotifications: () => context.push('/notifications'),
+            onNotifications: () => context.push('/rider/notifications'),
             onPlanRide: () {
               _startNewBooking(ref);
               context.push('/rider/destination');

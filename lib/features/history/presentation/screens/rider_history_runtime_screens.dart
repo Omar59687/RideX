@@ -272,7 +272,8 @@ class _RiderCanonicalHistoryScreenState
                                     'canonical-history-${row.tripId}',
                                   ),
                                   title: Text(_statusLabel(row.status)),
-                                  subtitle: Text(_dateLabel(row.createdAt)),
+                                  subtitle: Text(formatRiderHistoryTimestamp(
+                                      context, row.createdAt)),
                                   trailing: Text(
                                     row.paymentMethod?.name.toUpperCase() ??
                                         'Payment unverified',
@@ -434,7 +435,10 @@ class _RiderCanonicalHistoryDetailScreenState
                   : ListView(padding: const EdgeInsets.all(16), children: [
                       Text('Trip ID: ${trip.tripId}'),
                       Text('Trip status: ${_statusLabel(trip.status)}'),
-                      Text('Trip date: ${_dateLabel(trip.createdAt)}'),
+                      Text(
+                        'Trip date: '
+                        '${formatRiderHistoryTimestamp(context, trip.createdAt)}',
+                      ),
                       Text('Trip version: ${trip.version}'),
                       Text('Payment method: $paymentMethod'),
                       if (trip.pickupLabel != null)
@@ -534,4 +538,14 @@ String _statusLabel(DriverTripLifecycleStatus status) => switch (status) {
       DriverTripLifecycleStatus.failed => 'Failed',
     };
 
-String _dateLabel(DateTime date) => date.toLocal().toString();
+/// Formats a canonical history timestamp in the user's selected locale and
+/// device-local timezone instead of exposing ISO/stringified UTC timestamps.
+String formatRiderHistoryTimestamp(BuildContext context, DateTime timestamp) {
+  final local = timestamp.toLocal();
+  final localizations = MaterialLocalizations.of(context);
+  final time = localizations.formatTimeOfDay(
+    TimeOfDay.fromDateTime(local),
+    alwaysUse24HourFormat: MediaQuery.alwaysUse24HourFormatOf(context),
+  );
+  return '${localizations.formatMediumDate(local)} · $time';
+}

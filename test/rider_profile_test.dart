@@ -37,7 +37,7 @@ void main() {
     expect(find.text('RideX rider'), findsOneWidget);
   });
 
-  testWidgets('unsupported profile actions are disabled and clearly labelled',
+  testWidgets('supported profile editing action opens authenticated editor',
       (tester) async {
     await _setLargeTestSurface(tester);
     await tester.pumpWidget(
@@ -57,13 +57,15 @@ void main() {
       tester
           .widget<IconButton>(find.byKey(const Key('profile-edit')))
           .onPressed,
-      isNull,
+      isNotNull,
     );
-
     final disabledRows = tester
         .widgetList<SettingsRow>(find.byType(SettingsRow))
         .where((row) => !row.enabled);
     expect(disabledRows, hasLength(3));
+    await tester.tap(find.byKey(const Key('profile-edit')));
+    await tester.pumpAndSettle();
+    expect(find.text('Profile editor route'), findsOneWidget);
   });
 
   testWidgets('profile sign out uses the session controller and opens sign in',
@@ -128,6 +130,10 @@ Widget _riderProfileApp({
       GoRoute(
         path: '/rider/profile',
         builder: (_, __) => const RiderProfileScreen(),
+      ),
+      GoRoute(
+        path: '/rider/profile-help',
+        builder: (_, __) => const Scaffold(body: Text('Profile editor route')),
       ),
       GoRoute(
         path: '/sign-in',
