@@ -21,10 +21,17 @@ enum HomeAvailabilityPhase {
 }
 
 class HomeAvailability {
-  const HomeAvailability(this.phase, {this.state, this.version, this.reason});
+  const HomeAvailability(
+    this.phase, {
+    this.state,
+    this.version,
+    this.vehicleId,
+    this.reason,
+  });
   final HomeAvailabilityPhase phase;
   final DriverAvailabilityState? state;
   final int? version;
+  final String? vehicleId;
   final String? reason;
 }
 
@@ -102,6 +109,7 @@ class HomeAvailabilityController extends Notifier<HomeAvailability> {
             : null,
         state: snapshot.state,
         version: snapshot.version,
+        vehicleId: snapshot.eligibleVehicleId,
       );
     } on HomeAvailabilityUnauthorized {
       if (generation == _generation) {
@@ -149,6 +157,7 @@ class HomeAvailabilityController extends Notifier<HomeAvailability> {
       HomeAvailabilityPhase.pending,
       state: current.state,
       version: current.version,
+      vehicleId: current.vehicleId,
     );
     var uncertain = false;
     try {

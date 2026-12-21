@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:ridex/core/models/driver_trip_completion.dart';
 import 'package:ridex/core/models/ride_role.dart';
+import 'package:ridex/core/models/payment_method.dart';
 import 'package:ridex/core/providers/session_providers.dart';
 import 'package:ridex/features/history/data/driver_trip_history_contract.dart';
 import 'package:ridex/features/history/history_page_size.dart';
@@ -189,8 +190,10 @@ class _DriverCanonicalHistoryScreenState
                           title: Text(_statusLabel(trip.status)),
                           subtitle: Text(
                             '${trip.pickup.displayValue} → '
-                            '${trip.destination.displayValue}',
-                            maxLines: 2,
+                            '${trip.destination.displayValue}'
+                            '${trip.currentFareFils == null ? '' : '\nTrip fare: ${_formatFare(trip.currentFareFils!)} JOD'}'
+                            '${trip.paymentMethod == null ? '' : ' · ${_paymentLabel(trip.paymentMethod!)}'}',
+                            maxLines: 3,
                             overflow: TextOverflow.ellipsis,
                           ),
                           trailing: Text(_dateLabel(trip.createdAt)),
@@ -286,7 +289,7 @@ class _DriverCanonicalTripDetailsScreenState
   @override
   Widget build(BuildContext context) {
     final owner = ref.watch(sessionControllerProvider);
-    final repository = ref.watch(driverTripHistoryRepositoryProvider);
+    ref.watch(driverTripHistoryRepositoryProvider);
     ref.listen(sessionControllerProvider, (previous, next) {
       if (!identical(previous, next)) _clearForNewOwner();
     });
@@ -336,6 +339,27 @@ class _DriverTripDetailContent extends StatelessWidget {
           Text('Trip status: ${_statusLabel(trip.status)}'),
           const SizedBox(height: 12),
           Text('Created: ${_dateLabel(trip.createdAt)}'),
+          if (trip.paymentMethod != null) ...[
+            const SizedBox(height: 12),
+            Text('Payment method: ${_paymentLabel(trip.paymentMethod!)}'),
+          ],
+          if (trip.lockedFareFils != null) ...[
+            const SizedBox(height: 12),
+            Text('Locked Trip fare: ${_formatFare(trip.lockedFareFils!)} JOD'),
+          ],
+          if (trip.currentFareFils != null &&
+              trip.currentFareFils != trip.lockedFareFils) ...[
+            const SizedBox(height: 8),
+            Text('Final Trip fare: ${_formatFare(trip.currentFareFils!)} JOD'),
+          ],
+          if (trip.currentFareFils != null &&
+              trip.status == DriverTripLifecycleStatus.completed) ...[
+            const SizedBox(height: 8),
+            const Text('Trip fare is not a Driver payout.'),
+          ],
+          const SizedBox(height: 8),
+          const Text(
+              'Cash settlement and receipt details are unavailable to Drivers.'),
           const SizedBox(height: 24),
           const Text('Pickup'),
           SelectableText(trip.pickup.displayValue),
@@ -416,3 +440,10 @@ String _dateLabel(DateTime date) {
   final day = local.day.toString().padLeft(2, '0');
   return '${local.year}-$month-$day';
 }
+
+String _paymentLabel(PaymentMethod method) => switch (method) {
+      PaymentMethod.cash => 'Cash',
+      PaymentMethod.card => 'Card',
+    };
+
+String _formatFare(int fils) => (fils / 1000).toStringAsFixed(3);

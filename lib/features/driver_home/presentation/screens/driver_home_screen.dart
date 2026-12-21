@@ -1,15 +1,13 @@
 import 'dart:async';
 import 'package:ridex/features/driver_flow/presentation/providers/controlled_driver_runtime.dart';
-import 'package:ridex/features/driver_flow/presentation/screens/driver_incoming_offer_screen.dart';
-import 'package:ridex/features/driver_flow/presentation/screens/driver_trip_preview_screen.dart';
 import 'package:flutter/material.dart';
-import 'package:ridex/features/driver_flow/presentation/screens/driver_availability_screen.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:ridex/app/theme/app_colors.dart';
 import 'package:ridex/app/theme/app_spacing.dart';
 import 'package:ridex/app/theme/ridex_theme.dart';
 import 'package:ridex/core/models/driver_availability.dart';
+import 'package:ridex/core/models/ride_role.dart';
 import 'package:ridex/core/models/driver_trip_completion.dart';
 import 'package:ridex/core/providers/session_providers.dart';
 import 'package:ridex/core/services/driver_location/driver_tracking_connection.dart';
@@ -23,7 +21,7 @@ import 'package:ridex/core/models/current_location_state.dart';
 import 'package:ridex/core/errors/driver_location_exception.dart';
 import 'package:ridex/core/widgets/app_button.dart';
 import 'package:ridex/core/widgets/app_scaffold.dart';
-import 'package:ridex/core/widgets/mock_bottom_nav_bar.dart';
+import 'package:ridex/core/widgets/ride_x_bottom_navigation.dart';
 import 'package:ridex/core/widgets/ride_current_location_map.dart';
 import 'package:ridex/core/widgets/status_chip.dart';
 
@@ -171,29 +169,16 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen> {
     };
     return AppScaffold(
       title: 'Driver mode',
-      bottomNavigationBar: const MockBottomNavBar(
-          currentIndex: 0, profilePath: '/driver/profile'),
+      bottomNavigationBar: const RideXBottomNavigation(
+        currentIndex: 0,
+        role: RideRole.driver,
+      ),
       actions: [
         if (ref.watch(controlledDriverRuntimeEnabledProvider))
           IconButton(
               tooltip: 'Controlled Driver discovery',
               onPressed: () => _openTripFlow('/driver/canonical-discovery'),
               icon: const Icon(Icons.manage_search)),
-        IconButton(
-            tooltip: 'Local Trip preview',
-            onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(
-                builder: (_) => const DriverTripPreviewScreen())),
-            icon: const Icon(Icons.route_outlined)),
-        IconButton(
-            tooltip: 'Local incoming requests preview',
-            onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(
-                builder: (_) => const DriverIncomingOfferScreen())),
-            icon: const Icon(Icons.inbox_outlined)),
-        IconButton(
-            tooltip: 'Local availability preview',
-            onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(
-                builder: (_) => const DriverAvailabilityScreen())),
-            icon: const Icon(Icons.tune)),
         IconButton(
             tooltip: 'Driver workspace',
             onPressed: () => context.push('/driver/admin'),
@@ -206,9 +191,6 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen> {
             tooltip: 'Trip rating history',
             onPressed: () => context.push('/driver/ratings'),
             icon: const Icon(Icons.star_outline)),
-        IconButton(
-            onPressed: () => context.push('/notifications'),
-            icon: const Icon(Icons.notifications_none_rounded))
       ],
       body: ListView(
         children: [
@@ -245,18 +227,17 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen> {
                   ],
                 ),
                 const SizedBox(height: AppSpacing.md),
-                Row(
-                  children: const [
-                    Expanded(
-                        child: _SummaryTile(label: 'Today', value: '6 trips')),
-                    SizedBox(width: AppSpacing.sm),
-                    Expanded(
-                        child: _SummaryTile(
-                            label: 'Earnings', value: '34.50 JOD')),
-                    SizedBox(width: AppSpacing.sm),
-                    Expanded(
-                        child: _SummaryTile(label: 'Rating', value: '4.9')),
-                  ],
+                const SizedBox(height: AppSpacing.md),
+                TextButton.icon(
+                  key: const ValueKey('driver-canonical-active-vehicle'),
+                  onPressed: () => context.push('/driver/admin'),
+                  icon: const Icon(Icons.directions_car_outlined),
+                  label: Text(availability.vehicleId == null
+                      ? 'View verified vehicle details'
+                      : 'View active vehicle details'),
+                  style: TextButton.styleFrom(
+                    foregroundColor: context.rideXTheme.brandedPanelForeground,
+                  ),
                 ),
               ],
             ),
@@ -295,35 +276,13 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen> {
           ),
           const SizedBox(height: AppSpacing.lg),
           Card(
-            child: Padding(
-              padding: const EdgeInsets.all(AppSpacing.lg),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text('Incoming request preview',
-                      style: Theme.of(context).textTheme.titleLarge),
-                  const SizedBox(height: AppSpacing.sm),
-                  Text(
-                      'Hashemite University → Abdali Boulevard\n5 km · 1.99 JOD · Taxi'),
-                  const SizedBox(height: AppSpacing.md),
-                  Row(
-                    children: [
-                      Expanded(
-                          child: AppButton(
-                              label: 'Decline',
-                              variant: AppButtonVariant.secondary,
-                              onPressed: online ? () {} : null)),
-                      const SizedBox(width: AppSpacing.md),
-                      Expanded(
-                          child: AppButton(
-                              label: 'Accept',
-                              onPressed: online
-                                  ? () => _openTripFlow('/driver/request')
-                                  : null)),
-                    ],
-                  ),
-                ],
+            child: const ListTile(
+              leading: Icon(Icons.inbox_outlined),
+              title: Text('Incoming offers'),
+              subtitle: Text(
+                'Live offer discovery is unavailable in this build.',
               ),
+              enabled: false,
             ),
           ),
           const SizedBox(height: AppSpacing.lg),
@@ -331,13 +290,6 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen> {
               label: 'View driver application',
               variant: AppButtonVariant.secondary,
               onPressed: () => context.push('/driver/application')),
-          const SizedBox(height: AppSpacing.md),
-          AppButton(
-              key: const ValueKey('driver-demo-request-button'),
-              label: 'Demo incoming trip',
-              icon: Icons.campaign_outlined,
-              onPressed:
-                  online ? () => _openTripFlow('/driver/request') : null),
           const SizedBox(height: AppSpacing.md),
           Row(
             children: [
@@ -576,38 +528,5 @@ class _DriverLocationSharingCard extends StatelessWidget {
       return 'Last server-confirmed location: ${safeAge.inSeconds}s ago';
     }
     return 'Last server-confirmed location: ${safeAge.inMinutes}m ago';
-  }
-}
-
-class _SummaryTile extends StatelessWidget {
-  const _SummaryTile({required this.label, required this.value});
-
-  final String label;
-  final String value;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-          color: context.rideXTheme.brandedPanelSubtle,
-          borderRadius: BorderRadius.circular(18)),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(label,
-              style: Theme.of(context)
-                  .textTheme
-                  .bodySmall
-                  ?.copyWith(color: context.rideXTheme.brandedPanelMuted)),
-          const SizedBox(height: 6),
-          Text(value,
-              style: Theme.of(context)
-                  .textTheme
-                  .titleLarge
-                  ?.copyWith(color: context.rideXTheme.brandedPanelForeground)),
-        ],
-      ),
-    );
   }
 }

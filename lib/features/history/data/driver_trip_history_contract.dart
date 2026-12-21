@@ -1,4 +1,5 @@
 import 'package:ridex/core/models/driver_trip_completion.dart';
+import 'package:ridex/core/models/payment_method.dart';
 
 enum DriverTripHistoryFailure {
   unauthorized,
@@ -53,6 +54,9 @@ final class DriverTripHistoryTrip {
     required this.updatedAt,
     required this.pickup,
     required this.destination,
+    this.paymentMethod,
+    this.lockedFareFils,
+    this.currentFareFils,
     List<DriverTripHistoryStop> stops = const [],
   }) : stops = List.unmodifiable(stops) {
     if (!isCanonicalTripId(tripId) ||
@@ -60,7 +64,10 @@ final class DriverTripHistoryTrip {
         version < 1 ||
         !createdAt.isUtc ||
         !updatedAt.isUtc ||
-        createdAt.isAfter(updatedAt)) {
+        createdAt.isAfter(updatedAt) ||
+        (lockedFareFils != null && lockedFareFils! < 0) ||
+        (currentFareFils != null && currentFareFils! < 0) ||
+        (currentFareFils != null && lockedFareFils == null)) {
       throw const DriverTripHistoryException(
         DriverTripHistoryFailure.invalidResponse,
       );
@@ -82,6 +89,11 @@ final class DriverTripHistoryTrip {
   final DateTime updatedAt;
   final DriverHistoryLocation pickup;
   final DriverHistoryLocation destination;
+
+  /// Trip snapshot only, not a payment settlement or payout record.
+  final PaymentMethod? paymentMethod;
+  final int? lockedFareFils;
+  final int? currentFareFils;
   final List<DriverTripHistoryStop> stops;
 }
 

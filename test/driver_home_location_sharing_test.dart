@@ -113,7 +113,7 @@ void main() {
     expect(find.text('UNAVAILABLE'), findsOneWidget);
   });
 
-  testWidgets('test gate adds a distinct canonical entry alongside mock demo',
+  testWidgets('cash test gate is retained without production demo offers',
       (tester) async {
     tester.view.physicalSize = const Size(800, 2400);
     tester.view.devicePixelRatio = 1;
@@ -123,9 +123,9 @@ void main() {
     await tester.pump();
     expect(find.byKey(const ValueKey('driver-canonical-trip-button')),
         findsOneWidget);
-    await tester.scrollUntilVisible(
-        find.byKey(const ValueKey('driver-demo-request-button')), 300);
-    expect(find.text('Demo incoming trip'), findsOneWidget);
+    expect(find.text('Live offer discovery is unavailable in this build.'),
+        findsOneWidget);
+    expect(find.text('Demo incoming trip'), findsNothing);
     expect(location.requestCount, 0);
     await tester.pumpWidget(const SizedBox());
   });
@@ -308,7 +308,8 @@ class _CanonicalAvailability implements HomeAvailabilityRepository {
       const HomeAvailabilitySnapshot(
           state: DriverAvailabilityState.available,
           version: 1,
-          vehicleId: 'vehicle-test', eligibleVehicleId: 'vehicle-test');
+          vehicleId: 'vehicle-test',
+          eligibleVehicleId: 'vehicle-test');
   @override
   Future<void> set(
       String driverId, String vehicleId, bool online, int version) async {}

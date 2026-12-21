@@ -6,6 +6,7 @@ import 'package:ridex/core/models/app_user.dart';
 import 'package:ridex/core/models/driver_approval_status.dart';
 import 'package:ridex/core/models/driver_trip_completion.dart';
 import 'package:ridex/core/models/ride_role.dart';
+import 'package:ridex/core/models/payment_method.dart';
 import 'package:ridex/core/providers/session_providers.dart';
 import 'package:ridex/features/history/data/driver_trip_history_contract.dart';
 import 'package:ridex/features/history/presentation/providers/driver_trip_history_provider.dart';
@@ -65,6 +66,9 @@ DriverTripHistoryTrip _tripRow() => DriverTripHistoryTrip(
         latitude: 31.96,
         longitude: 35.94,
       ),
+      paymentMethod: PaymentMethod.cash,
+      lockedFareFils: 4200,
+      currentFareFils: 4350,
       stops: const [
         DriverTripHistoryStop(
           sequence: 1,
@@ -86,8 +90,9 @@ void main() {
     final reader = _HistoryReader();
     var attempts = 0;
     reader.page = (passed) async {
-      if (passed == null)
+      if (passed == null) {
         return DriverTripHistoryPage(trips: [trip], nextCursor: cursor);
+      }
       expect(passed, same(cursor));
       if (++attempts == 1) throw StateError('transport unavailable');
       return DriverTripHistoryPage(trips: [], nextCursor: null);
@@ -116,6 +121,8 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.textContaining('Exact saved pickup'), findsOneWidget);
+    expect(find.textContaining('Trip fare: 4.350 JOD'), findsOneWidget);
+    expect(find.textContaining('Cash'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('driver-history-$_trip')));
     await tester.pumpAndSettle();
 
@@ -124,8 +131,14 @@ void main() {
     expect(find.text('Exact saved pickup'), findsOneWidget);
     expect(find.text('Exact saved stop'), findsOneWidget);
     expect(find.text('31.96, 35.94'), findsOneWidget);
-    expect(find.textContaining('JOD'), findsNothing);
-    expect(find.textContaining('Payment'), findsNothing);
+    expect(find.text('Payment method: Cash'), findsOneWidget);
+    expect(find.text('Locked Trip fare: 4.200 JOD'), findsOneWidget);
+    expect(find.text('Final Trip fare: 4.350 JOD'), findsOneWidget);
+    expect(find.text('Trip fare is not a Driver payout.'), findsOneWidget);
+    expect(
+        find.text(
+            'Cash settlement and receipt details are unavailable to Drivers.'),
+        findsOneWidget);
     expect(find.textContaining('Receipt'), findsNothing);
 
     await tester.tap(find.byTooltip('Trip history'));

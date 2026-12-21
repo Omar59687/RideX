@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ridex/core/models/app_user.dart';
 import 'package:ridex/core/models/driver_approval_status.dart';
+import 'package:ridex/core/models/payment_method.dart';
 import 'package:ridex/core/models/ride_role.dart';
 import 'package:ridex/core/providers/session_providers.dart';
 import 'package:ridex/core/repositories/supabase_driver_trip_history_repository.dart';
@@ -115,6 +116,9 @@ Map<String, dynamic> _trip({
         'label': 'Stored pickup',
       },
       'destination': {'latitude': 31.96, 'longitude': 35.94},
+      'payment_method': 'cash',
+      'original_fare_fils': 4200,
+      'current_fare_fils': 4350,
     };
 
 void main() {
@@ -167,8 +171,8 @@ void main() {
       'created_at.desc.nullslast,id.desc.nullslast',
     );
     expect(listRequest.$2.queryParameters['limit'], '2');
-    expect(
-        listRequest.$2.queryParameters['select'], isNot(contains('payment')));
+    expect(listRequest.$2.queryParameters['select'],
+        contains('payment_method,original_fare_fils,current_fare_fils'));
     expect(
         listRequest.$2.queryParameters['select'], isNot(contains('rider_id')));
 
@@ -236,6 +240,9 @@ void main() {
     expect(detail?.destination.displayValue, '31.96, 35.94');
     expect(detail?.stops.single.location.label, 'Stored stop label');
     expect(detail?.stops.single.sequence, 1);
+    expect(detail?.paymentMethod, PaymentMethod.cash);
+    expect(detail?.lockedFareFils, 4200);
+    expect(detail?.currentFareFils, 4350);
     final tripRequest = backend.requests.firstWhere((request) =>
         request.$2.path.endsWith('/trips') &&
         request.$2.queryParameters.containsKey('id'));

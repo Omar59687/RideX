@@ -2,13 +2,15 @@ import 'package:ridex/core/models/driver_trip_completion.dart';
 import 'package:ridex/core/models/driver_approval_status.dart';
 import 'package:ridex/core/models/ride_role.dart';
 import 'package:ridex/core/models/session_status.dart';
+import 'package:ridex/core/models/payment_method.dart';
 import 'package:ridex/core/providers/session_providers.dart';
 import 'package:ridex/features/history/data/driver_trip_history_contract.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 /// Read-only Driver history adapter using the existing participant RLS
 /// contracts on `trips` and `trip_stops` (migrations 008:857-864).
-/// The projections intentionally omit fares, Payment, Receipt and Rider data.
+/// Only Trip fare snapshots and payment method are exposed. Payments, receipts
+/// and Rider data remain outside this Driver history contract.
 final class SupabaseDriverTripHistoryRepository
     implements DriverTripHistoryReader {
   SupabaseDriverTripHistoryRepository({
@@ -19,7 +21,7 @@ final class SupabaseDriverTripHistoryRepository
   }) : _sdkSession = client.auth.currentSession;
 
   static const _tripColumns =
-      'id,driver_id,version,status,created_at,updated_at,pickup,destination';
+      'id,driver_id,version,status,created_at,updated_at,pickup,destination,payment_method,original_fare_fils,current_fare_fils';
   static const _maxPageSize = 50;
   static const _timeout = Duration(seconds: 15);
 
@@ -107,7 +109,7 @@ final class SupabaseDriverTripHistoryRepository
       final response = await _read(
         () => _pageRequest(limit: limit, cursor: cursor),
       );
-      if (response is! List || response.length > limit + 1) {
+      if (response.length > limit + 1) {
         _fail(DriverTripHistoryFailure.invalidResponse);
       }
       final hasMore = response.length > limit;
@@ -194,7 +196,7 @@ final class SupabaseDriverTripHistoryRepository
               .eq('trip_id', tripId)
               .order('sequence', ascending: true),
           preserveP0002: true);
-      if (rawStops is! List || rawStops.length > 3) {
+      if (rawStops.length > 3) {
         _fail(DriverTripHistoryFailure.invalidResponse);
       }
       final stops =
@@ -228,6 +230,9 @@ final class SupabaseDriverTripHistoryRepository
         updatedAt: trip.updatedAt,
         pickup: trip.pickup,
         destination: trip.destination,
+        paymentMethod: trip.paymentMethod,
+        lockedFareFils: trip.lockedFareFils,
+        currentFareFils: trip.currentFareFils,
         stops: stops,
       );
     } on DriverTripHistoryException {
@@ -256,6 +261,14 @@ final class SupabaseDriverTripHistoryRepository
       }
       final status = row['status'];
       if (status is! String) _fail(DriverTripHistoryFailure.invalidResponse);
+      final rawMethod = row['payment_method'];
+      final rawLockedFare = row['original_fare_fils'];
+      final rawCurrentFare = row['current_fare_fils'];
+      if ((rawMethod != null && rawMethod is! String) ||
+          (rawLockedFare != null && rawLockedFare is! int) ||
+          (rawCurrentFare != null && rawCurrentFare is! int)) {
+        _fail(DriverTripHistoryFailure.invalidResponse);
+      }
       return DriverTripHistoryTrip(
         tripId: row['id'] as String,
         driverId: row['driver_id'] as String,
@@ -265,6 +278,11 @@ final class SupabaseDriverTripHistoryRepository
         updatedAt: _timestamp(row['updated_at']),
         pickup: _location(row['pickup']),
         destination: _location(row['destination']),
+        paymentMethod: rawMethod == null
+            ? null
+            : PaymentMethod.fromBackendValue(rawMethod as String),
+        lockedFareFils: rawLockedFare as int?,
+        currentFareFils: rawCurrentFare as int?,
       );
     } on DriverTripHistoryException {
       rethrow;

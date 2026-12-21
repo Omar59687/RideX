@@ -130,6 +130,20 @@ void main() {
   });
 
   testWidgets(
+      'authenticated Home does not render fabricated earnings or demo offers',
+      (tester) async {
+    await pump(tester, _Repository(available));
+    expect(find.text('Incoming offers'), findsOneWidget);
+    expect(find.text('Live offer discovery is unavailable in this build.'),
+        findsOneWidget);
+    expect(find.text('Demo incoming trip'), findsNothing);
+    expect(find.text('34.50 JOD'), findsNothing);
+    expect(find.text('6 trips'), findsNothing);
+    expect(find.byKey(const ValueKey('driver-canonical-active-vehicle')),
+        findsOneWidget);
+  });
+
+  testWidgets(
       'switch calls canonical mutation with identity, vehicle and version',
       (tester) async {
     final repo = _Repository(offline);
