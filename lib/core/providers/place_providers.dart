@@ -71,12 +71,18 @@ class PlaceSelectionController
 
   Future<void> retrySearch() async {
     final query = state.query.trim();
-    if (query.length < 3) return;
+    if (query.length < 3 ||
+        state.status == PlaceSearchStatus.loading ||
+        state.status == PlaceSearchStatus.resolving) {
+      return;
+    }
+    _debounce?.cancel();
     final generation = ++_generation;
     await _loadPredictions(query, generation);
   }
 
   Future<void> selectPrediction(PlacePrediction prediction) async {
+    if (state.status == PlaceSearchStatus.resolving) return;
     _debounce?.cancel();
     final generation = ++_generation;
     _clearCommittedLocation();
@@ -104,6 +110,7 @@ class PlaceSelectionController
   }
 
   Future<void> submitAddress() async {
+    if (state.status == PlaceSearchStatus.resolving) return;
     final query = state.query.trim();
     if (query.length < 3) return;
     _debounce?.cancel();

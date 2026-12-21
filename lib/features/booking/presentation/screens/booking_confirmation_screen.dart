@@ -30,6 +30,7 @@ class _BookingConfirmationScreenState
   bool _busy = false;
   bool _failed = false;
   bool _paymentMethodUnavailable = false;
+  bool _fareDifferenceAcknowledged = false;
   RiderBookingSearchStatus? _terminalStatus;
   // One confirmed booking may initiate at most one navigation at a time.
   // Do not treat a missing confirmed reference as permission to dispatch twice.
@@ -51,6 +52,7 @@ class _BookingConfirmationScreenState
       _handoff = null;
       _ownerSession = null;
       _terminalStatus = null;
+      _fareDifferenceAcknowledged = false;
       _busy = false;
       unawaited(_resolve());
     }
@@ -107,6 +109,7 @@ class _BookingConfirmationScreenState
       // verification is pending, or after any verification failure.
       _handoff = null;
       _ownerSession = null;
+      _fareDifferenceAcknowledged = false;
       _busy = true;
       _failed = false;
       _paymentMethodUnavailable = false;
@@ -221,6 +224,7 @@ class _BookingConfirmationScreenState
         _handoff = null;
         _ownerSession = null;
         _terminalStatus = null;
+        _fareDifferenceAcknowledged = false;
         _busy = false;
         _failed = true;
         _paymentMethodUnavailable = false;
@@ -238,6 +242,9 @@ class _BookingConfirmationScreenState
             _handoff!.command.riderId == session.user?.id
         ? _handoff
         : null;
+    final previewFare = handoff?.command.displayedPreviewFareFils;
+    final fareChanged =
+        previewFare != null && previewFare != handoff?.quote.fixedFareFils;
     return AppScaffold(
         title: 'Original booking',
         body: ListView(
@@ -272,13 +279,34 @@ class _BookingConfirmationScreenState
               const SizedBox(height: 16),
               Text(
                   'Locked fare: ${formatFareFils(handoff.quote.fixedFareFils)}'),
+              if (!handoff.isConfirmed &&
+                  handoff.booking.paymentMethod == PaymentMethod.cash &&
+                  fareChanged) ...[
+                Text(
+                  'The confirmed fare differs from the preview. Preview: '
+                  '${formatFareFils(previewFare)}. Locked fare: '
+                  '${formatFareFils(handoff.quote.fixedFareFils)}.',
+                  key: const ValueKey('fare-lock-difference'),
+                ),
+                CheckboxListTile(
+                  key: const ValueKey('fare-lock-difference-acknowledgement'),
+                  contentPadding: EdgeInsets.zero,
+                  value: _fareDifferenceAcknowledged,
+                  title: const Text('I accept the locked fare'),
+                  onChanged: (value) => setState(
+                    () => _fareDifferenceAcknowledged = value ?? false,
+                  ),
+                ),
+              ],
               const Text(
                   'This is your original booking. Current route selections do not change this fare.'),
               if (!handoff.isConfirmed &&
                   handoff.booking.paymentMethod == PaymentMethod.cash)
                 AppButton(
                     label: 'Confirm original booking',
-                    onPressed: () => unawaited(_resolve(confirm: true))),
+                    onPressed: fareChanged && !_fareDifferenceAcknowledged
+                        ? null
+                        : () => unawaited(_resolve(confirm: true))),
               if (!handoff.isConfirmed &&
                   handoff.booking.paymentMethod == PaymentMethod.card)
                 const Text(

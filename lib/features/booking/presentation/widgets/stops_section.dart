@@ -38,6 +38,7 @@ class StopsSection extends ConsumerStatefulWidget {
 
 class _StopsSectionState extends ConsumerState<StopsSection> {
   final _search = TextEditingController();
+  final _resultsKey = GlobalKey();
   Timer? _debounce;
   int _generation = 0;
   String _sessionToken = newPlacesSessionToken();
@@ -99,6 +100,7 @@ class _StopsSectionState extends ConsumerState<StopsSection> {
           _feedbackIsError = false;
         }
       });
+      if (predictions.isNotEmpty) _revealResults();
     } on PlaceException catch (error) {
       if (!mounted || generation != _generation) return;
       setState(() {
@@ -119,6 +121,7 @@ class _StopsSectionState extends ConsumerState<StopsSection> {
   }
 
   Future<void> _onSubmitted() async {
+    if (_searching) return;
     final query = _search.text.trim();
     if (query.length < 3) {
       setState(() {
@@ -169,6 +172,7 @@ class _StopsSectionState extends ConsumerState<StopsSection> {
   }
 
   Future<void> _onPredictionSelected(PlacePrediction prediction) async {
+    if (_searching) return;
     _debounce?.cancel();
     final generation = ++_generation;
     final sessionToken = _sessionToken;
@@ -208,6 +212,32 @@ class _StopsSectionState extends ConsumerState<StopsSection> {
         _feedbackIsError = true;
       });
     }
+  }
+
+  Future<void> _retrySearch() async {
+    if (_searching) return;
+    final query = _search.text.trim();
+    if (query.length < 3) return;
+    _debounce?.cancel();
+    final generation = ++_generation;
+    setState(() {
+      _feedback = null;
+      _feedbackIsError = false;
+      _searching = true;
+      _predictions = const [];
+    });
+    await _loadPredictions(query, generation);
+  }
+
+  void _revealResults() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || _resultsKey.currentContext == null) return;
+      Scrollable.ensureVisible(
+        _resultsKey.currentContext!,
+        alignment: 0.2,
+        duration: const Duration(milliseconds: 180),
+      );
+    });
   }
 
   void _addStop(RideLocation location) {
@@ -369,6 +399,7 @@ class _StopsSectionState extends ConsumerState<StopsSection> {
         if (_predictions.isNotEmpty) ...[
           const SizedBox(height: AppSpacing.sm),
           Card(
+            key: _resultsKey,
             margin: EdgeInsets.zero,
             clipBehavior: Clip.antiAlias,
             child: Column(
@@ -397,6 +428,13 @@ class _StopsSectionState extends ConsumerState<StopsSection> {
                 ? TextStyle(color: theme.colorScheme.error)
                 : theme.textTheme.bodySmall,
           ),
+          if (_feedbackIsError)
+            TextButton.icon(
+              key: const ValueKey('stop-search-retry'),
+              onPressed: _searching ? null : _retrySearch,
+              icon: const Icon(Icons.refresh_rounded),
+              label: const Text('Try search again'),
+            ),
         ],
       ],
     );

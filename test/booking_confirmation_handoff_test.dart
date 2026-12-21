@@ -828,6 +828,43 @@ void main() {
     expect(h.store.deletes, 0);
   });
 
+  testWidgets('authoritative fare difference requires explicit acceptance',
+      (tester) async {
+    final h = _readyHarness();
+    addTearDown(h.container.dispose);
+    h.store.slots['rider-1'] = PendingFareLock(
+      bookingRequestId: _command.bookingRequestId,
+      expectedBookingVersion: _command.expectedBookingVersion,
+      fareQuoteId: _command.fareQuoteId,
+      expectedQuoteVersion: _command.expectedQuoteVersion,
+      riderId: _command.riderId,
+      status: _command.status,
+      createdAt: _command.createdAt,
+      displayedPreviewFareFils: 1500,
+    );
+    await h.authenticate();
+    await tester.pumpWidget(UncontrolledProviderScope(
+        container: h.container,
+        child: MaterialApp(
+            theme: AppTheme.light(), home: const BookingConfirmationScreen())));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const ValueKey('fare-lock-difference')), findsOneWidget);
+    final button = tester.widget<AppButton>(
+        find.widgetWithText(AppButton, 'Confirm original booking'));
+    expect(button.onPressed, isNull);
+    await tester.tap(
+        find.byKey(const ValueKey('fare-lock-difference-acknowledgement')));
+    await tester.pumpAndSettle();
+    final acknowledged = tester.widget<AppButton>(
+        find.widgetWithText(AppButton, 'Confirm original booking'));
+    expect(acknowledged.onPressed, isNotNull);
+    await tester.tap(find.text('Confirm original booking'));
+    await tester.pumpAndSettle();
+    expect(h.confirmations, 1);
+    expect(find.text('Booking confirmed'), findsOneWidget);
+  });
+
   testWidgets(
       'default-off matching does not expose Find a driver after Cash confirmation',
       (tester) async {

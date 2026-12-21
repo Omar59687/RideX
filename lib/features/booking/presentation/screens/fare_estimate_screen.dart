@@ -342,6 +342,7 @@ class _FareEstimateScreenState extends ConsumerState<FareEstimateScreen> {
             riderId: ownerId,
             status: PendingLockRecoveryStatus.uncertain,
             createdAt: DateTime.now().toUtc(),
+            displayedPreviewFareFils: quoteRef.fixedFareFils,
           );
     try {
       await ref
