@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(11);
+select plan(13);
 \ir fixtures/p9_y03_completed_trips.sql
 
 -- Minimal managed Storage shape for the disposable generic-Postgres harness.
@@ -24,6 +24,10 @@ select has_column('public','driver_profiles','application_details','application 
 select is((select column_default from information_schema.columns where table_schema='public' and table_name='driver_profiles' and column_name='application_details'),'''{}''::jsonb','application detail evidence defaults to an empty object');
 select ok(has_function_privilege('authenticated','public.admin_list_driver_applications_with_details(text,integer,timestamptz,uuid)','EXECUTE'),'authenticated Admin contract is callable');
 select ok(not has_function_privilege('anon','public.admin_list_driver_applications_with_details(text,integer,timestamptz,uuid)','EXECUTE'),'anonymous users cannot read application details');
+select is((select count(*) from public.driver_profiles where user_id='d3000000-0000-4000-8000-000000000013'),0::bigint,'converted Rider cannot read another Driver profile directly');
+select set_config('request.jwt.claim.sub','d3000000-0000-4000-8000-000000000020',true);
+select set_config('request.jwt.claims','{"sub":"d3000000-0000-4000-8000-000000000020","role":"authenticated","session_id":"d3000000-0000-4000-8000-000000000120","exp":4102444800}',true);
+select is((select application_details->>'driver_license_number' from public.admin_list_driver_applications_with_details('pending',50) where driver_user_id='d3000000-0000-4000-8000-000000000001'),'LIC-12345','authorized Admin reads submitted application details');
 reset role;
 select * from finish();
 rollback;
