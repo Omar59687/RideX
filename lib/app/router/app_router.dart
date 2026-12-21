@@ -1,3 +1,4 @@
+import 'package:ridex/features/admin_operations/admin_operations_screen.dart';
 import 'package:ridex/features/driver_account/driver_settings_screen.dart';
 import 'package:ridex/features/driver_account/driver_support_screen.dart';
 import 'package:ridex/features/driver_finance/driver_earnings_screen.dart';
@@ -121,7 +122,15 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(
           path: '/admin',
           name: RouteNames.admin,
-          builder: (_, __) => const AdminPlaceholderScreen()),
+          builder: (_, __) => const AdminOperationsScreen()),
+      GoRoute(
+        path: '/admin/operations',
+        builder: (_, __) => const AdminOperationsScreen(operations: true),
+      ),
+      GoRoute(
+        path: '/admin/payments',
+        builder: (_, __) => const AdminPlaceholderScreen(),
+      ),
       GoRoute(
         path: '/admin/driver-admin',
         name: RouteNames.adminDriverAdminWorkspace,

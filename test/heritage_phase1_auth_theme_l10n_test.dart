@@ -15,7 +15,7 @@ import 'package:ridex/core/providers/repositories_providers.dart';
 import 'package:ridex/core/providers/session_providers.dart';
 import 'package:ridex/core/repositories/auth_repository.dart';
 import 'package:ridex/features/auth/presentation/screens/account_blocked_screen.dart';
-import 'package:ridex/features/auth/presentation/screens/admin_placeholder_screen.dart';
+import 'package:ridex/features/admin_operations/admin_operations_screen.dart';
 import 'package:ridex/features/auth/presentation/screens/profile_error_screen.dart';
 import 'package:ridex/features/auth/presentation/screens/sign_in_screen.dart';
 import 'package:ridex/features/auth/presentation/screens/sign_up_screen.dart';
@@ -232,7 +232,7 @@ void main() {
         (tester) async {
       for (final entry in <(RideRole, Type)>[
         (RideRole.rider, RiderHomeScreen),
-        (RideRole.admin, AdminPlaceholderScreen),
+        (RideRole.admin, AdminOperationsScreen),
       ]) {
         final prefs = InMemoryAppearancePreferences();
         final repo = _FakeAuthRepo(

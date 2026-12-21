@@ -115,7 +115,7 @@ _RoutePolicy _policyForLocation(String location) {
   if (_isRiderPaymentStatusLocation(location)) return _RoutePolicy.rider;
 
   return switch (location) {
-    '/admin' => _RoutePolicy.admin,
+    '/admin' || '/admin/operations' || '/admin/payments' => _RoutePolicy.admin,
     '/admin/driver-admin' => _RoutePolicy.admin,
     '/driver/admin' => _RoutePolicy.driver,
     '/driver/application' => _RoutePolicy.applicationStatus,
