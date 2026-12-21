@@ -76,7 +76,10 @@ class _DriverCanonicalTripState extends ConsumerState<DriverCanonicalTripScreen>
                     const SizedBox(height: 24),
                     if (runtime != null)
                       _CanonicalProgression(runtime: runtime),
-                    const DriverCashCompletionPanel(),
+                    if (runtime != null)
+                      _ScopedCashCompletionPanel(runtime: runtime)
+                    else
+                      const DriverCashCompletionPanel(),
                     const SizedBox(height: 16),
                     const DriverCompletionHandoffPanel(),
                   ],
@@ -88,6 +91,20 @@ class _DriverCanonicalTripState extends ConsumerState<DriverCanonicalTripScreen>
       ),
     );
   }
+}
+
+class _ScopedCashCompletionPanel extends StatelessWidget {
+  const _ScopedCashCompletionPanel({required this.runtime});
+
+  final StagingDriverTripRuntime runtime;
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+        listenable: runtime.progression,
+        builder: (context, _) => DriverCashCompletionPanel(
+          tripId: runtime.progression.trip?.id,
+        ),
+      );
 }
 
 class _CanonicalProgression extends StatelessWidget {
