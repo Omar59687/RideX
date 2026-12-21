@@ -113,11 +113,24 @@ void main() {
       {
         'sequence': 2,
         'label': 'Second',
+        'location': {'latitude': 31.97, 'longitude': 35.93},
         'reached_at': null,
         'reached_by': null
       },
-      {'sequence': 1, 'label': 'First', 'reached_at': null, 'reached_by': null},
-      {'sequence': 3, 'label': 'Third', 'reached_at': null, 'reached_by': null},
+      {
+        'sequence': 1,
+        'label': 'First',
+        'location': {'latitude': 31.96, 'longitude': 35.92},
+        'reached_at': null,
+        'reached_by': null
+      },
+      {
+        'sequence': 3,
+        'label': 'Third',
+        'location': {'latitude': 31.98, 'longitude': 35.94},
+        'reached_at': null,
+        'reached_by': null
+      },
     ];
     port.trip = {...f.tripRow(), 'status': 'inProgress', 'trip_stops': stops};
     final canonical = (await repository.readTrip(f.tripId)).trip!;
@@ -129,14 +142,27 @@ void main() {
   test('lost stop response reconciles reached evidence without replay',
       () async {
     final stops = [
-      {'sequence': 1, 'label': 'First', 'reached_at': null, 'reached_by': null},
       {
-        'sequence': 2,
-        'label': 'Second',
+        'sequence': 1,
+        'label': 'First',
+        'location': {'latitude': 31.96, 'longitude': 35.92},
         'reached_at': null,
         'reached_by': null
       },
-      {'sequence': 3, 'label': 'Third', 'reached_at': null, 'reached_by': null},
+      {
+        'sequence': 2,
+        'label': 'Second',
+        'location': {'latitude': 31.97, 'longitude': 35.93},
+        'reached_at': null,
+        'reached_by': null
+      },
+      {
+        'sequence': 3,
+        'label': 'Third',
+        'location': {'latitude': 31.98, 'longitude': 35.94},
+        'reached_at': null,
+        'reached_by': null
+      },
     ];
     port.trip = {...f.tripRow(), 'status': 'inProgress', 'trip_stops': stops};
     final canonical = (await repository.readTrip(f.tripId)).trip!;

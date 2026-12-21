@@ -9,6 +9,7 @@ import 'package:ridex/core/models/rider_trip_cancellation.dart';
 import 'package:ridex/core/models/rider_trip_lifecycle_state.dart';
 import 'package:ridex/core/models/rider_trip_location.dart';
 import 'package:ridex/core/models/rider_assigned_trip.dart';
+import 'package:ridex/core/models/route_models.dart';
 import 'package:ridex/core/providers/rider_booking_integration_providers.dart';
 import 'package:ridex/core/providers/rider_trip_tracking_providers.dart';
 import 'package:ridex/core/providers/trip_realtime_providers.dart';
@@ -17,6 +18,8 @@ import 'package:ridex/core/widgets/app_dialog.dart';
 import 'package:ridex/core/widgets/app_scaffold.dart';
 import 'package:ridex/core/widgets/google_canonical_driver_map.dart';
 import 'package:ridex/core/providers/session_providers.dart';
+import 'package:ridex/core/providers/location_providers.dart';
+import 'package:ridex/core/providers/route_providers.dart';
 
 /// Cash-only canonical Rider Trip surface. Neither the route locators nor
 /// Realtime payloads authorize display; the lifecycle controller rereads RLS.
@@ -123,6 +126,9 @@ class _CanonicalRiderTripScreenState
     final state = ref.watch(riderTripLifecycleControllerProvider(request));
     final adapter = ref.watch(riderTripLocationAdapterProvider);
     final session = ref.watch(sessionControllerProvider);
+    final mapConfigured =
+        ref.watch(mapConfigurationProvider).valueOrNull == true &&
+            ref.watch(mapPlatformSupportedProvider);
     final streamKey = _foreground &&
             state.phase == RiderTripLifecyclePhase.verified &&
             state.trip != null &&
@@ -165,35 +171,17 @@ class _CanonicalRiderTripScreenState
             Text('Cash booking: ${trip.bookingRequestId}'),
             Text('Trip version: ${trip.version}'),
             _TripRouteSummary(trip: trip),
-            const SizedBox(height: AppSpacing.md),
-            if (!trip.isTerminal && _locationStream != null)
-              StreamBuilder<RiderTripLocationUpdate>(
-                key: ValueKey(_locationStreamKey),
-                stream: _locationStream,
-                builder: (context, snapshot) {
-                  final update = snapshot.hasError ? null : snapshot.data;
-                  final location = update is RiderTripLocationSnapshot
-                      ? update.location
-                      : null;
-                  if (location == null ||
-                      location.tripId.toLowerCase() !=
-                          trip.tripId.toLowerCase() ||
-                      location.driverId.toLowerCase() !=
-                          trip.driver.driverId.toLowerCase() ||
-                      trip.riderId.toLowerCase() !=
-                          session.user?.id.toLowerCase()) {
-                    return const Text(
-                      'Waiting for a fresh verified Driver location.',
-                    );
-                  }
-                  return GoogleCanonicalDriverMap(
-                    key: ValueKey(
-                      'verified-driver-map-${trip.tripId}-${trip.driver.driverId}',
-                    ),
-                    location: location,
-                  );
-                },
+            if (!trip.isTerminal) ...[
+              const SizedBox(height: AppSpacing.sm),
+              _CanonicalRiderTripMap(
+                trip: trip,
+                riderId: session.user?.id,
+                configured: mapConfigured,
+                locationStream: _locationStream,
+                mapKey: 'rider:${trip.tripId}:${trip.driver.driverId}',
               ),
+            ],
+            const SizedBox(height: AppSpacing.md),
             if (trip.status == DriverTripLifecycleStatus.accepted ||
                 trip.status == DriverTripLifecycleStatus.driverArriving ||
                 trip.status == DriverTripLifecycleStatus.driverArrived)
@@ -256,6 +244,86 @@ class _CanonicalRiderTripScreenState
     if (result is RiderTripCancellationAccepted) {
       setState(() => _locationStream = null);
     }
+  }
+}
+
+class _CanonicalRiderTripMap extends ConsumerWidget {
+  const _CanonicalRiderTripMap({
+    required this.trip,
+    required this.riderId,
+    required this.configured,
+    required this.locationStream,
+    required this.mapKey,
+  });
+
+  final RiderAssignedTrip trip;
+  final String? riderId;
+  final bool configured;
+  final Stream<RiderTripLocationUpdate>? locationStream;
+  final String mapKey;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final request = RouteRequest(
+      origin: trip.pickup.point,
+      destination: trip.destination.point,
+      intermediatePoints: [for (final stop in trip.stops) stop.point],
+    );
+    final route = ref.watch(canonicalTripRouteProvider(request)).valueOrNull;
+    final firstUnreached = trip.stops.indexWhere((stop) => !stop.reached);
+    final waypoints = <CanonicalTripMapWaypoint>[
+      CanonicalTripMapWaypoint(
+        id: 'pickup',
+        title: 'Pickup',
+        point: trip.pickup.point,
+        reached: true,
+      ),
+      for (var index = 0; index < trip.stops.length; index++)
+        CanonicalTripMapWaypoint(
+          id: 'stop-${index + 1}',
+          title:
+              'Stop ${index + 1}${trip.stops[index].label == null ? '' : ': ${trip.stops[index].label}'}',
+          point: trip.stops[index].point,
+          reached: trip.stops[index].reached,
+          isNext: index == firstUnreached,
+        ),
+      CanonicalTripMapWaypoint(
+        id: 'destination',
+        title: 'Destination',
+        point: trip.destination.point,
+        isNext: firstUnreached < 0,
+      ),
+    ];
+
+    Widget map(RiderTripLocation? location) => GoogleCanonicalDriverMap(
+          key: ValueKey(mapKey),
+          configured: configured,
+          location: _authorizedLocation(location),
+          waypoints: waypoints,
+          routeGeometry: route?.geometry ?? const [],
+        );
+
+    if (locationStream == null) return map(null);
+    return StreamBuilder<RiderTripLocationUpdate>(
+      key: ValueKey('driver-location-$mapKey'),
+      stream: locationStream,
+      builder: (context, snapshot) => map(
+        snapshot.hasError || snapshot.data is! RiderTripLocationSnapshot
+            ? null
+            : (snapshot.data as RiderTripLocationSnapshot).location,
+      ),
+    );
+  }
+
+  RiderTripLocation? _authorizedLocation(RiderTripLocation? location) {
+    if (location == null ||
+        location.tripId.toLowerCase() != trip.tripId.toLowerCase() ||
+        location.driverId.toLowerCase() != trip.driver.driverId.toLowerCase() ||
+        riderId == null ||
+        trip.riderId.toLowerCase() != riderId!.toLowerCase()) {
+      return null;
+    }
+    return location;
   }
 }
 

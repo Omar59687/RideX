@@ -6,6 +6,7 @@ import '../domain/driver_trip_transition_policy.dart';
 import 'package:ridex/core/models/driver_authority.dart';
 import 'package:ridex/core/models/driver_availability.dart';
 import 'package:ridex/core/models/driver_trip_completion.dart';
+import 'package:ridex/core/models/location_point.dart';
 import 'package:ridex/core/repositories/driver_eligibility_repository.dart';
 import 'package:ridex/features/driver_flow/domain/driver_flow_contract.dart';
 
@@ -28,10 +29,14 @@ abstract interface class CanonicalDriverPort
 
 final class CanonicalTripStop {
   const CanonicalTripStop(
-      {required this.sequence, required this.label, required this.reached});
+      {required this.sequence,
+      required this.label,
+      required this.reached,
+      required this.point});
   final int sequence;
   final String? label;
   final bool reached;
+  final LocationPoint point;
 }
 
 enum CanonicalDriverOutcome {
@@ -173,7 +178,9 @@ final class CanonicalDriverTrip {
             DriverTripLifecycleStatus.fromBackendValue(_text(row['status'])),
         stops = _tripStops(row['trip_stops']),
         pickupLabel = _locationText(row['pickup']),
-        destinationLabel = _locationText(row['destination']) {
+        destinationLabel = _locationText(row['destination']),
+        pickupPoint = _locationPoint(row['pickup']),
+        destinationPoint = _locationPoint(row['destination']) {
     if (row['payment_method'] != 'cash') {
       throw const FormatException('Only canonical Cash reads are supported.');
     }
@@ -183,6 +190,7 @@ final class CanonicalDriverTrip {
   final DriverTripLifecycleStatus status;
   final List<CanonicalTripStop> stops;
   final String? pickupLabel, destinationLabel;
+  final LocationPoint pickupPoint, destinationPoint;
 }
 
 String? _locationLabel(Object? value) {
@@ -201,6 +209,18 @@ String? _locationText(Object? value) {
         '${(value['longitude'] as num).toStringAsFixed(5)}';
   }
   return null;
+}
+
+LocationPoint _locationPoint(Object? value) {
+  if (value is! Map ||
+      value['latitude'] is! num ||
+      value['longitude'] is! num) {
+    throw const FormatException('Invalid canonical Trip location.');
+  }
+  return LocationPoint(
+    latitude: (value['latitude'] as num).toDouble(),
+    longitude: (value['longitude'] as num).toDouble(),
+  );
 }
 
 List<CanonicalTripStop> _tripStops(Object? raw) {
@@ -230,6 +250,7 @@ List<CanonicalTripStop> _tripStops(Object? raw) {
       sequence: index + 1,
       label: label is String ? label : null,
       reached: reachedAt != null,
+      point: _locationPoint(row['location']),
     ));
   }
   return List.unmodifiable(result);

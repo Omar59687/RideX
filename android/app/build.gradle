@@ -23,8 +23,18 @@ if (project.hasProperty("dart-defines")) {
     }
 }
 
-def mapsApiKey = dartDefines.get("GOOGLE_MAPS_API_KEY") ?:
-    localProperties.getProperty("MAPS_API_KEY", "")
+def mapsApiKey = (dartDefines.get("GOOGLE_MAPS_API_KEY") ?:
+    localProperties.getProperty("MAPS_API_KEY", "")).trim()
+def normalizedMapsKey = mapsApiKey.toLowerCase(Locale.ROOT)
+def mapsKeyConfigured = !mapsApiKey.isEmpty() &&
+    !normalizedMapsKey.contains("replace_with") &&
+    !normalizedMapsKey.contains("replace-with") &&
+    !normalizedMapsKey.contains("your_key") &&
+    !normalizedMapsKey.contains("your-key") &&
+    !normalizedMapsKey.contains("placeholder")
+def mapsEnabled = mapsKeyConfigured &&
+    (dartDefines.get("GOOGLE_MAPS_ENABLED") ?: "false")
+        .trim().equalsIgnoreCase("true")
 
 android {
     namespace = "com.ridex.app"
@@ -50,6 +60,7 @@ android {
         versionCode = flutter.versionCode
         versionName = flutter.versionName
         manifestPlaceholders["MAPS_API_KEY"] = mapsApiKey
+        manifestPlaceholders["MAPS_ENABLED"] = mapsEnabled.toString()
     }
 
     buildTypes {

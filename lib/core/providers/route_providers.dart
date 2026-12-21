@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:ridex/core/errors/route_exception.dart';
 import 'package:ridex/core/models/route_models.dart';
+import 'package:ridex/app/config/env_config.dart';
 import 'package:ridex/core/providers/diagnostics_providers.dart';
 import 'package:ridex/core/providers/repositories_providers.dart';
 import 'package:ridex/core/providers/session_providers.dart';
@@ -111,3 +112,20 @@ class RouteController extends Notifier<RouteState> {
 
 final routeControllerProvider =
     NotifierProvider<RouteController, RouteState>(RouteController.new);
+
+/// Uses only the authenticated production route service. A missing backend or
+/// failed route read returns no geometry; callers keep canonical waypoints and
+/// never draw a locally invented straight-line route.
+final canonicalTripRouteProvider =
+    FutureProvider.autoDispose.family<RouteResult?, RouteRequest>(
+  (ref, request) async {
+    if (!EnvConfig.hasBackendConfig) return null;
+    try {
+      final result =
+          await ref.watch(routeRepositoryProvider).calculateRoute(request);
+      return result.request == request ? result : null;
+    } on Object {
+      return null;
+    }
+  },
+);

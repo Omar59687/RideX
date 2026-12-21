@@ -40,7 +40,14 @@ Map<String, Object?> tripRow() => {
       'vehicle_id': vehicleId,
       'status': 'accepted',
       'version': 1,
-      'payment_method': 'cash'
+      'payment_method': 'cash',
+      'pickup': {'label': 'Pickup', 'latitude': 31.95, 'longitude': 35.91},
+      'destination': {
+        'label': 'Destination',
+        'latitude': 31.96,
+        'longitude': 35.92
+      },
+      'trip_stops': []
     };
 
 class FakeCanonicalDriverPort implements CanonicalDriverPort {

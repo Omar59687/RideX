@@ -25,7 +25,17 @@ class MainActivity : FlutterActivity() {
             packageName,
             PackageManager.GET_META_DATA,
         )
-        val key = applicationInfo.metaData?.getString("com.google.android.geo.API_KEY")
-        return !key.isNullOrBlank()
+        val metadata = applicationInfo.metaData ?: return false
+        val enabled = metadata.getBoolean("com.ridex.maps.ENABLED", false)
+        val key = metadata.getString("com.google.android.geo.API_KEY")
+        val normalizedKey = key?.trim()?.lowercase() ?: return false
+        val isPlaceholder = listOf(
+            "replace_with",
+            "replace-with",
+            "your_key",
+            "your-key",
+            "placeholder",
+        ).any(normalizedKey::contains)
+        return enabled && normalizedKey.isNotEmpty() && !isPlaceholder
     }
 }
