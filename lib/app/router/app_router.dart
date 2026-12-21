@@ -1,4 +1,3 @@
-import 'package:ridex/features/driver_flow/presentation/screens/controlled_driver_runtime_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -21,7 +20,6 @@ import 'package:ridex/features/booking/presentation/screens/booking_confirmation
 import 'package:ridex/features/booking/presentation/screens/canonical_ride_searching_screen.dart';
 import 'package:ridex/features/booking/application/rider_booking_integration_gate.dart';
 import 'package:ridex/features/booking/presentation/screens/pickup_selection_screen.dart';
-import 'package:ridex/features/booking/presentation/screens/ride_request_searching_screen.dart';
 import 'package:ridex/features/booking/presentation/screens/vehicle_type_selection_screen.dart';
 import 'package:ridex/features/driver_application/presentation/screens/driver_application_status_screen.dart';
 import 'package:ridex/features/driver_application/presentation/screens/driver_application_submit_screen.dart';
@@ -29,22 +27,16 @@ import 'package:ridex/features/driver_flow/presentation/screens/driver_completio
 import 'package:ridex/features/driver_home/presentation/screens/driver_home_screen.dart';
 import 'package:ridex/features/history/presentation/screens/rider_history_runtime_screens.dart';
 import 'package:ridex/features/history/presentation/screens/rider_canonical_trip_detail_screen.dart';
-import 'package:ridex/features/notifications/presentation/screens/notifications_screen.dart';
 import 'package:ridex/features/onboarding/presentation/screens/onboarding_screen.dart';
 import 'package:ridex/features/profile/presentation/screens/driver_profile_screen.dart';
 import 'package:ridex/features/profile/presentation/screens/rider_profile_screen.dart';
 import 'package:ridex/features/rider_payments/presentation/screens/rider_payment_status_screen.dart';
-import 'package:ridex/features/ratings/presentation/screens/rating_screen.dart';
 import 'package:ridex/features/rider_home/presentation/screens/rider_home_screen.dart';
 import 'package:ridex/features/settings/presentation/screens/settings_screen.dart';
 import 'package:ridex/features/splash/presentation/screens/splash_screen.dart';
-import 'package:ridex/features/trips/presentation/screens/driver_active_trip_screen.dart';
 import 'package:ridex/features/trips/presentation/screens/driver_canonical_trip_screen.dart';
-import 'package:ridex/features/trips/presentation/screens/driver_arrival_screen.dart';
 import 'package:ridex/features/driver_flow/presentation/screens/driver_canonical_offer_request_screen.dart';
-import 'package:ridex/features/trips/presentation/screens/rider_active_trip_screen.dart';
 import 'package:ridex/features/trips/presentation/screens/canonical_rider_trip_screen.dart';
-import 'package:ridex/features/trips/presentation/screens/trip_completion_screen.dart';
 import 'package:ridex/features/p9_backend/p9_rider_profile_help_route.dart';
 import 'package:ridex/features/p9_backend/p9_driver_admin_route.dart';
 import 'package:ridex/features/p9_backend/p9_engagement_routes.dart';
@@ -181,10 +173,6 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           builder: (_, state) => BookingConfirmationScreen(
               bookingRequestId: state.uri.queryParameters['booking'])),
       GoRoute(
-          path: '/rider/searching',
-          name: RouteNames.searching,
-          builder: (_, __) => const RideRequestSearchingScreen()),
-      GoRoute(
         path: '/rider/cash-searching',
         builder: (context, state) => CanonicalRideSearchingScreen(
           bookingRequestId: state.uri.queryParameters['booking'] ?? '',
@@ -203,18 +191,6 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           restored: state.uri.queryParameters['restored'] == 'true',
         ),
       ),
-      GoRoute(
-          path: '/rider/trip',
-          name: RouteNames.riderTrip,
-          builder: (_, __) => const RiderActiveTripScreen()),
-      GoRoute(
-          path: '/rider/completed',
-          name: RouteNames.tripCompletion,
-          builder: (_, __) => const TripCompletionScreen(isDriverView: false)),
-      GoRoute(
-          path: '/rider/rating',
-          name: RouteNames.rating,
-          builder: (_, __) => const RatingScreen()),
       GoRoute(
           path: '/rider/profile',
           name: RouteNames.riderProfile,
@@ -240,16 +216,9 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         ),
       ),
       GoRoute(
-          path: '/notifications',
-          name: RouteNames.notifications,
-          builder: (_, __) => const NotificationsScreen()),
-      GoRoute(
           path: '/settings',
           name: RouteNames.settings,
           builder: (_, __) => const SettingsScreen()),
-      GoRoute(
-          path: '/driver/canonical-discovery',
-          builder: (_, __) => const ControlledDriverRuntimeScreen()),
       GoRoute(
           path: '/driver/home',
           name: RouteNames.driverHome,
@@ -271,14 +240,6 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           path: '/driver/request',
           name: RouteNames.driverTripRequest,
           builder: (_, __) => const DriverCanonicalOfferRequestScreen()),
-      GoRoute(
-          path: '/driver/arrival',
-          name: RouteNames.driverArrival,
-          builder: (_, __) => const DriverArrivalScreen()),
-      GoRoute(
-          path: '/driver/trip',
-          name: RouteNames.driverTrip,
-          builder: (_, __) => const DriverActiveTripScreen()),
       GoRoute(
           path: '/driver/canonical-trip',
           name: RouteNames.driverCanonicalTrip,

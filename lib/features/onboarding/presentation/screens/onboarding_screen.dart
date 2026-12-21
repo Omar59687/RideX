@@ -31,8 +31,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       Icons.route_rounded,
     ),
     _OnboardingSlide(
-      'Built for reliable demos',
-      'Role-based rider and driver journeys stay deterministic, smooth, and easy to present.',
+      'Built for reliable rides',
+      'Rider and Driver tools keep each trip clear and coordinated.',
       Icons.verified_user_rounded,
     ),
   ];

@@ -69,7 +69,7 @@ void main() {
     );
   });
 
-  testWidgets('rider settings keep preferences in Riverpod session state',
+  testWidgets('rider settings distinguish stored notifications from delivery',
       (tester) async {
     await _setLargeTestSurface(tester);
     final app = _buildApp(
@@ -82,7 +82,10 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byKey(const Key('rider-settings-content')), findsOneWidget);
-    expect(find.text('Coming soon'), findsNWidgets(3));
+    expect(find.text('Unavailable'), findsNWidgets(3));
+    expect(find.text('Stored in-app notifications'), findsOneWidget);
+    expect(find.textContaining('Push, SMS and email delivery are unavailable.'),
+        findsOneWidget);
     expect(
       tester
           .widgetList<SettingsRow>(find.byType(SettingsRow))
@@ -90,14 +93,8 @@ void main() {
       hasLength(3),
     );
 
-    await tester.tap(find.byKey(const Key('settings-email')));
-    await tester.pump();
-
-    expect(app.container.read(notificationPreferencesProvider).email, isTrue);
-    expect(
-      app.container.read(notificationPreferencesProvider).push,
-      isTrue,
-    );
+    expect(find.byKey(const Key('settings-email')), findsNothing);
+    expect(find.byKey(const Key('settings-push')), findsNothing);
   });
 
   testWidgets('settings sign out uses session controller and opens sign in',
@@ -114,10 +111,6 @@ void main() {
     await tester.pumpWidget(app.widget);
     await tester.pumpAndSettle();
 
-    await tester.tap(find.byKey(const Key('settings-email')));
-    await tester.pump();
-    expect(app.container.read(notificationPreferencesProvider).email, isTrue);
-
     await tester.drag(
       find.byKey(const Key('rider-settings-content')),
       const Offset(0, -1000),
@@ -128,11 +121,10 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(authRepository.didSignOut, isTrue);
-    expect(app.container.read(notificationPreferencesProvider).email, isFalse);
     expect(find.text('Sign in route'), findsOneWidget);
   });
 
-  testWidgets('driver notifications and settings retain legacy presentation',
+  testWidgets('driver settings use canonical navigation and no demo identity',
       (tester) async {
     await _setLargeTestSurface(tester);
     final app = _buildApp(
@@ -153,8 +145,11 @@ void main() {
 
     expect(find.byKey(const Key('driver-settings-content')), findsOneWidget);
     expect(find.byKey(const Key('rider-settings-content')), findsNothing);
-    expect(find.text('Mock notification preferences'), findsOneWidget);
-    expect(find.byType(MockBottomNavBar), findsOneWidget);
+    expect(
+        find.textContaining('Push delivery is unavailable.'), findsOneWidget);
+    expect(find.byType(RideXBottomNavigation), findsOneWidget);
+    expect(find.text('Ahmed Yaser'), findsNothing);
+    expect(find.text('Cash payment · Demo account'), findsNothing);
 
     await tester.tap(find.text('Appearance'));
     await tester.pumpAndSettle();

@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:ridex/app/config/env_config.dart';
 import 'package:ridex/app/theme/app_spacing.dart';
 import 'package:ridex/core/providers/session_providers.dart';
 import 'package:ridex/core/utils/validators.dart';
@@ -33,6 +35,7 @@ class _SignUpScreenState extends ConsumerState<SignUpScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final authUnavailable = !kDebugMode && !EnvConfig.hasBackendConfig;
     return AuthShell(
       title: 'Create your account',
       subtitle:
@@ -48,6 +51,12 @@ class _SignUpScreenState extends ConsumerState<SignUpScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            if (authUnavailable) ...[
+              const Text(
+                'Account creation is unavailable because authentication is not configured for this build.',
+              ),
+              const SizedBox(height: AppSpacing.md),
+            ],
             AppTextField(
               controller: _nameController,
               label: 'Full name',
@@ -96,7 +105,7 @@ class _SignUpScreenState extends ConsumerState<SignUpScreen> {
               label: 'Create account',
               trailing: Icons.arrow_forward_rounded,
               isLoading: _submitting,
-              onPressed: _submit,
+              onPressed: authUnavailable ? null : _submit,
             ),
           ],
         ),

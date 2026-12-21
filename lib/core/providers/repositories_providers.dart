@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter/foundation.dart';
 import 'package:ridex/app/config/env_config.dart';
 import 'package:ridex/core/mocks/mock_repositories.dart';
 import 'package:ridex/core/models/app_user.dart';
@@ -20,6 +21,7 @@ import 'package:ridex/core/repositories/route_repository.dart';
 import 'package:ridex/core/repositories/supabase_auth_repository.dart';
 import 'package:ridex/core/repositories/supabase_profile_repository.dart';
 import 'package:ridex/core/repositories/trips_repository.dart';
+import 'package:ridex/core/repositories/unavailable_auth_repository.dart';
 import 'package:ridex/core/services/supabase/auth_service.dart';
 import 'package:ridex/core/services/fare/supabase_fare_lock_reader.dart';
 import 'package:ridex/core/services/supabase/profile_service.dart';
@@ -48,15 +50,20 @@ final profileServiceProvider = Provider<ProfileService?>((ref) {
 
 final authRepositoryProvider = Provider<AuthRepository>((ref) {
   if (!EnvConfig.hasBackendConfig) {
-    return MockAuthRepository();
+    return kDebugMode
+        ? MockAuthRepository()
+        : const UnavailableAuthRepository();
   }
   return SupabaseAuthRepository(
     authService: ref.watch(authServiceProvider)!,
     profileService: ref.watch(profileServiceProvider)!,
   );
 });
-final bookingRepositoryProvider =
-    Provider<BookingRepository>((ref) => MockBookingRepository());
+final bookingRepositoryProvider = Provider<BookingRepository>((ref) {
+  return kDebugMode
+      ? MockBookingRepository()
+      : const UnavailableBookingRepository();
+});
 final fareRepositoryProvider = Provider<FareRepository>((ref) {
   // The client provider owns configuration readiness. A null client retains
   // demo mode; an injected client exercises this same production wiring.
@@ -171,8 +178,11 @@ final routeRepositoryProvider = Provider<RouteRepository>((ref) {
     errorReporter: ref.watch(appErrorReporterProvider),
   );
 });
-final tripsRepositoryProvider =
-    Provider<TripsRepository>((ref) => MockTripsRepository());
+final tripsRepositoryProvider = Provider<TripsRepository>((ref) {
+  return kDebugMode
+      ? MockTripsRepository()
+      : const UnavailableTripsRepository();
+});
 final driverLocationServiceProvider = Provider<DriverLocationService?>((ref) {
   final client = ref.watch(supabaseClientProvider);
   return client == null

@@ -6,8 +6,6 @@ import 'package:ridex/core/models/session_status.dart';
 import 'package:ridex/core/models/ride_role.dart';
 import 'package:ridex/core/models/fare_lock_recovery.dart';
 import 'package:ridex/app/theme/app_spacing.dart';
-import 'package:ridex/app/theme/ridex_theme.dart';
-import 'package:ridex/core/mocks/mock_data.dart';
 import 'package:ridex/core/providers/session_providers.dart';
 import 'package:ridex/core/providers/place_providers.dart';
 import 'package:ridex/core/providers/rider_trip_tracking_providers.dart';
@@ -18,8 +16,10 @@ import 'package:ridex/core/repositories/rider_trip_tracking_repository.dart';
 import 'package:ridex/core/widgets/app_scaffold.dart';
 import 'package:ridex/core/widgets/ride_x_bottom_navigation.dart';
 import 'package:ridex/features/rider_home/presentation/widgets/home_map_header.dart';
-import 'package:ridex/features/rider_home/presentation/widgets/ride_availability.dart';
 import 'package:ridex/features/rider_home/presentation/widgets/saved_recent_places.dart';
+import 'package:ridex/features/rider_home/data/saved_places_store.dart';
+import 'package:ridex/features/p9_backend/p9_integration_providers.dart';
+import 'package:ridex/features/p9_engagement/engagement_notification_controller.dart';
 
 class RiderHomeScreen extends ConsumerStatefulWidget {
   const RiderHomeScreen({super.key});
@@ -36,6 +36,7 @@ class _RiderHomeScreenState extends ConsumerState<RiderHomeScreen>
   String? _attemptedSessionId;
   Timer? _retryTimer;
   bool _navigatedToRecovery = false;
+  bool _notificationsLoadScheduled = false;
 
   @override
   void initState() {
@@ -220,12 +221,26 @@ class _RiderHomeScreenState extends ConsumerState<RiderHomeScreen>
     });
     final session = ref.watch(sessionControllerProvider);
     final booking = ref.watch(bookingControllerProvider);
-    final notifications = ref.watch(notificationsControllerProvider);
+    final riderId = session.user?.id ?? '';
+    final savedPlaces = ref.watch(savedPlacesProvider(riderId));
+    final engagementNotifications =
+        ref.watch(p9EngagementNotificationControllerProvider);
+    if (engagementNotifications != null &&
+        engagementNotifications.status == NotificationViewStatus.initial &&
+        !_notificationsLoadScheduled) {
+      _notificationsLoadScheduled = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _notificationsLoadScheduled = false;
+        if (mounted &&
+            engagementNotifications.status == NotificationViewStatus.initial) {
+          unawaited(engagementNotifications.load());
+        }
+      });
+    }
     final name = session.user?.name.trim();
     final firstName = name == null || name.isEmpty
         ? 'Rider'
         : name.split(RegExp(r'\s+')).first;
-    final unreadCount = notifications.where((item) => !item.isRead).length;
 
     if (!_restorationResolved) {
       return AppScaffold(
@@ -270,16 +285,32 @@ class _RiderHomeScreenState extends ConsumerState<RiderHomeScreen>
                   ),
               ]),
             ),
-          HomeMapHeader(
-            firstName: firstName,
-            pickup: booking.pickup,
-            unreadCount: unreadCount,
-            onNotifications: () => context.push('/rider/notifications'),
-            onPlanRide: () {
-              _startNewBooking(ref);
-              context.push('/rider/destination');
-            },
-          ),
+          if (engagementNotifications == null)
+            HomeMapHeader(
+              firstName: firstName,
+              pickup: booking.pickup,
+              unreadCount: 0,
+              onNotifications: () => context.push('/rider/notifications'),
+              onPlanRide: () {
+                _startNewBooking(ref);
+                context.push('/rider/destination');
+              },
+            )
+          else
+            ListenableBuilder(
+              listenable: engagementNotifications,
+              builder: (context, _) => HomeMapHeader(
+                firstName: firstName,
+                pickup: booking.pickup,
+                unreadCount: engagementNotifications.totalUnreadCount ??
+                    engagementNotifications.unreadCount,
+                onNotifications: () => context.push('/rider/notifications'),
+                onPlanRide: () {
+                  _startNewBooking(ref);
+                  context.push('/rider/destination');
+                },
+              ),
+            ),
           Padding(
             padding: const EdgeInsets.fromLTRB(
               AppSpacing.lg,
@@ -291,7 +322,10 @@ class _RiderHomeScreenState extends ConsumerState<RiderHomeScreen>
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 SavedRecentPlaces(
-                  locations: MockData.locations.skip(1).toList(),
+                  locations: savedPlaces.valueOrNull ?? const [],
+                  isLoading: savedPlaces.isLoading,
+                  hasError: savedPlaces.hasError,
+                  onRetry: () => ref.invalidate(savedPlacesProvider(riderId)),
                   onPlaceTap: (location) {
                     _startNewBooking(ref);
                     ref
@@ -305,8 +339,6 @@ class _RiderHomeScreenState extends ConsumerState<RiderHomeScreen>
                   },
                 ),
                 const SizedBox(height: AppSpacing.xl),
-                const RideAvailability(vehicles: MockData.vehicleTypes),
-                const SizedBox(height: AppSpacing.lg),
                 OutlinedButton.icon(
                   key: const ValueKey('rider-canonical-payment-entry'),
                   onPressed: () => context.push('/rider/canonical-payment'),
@@ -327,43 +359,8 @@ class _RiderHomeScreenState extends ConsumerState<RiderHomeScreen>
                   icon: const Icon(Icons.star_outline),
                   label: const Text('Trip rating history'),
                 ),
-                const SizedBox(height: AppSpacing.xl),
-                const _RewardsCard(),
               ],
             ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _RewardsCard extends StatelessWidget {
-  const _RewardsCard();
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(AppSpacing.lg),
-      decoration: BoxDecoration(
-        gradient: context.rideXTheme.rewardGradient,
-        borderRadius: BorderRadius.circular(20),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text('REWARDS PREVIEW', style: theme.textTheme.labelSmall),
-          const SizedBox(height: AppSpacing.xs),
-          Text(
-            'RideX rewards are coming soon',
-            style: theme.textTheme.titleLarge,
-          ),
-          const SizedBox(height: AppSpacing.xxs),
-          Text(
-            'This preview is not connected to a rewards balance yet.',
-            style: theme.textTheme.bodyMedium,
           ),
         ],
       ),

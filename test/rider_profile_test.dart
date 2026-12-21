@@ -9,6 +9,7 @@ import 'package:ridex/core/mocks/mock_data.dart';
 import 'package:ridex/core/models/app_user.dart';
 import 'package:ridex/core/models/ride_role.dart';
 import 'package:ridex/core/providers/repositories_providers.dart';
+import 'package:ridex/core/providers/session_providers.dart';
 import 'package:ridex/core/repositories/auth_repository.dart';
 import 'package:ridex/core/repositories/profile_repository.dart';
 import 'package:ridex/core/widgets/settings_row.dart';
@@ -50,9 +51,9 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Saved places'), findsOneWidget);
-    expect(find.text('Payment methods'), findsOneWidget);
-    expect(find.text('RideX Rewards'), findsOneWidget);
-    expect(find.text('Coming soon'), findsNWidgets(6));
+    expect(find.text('Payment methods'), findsNothing);
+    expect(find.text('RideX Rewards'), findsNothing);
+    expect(find.text('Coming soon'), findsNothing);
     expect(
       tester
           .widget<IconButton>(find.byKey(const Key('profile-edit')))
@@ -62,7 +63,7 @@ void main() {
     final disabledRows = tester
         .widgetList<SettingsRow>(find.byType(SettingsRow))
         .where((row) => !row.enabled);
-    expect(disabledRows, hasLength(3));
+    expect(disabledRows, isEmpty);
     await tester.tap(find.byKey(const Key('profile-edit')));
     await tester.pumpAndSettle();
     expect(find.text('Profile editor route'), findsOneWidget);
@@ -94,8 +95,8 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
-          authRepositoryProvider.overrideWith(
-            (ref) => _TestAuthRepository(MockData.demoDriver),
+          sessionControllerProvider.overrideWith(
+            _MockDriverProfileSession.new,
           ),
         ],
         child: MaterialApp(
@@ -107,10 +108,17 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Driver profile'), findsOneWidget);
-    expect(find.text('Approved driver · 4.9 rating'), findsOneWidget);
-    expect(find.text('Toyota Camry · 652-UKW'), findsOneWidget);
+    expect(find.text(MockData.demoDriver.name), findsOneWidget);
+    expect(find.text('Approved'), findsOneWidget);
+    expect(find.text('Approved driver · 4.9 rating'), findsNothing);
+    expect(find.text('Toyota Camry · 652-UKW'), findsNothing);
     expect(find.byKey(const Key('profile-content')), findsNothing);
   });
+}
+
+class _MockDriverProfileSession extends SessionController {
+  @override
+  SessionState build() => SessionState.fromUser(MockData.demoDriver);
 }
 
 const _repositoryUser = AppUser(

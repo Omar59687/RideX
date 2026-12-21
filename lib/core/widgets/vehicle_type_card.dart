@@ -3,8 +3,6 @@ import 'package:ridex/app/theme/app_radii.dart';
 import 'package:ridex/app/theme/app_spacing.dart';
 import 'package:ridex/app/theme/ridex_theme.dart';
 import 'package:ridex/core/models/vehicle_type.dart';
-import 'package:ridex/core/utils/money_utils.dart';
-import 'package:ridex/core/widgets/status_chip.dart';
 import 'package:ridex/core/widgets/vehicle_silhouette.dart';
 
 class VehicleTypeCard extends StatelessWidget {
@@ -23,7 +21,6 @@ class VehicleTypeCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final rideXTheme = context.rideXTheme;
-    final largeText = MediaQuery.textScalerOf(context).scale(1) > 1.2;
     final type = switch (vehicle.id) {
       'taxi' => VehicleSilhouetteType.taxi,
       'suv' => VehicleSilhouetteType.suv,
@@ -33,9 +30,7 @@ class VehicleTypeCard extends StatelessWidget {
     return Semantics(
       button: onTap != null,
       selected: selected,
-      label: '${vehicle.name}, ${vehicle.capacity} seats, '
-          '${vehicle.arrivalMinutes} minutes away, '
-          '${formatMoney(vehicle.baseFare)}',
+      label: '${vehicle.name}, ${vehicle.capacity} seats',
       child: Card(
         shape: RoundedRectangleBorder(
           side: BorderSide(
@@ -85,14 +80,11 @@ class VehicleTypeCard extends StatelessWidget {
                                 style: theme.textTheme.titleMedium,
                               ),
                             ),
-                            if (vehicle.isPopular)
-                              const StatusChip(label: 'Popular'),
                           ],
                         ),
                         const SizedBox(height: AppSpacing.xxs),
                         Text(
-                          '${vehicle.capacity} seats | '
-                          '${vehicle.arrivalMinutes} min',
+                          '${vehicle.capacity} seats',
                           style: theme.textTheme.bodySmall?.copyWith(
                             color: theme.colorScheme.onSurfaceVariant,
                           ),
@@ -105,23 +97,9 @@ class VehicleTypeCard extends StatelessWidget {
                             color: theme.colorScheme.onSurfaceVariant,
                           ),
                         ),
-                        if (largeText) ...[
-                          const SizedBox(height: AppSpacing.xxs),
-                          Text(
-                            formatMoney(vehicle.baseFare),
-                            style: theme.textTheme.titleMedium,
-                          ),
-                        ],
                       ],
                     ),
                   ),
-                  if (!largeText) ...[
-                    const SizedBox(width: AppSpacing.xs),
-                    Text(
-                      formatMoney(vehicle.baseFare),
-                      style: theme.textTheme.titleMedium,
-                    ),
-                  ],
                 ],
               ),
             ),

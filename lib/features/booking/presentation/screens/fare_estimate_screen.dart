@@ -31,9 +31,8 @@ import 'package:ridex/core/widgets/google_maps_attribution.dart';
 
 /// Provisional backend vehicle-type codes (`public.vehicle_type_code`).
 ///
-/// The local demo catalogue uses `economy`/`standard`/`premium`; the backend
-/// contract uses `economy`/`comfort`/`xl`. Unknown ids pass through and the
-/// backend rejects them honestly.
+/// Production categories use the backend's `economy`/`comfort`/`xl` codes.
+/// Legacy demo fixtures still map `standard`/`premium` to their backend codes.
 String _backendVehicleTypeCode(String id) {
   return switch (id) {
     'economy' => 'economy',
@@ -56,8 +55,18 @@ String _paymentDisplayLabel(PaymentMethod method) {
 }
 
 const _referenceMonthLabels = [
-  'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
-  'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
+  'Jan',
+  'Feb',
+  'Mar',
+  'Apr',
+  'May',
+  'Jun',
+  'Jul',
+  'Aug',
+  'Sep',
+  'Oct',
+  'Nov',
+  'Dec',
 ];
 
 /// Presentation-only label for a rider's recovered confirmed booking.
@@ -68,8 +77,7 @@ const _referenceMonthLabels = [
 /// RLS-protected canonical state.
 String _recoveredBookingLabel(ConfirmedBookingReference reference) {
   final created = reference.command.createdAt.toLocal();
-  final date =
-      '${_referenceMonthLabels[created.month - 1]} ${created.day}';
+  final date = '${_referenceMonthLabels[created.month - 1]} ${created.day}';
   return 'View recovered booking '
       '· ${formatFareFils(reference.quote.fixedFareFils)} · $date';
 }
@@ -717,7 +725,7 @@ class _FareEstimateScreenState extends ConsumerState<FareEstimateScreen> {
                               Text(
                                 vehicle == null
                                     ? 'Return to choose a ride'
-                                    : 'Arrives in ${vehicle.arrivalMinutes} min · ${vehicle.capacity} passengers',
+                                    : '${vehicle.capacity} passengers',
                                 style: Theme.of(context).textTheme.bodySmall,
                               ),
                             ],
@@ -728,7 +736,7 @@ class _FareEstimateScreenState extends ConsumerState<FareEstimateScreen> {
                     const Divider(height: AppSpacing.xl),
                     _SummaryRow(
                       label: 'Passenger',
-                      value: rider?.name ?? 'Demo rider',
+                      value: rider?.name ?? 'Rider details unavailable',
                     ),
                     _SummaryRow(
                       label: 'Payment',

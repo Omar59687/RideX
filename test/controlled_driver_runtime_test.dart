@@ -150,7 +150,7 @@ void main() {
         '/rider/home');
     expect(redirectForLocation(path, driverSession(blocked: true)),
         '/account-blocked');
-    expect(redirectForLocation(path, driverSession()), isNull);
+    expect(redirectForLocation(path, driverSession()), '/driver/home');
   });
 
   Future<void> pump(WidgetTester tester, _Harness h) async {

@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'package:ridex/features/driver_flow/presentation/providers/controlled_driver_runtime.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -15,7 +14,6 @@ import 'package:ridex/features/driver_home/presentation/providers/canonical_home
 import 'package:ridex/features/driver_flow/presentation/providers/driver_active_trip_restoration_provider.dart';
 import 'package:ridex/features/driver_flow/presentation/providers/canonical_driver_presentation_controller.dart';
 import 'package:ridex/features/driver_flow/presentation/providers/production_driver_offer_runtime_provider.dart';
-import 'package:ridex/core/providers/driver_cash_completion_providers.dart';
 import 'package:ridex/core/providers/driver_tracking_providers.dart';
 import 'package:ridex/core/providers/location_providers.dart';
 import 'package:ridex/core/models/current_location_state.dart';
@@ -75,11 +73,6 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen> {
     if (mounted) {
       unawaited(ref.read(homeAvailabilityProvider.notifier).refresh());
     }
-  }
-
-  Future<void> _openTripFlow(String path) async {
-    await context.push<void>(path);
-    _refresh();
   }
 
   @override
@@ -182,11 +175,6 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen> {
         role: RideRole.driver,
       ),
       actions: [
-        if (ref.watch(controlledDriverRuntimeEnabledProvider))
-          IconButton(
-              tooltip: 'Controlled Driver discovery',
-              onPressed: () => _openTripFlow('/driver/canonical-discovery'),
-              icon: const Icon(Icons.manage_search)),
         IconButton(
             tooltip: 'Driver workspace',
             onPressed: () => context.push('/driver/admin'),
@@ -203,14 +191,6 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen> {
       body: ListView(
         children: [
           const SizedBox(height: AppSpacing.md),
-          if (ref.watch(driverCashRuntimeEnabledProvider)) ...[
-            AppButton(
-                key: const ValueKey('driver-canonical-trip-button'),
-                label: 'Canonical Cash Trip (test backend)',
-                variant: AppButtonVariant.secondary,
-                onPressed: () => _openTripFlow('/driver/canonical-trip')),
-            const SizedBox(height: AppSpacing.md),
-          ],
           Container(
             padding: const EdgeInsets.all(AppSpacing.lg),
             decoration: BoxDecoration(

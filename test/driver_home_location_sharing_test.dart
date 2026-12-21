@@ -113,7 +113,7 @@ void main() {
     expect(find.text('UNAVAILABLE'), findsOneWidget);
   });
 
-  testWidgets('cash test gate is retained without production demo offers',
+  testWidgets('cash test control is not exposed in the production Driver Home',
       (tester) async {
     tester.view.physicalSize = const Size(800, 2400);
     tester.view.devicePixelRatio = 1;
@@ -122,7 +122,7 @@ void main() {
     await tester.pumpWidget(buildSubject(cashEnabled: true));
     await tester.pump();
     expect(find.byKey(const ValueKey('driver-canonical-trip-button')),
-        findsOneWidget);
+        findsNothing);
     expect(find.text('Offers require a verified, approved Driver session.'),
         findsOneWidget);
     expect(find.text('Demo incoming trip'), findsNothing);

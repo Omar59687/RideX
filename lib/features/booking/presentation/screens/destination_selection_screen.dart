@@ -15,6 +15,7 @@ import 'package:ridex/core/widgets/route_status_panel.dart';
 import 'package:ridex/core/widgets/google_maps_attribution.dart';
 import 'package:ridex/features/booking/presentation/widgets/location_search_panel.dart';
 import 'package:ridex/features/booking/presentation/widgets/stops_section.dart';
+import 'package:ridex/features/rider_home/data/saved_places_store.dart';
 
 class DestinationSelectionScreen extends ConsumerStatefulWidget {
   const DestinationSelectionScreen({super.key});
@@ -27,6 +28,39 @@ class DestinationSelectionScreen extends ConsumerStatefulWidget {
 class _DestinationSelectionScreenState
     extends ConsumerState<DestinationSelectionScreen> {
   final _search = TextEditingController();
+  var _savingPlace = false;
+
+  Future<void> _toggleSavedPlace(
+    String riderId,
+    RideLocation place,
+    bool alreadySaved,
+  ) async {
+    if (_savingPlace) return;
+    setState(() => _savingPlace = true);
+    try {
+      final store = ref.read(savedPlacesStoreProvider);
+      if (alreadySaved) {
+        await store.remove(riderId, place);
+      } else {
+        await store.save(riderId, place);
+      }
+      if (!mounted) return;
+      ref.invalidate(savedPlacesProvider(riderId));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(alreadySaved ? 'Saved place removed.' : 'Place saved.'),
+        ),
+      );
+    } on Object {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+            content: Text('Saved place could not be updated. Retry.')),
+      );
+    } finally {
+      if (mounted) setState(() => _savingPlace = false);
+    }
+  }
 
   @override
   void dispose() {
@@ -43,6 +77,16 @@ class _DestinationSelectionScreenState
     final draft = ref.watch(bookingControllerProvider);
     final route = ref.watch(routeControllerProvider);
     final current = ref.watch(currentLocationControllerProvider).point;
+    final riderId = ref.watch(sessionControllerProvider).user?.id ?? '';
+    final savedPlaces = ref.watch(savedPlacesProvider(riderId));
+    final selectedDestination = draft.destination;
+    final destinationIsSaved = selectedDestination != null &&
+        (savedPlaces.valueOrNull ?? const []).any((place) =>
+            place.providerPlaceReference != null &&
+                place.providerPlaceReference ==
+                    selectedDestination.providerPlaceReference ||
+            place.providerPlaceReference == null &&
+                place.point == selectedDestination.point);
     return AppScaffold(
       title: 'Choose destination',
       body: ListView(
@@ -82,6 +126,34 @@ class _DestinationSelectionScreenState
           ),
           const SizedBox(height: AppSpacing.md),
           _SelectedLocation(location: draft.destination),
+          if (selectedDestination != null) ...[
+            const SizedBox(height: AppSpacing.xs),
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: TextButton.icon(
+                key: const ValueKey('save-selected-destination'),
+                onPressed: _savingPlace || savedPlaces.isLoading
+                    ? null
+                    : savedPlaces.hasError
+                        ? () => ref.invalidate(savedPlacesProvider(riderId))
+                        : () => _toggleSavedPlace(
+                              riderId,
+                              selectedDestination,
+                              destinationIsSaved,
+                            ),
+                icon: Icon(destinationIsSaved
+                    ? Icons.bookmark_added_outlined
+                    : Icons.bookmark_add_outlined),
+                label: Text(savedPlaces.hasError
+                    ? 'Retry saved places'
+                    : _savingPlace
+                        ? 'Saving place...'
+                        : destinationIsSaved
+                            ? 'Remove saved place'
+                            : 'Save this place'),
+              ),
+            ),
+          ],
           if (draft.destination?.providerName == 'google') ...[
             const SizedBox(height: AppSpacing.xs),
             const Align(

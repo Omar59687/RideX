@@ -95,13 +95,6 @@ class _ProfileContent extends StatelessWidget {
       padding: EdgeInsets.zero,
       children: [
         _ProfileHero(user: user),
-        Transform.translate(
-          offset: const Offset(0, -AppSpacing.md),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
-            child: const _AvailabilityCards(),
-          ),
-        ),
         Padding(
           padding: const EdgeInsets.fromLTRB(
             AppSpacing.lg,
@@ -113,35 +106,18 @@ class _ProfileContent extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               const SectionHeader(
-                title: 'Your RideX',
-                subtitle: 'More ways to personalize your rides are on the way.',
+                title: 'Your account',
+                subtitle: 'Profile details and supported RideX features.',
                 compact: true,
               ),
               const SizedBox(height: AppSpacing.sm),
-              const _ProfileGroup(
+              _ProfileGroup(
                 children: [
                   SettingsRow(
                     icon: Icons.place_outlined,
                     title: 'Saved places',
-                    subtitle: 'Coming soon',
-                    enabled: false,
-                    trailing: _ComingSoonLabel(),
-                  ),
-                  Divider(height: 1),
-                  SettingsRow(
-                    icon: Icons.credit_card_outlined,
-                    title: 'Payment methods',
-                    subtitle: 'Coming soon',
-                    enabled: false,
-                    trailing: _ComingSoonLabel(),
-                  ),
-                  Divider(height: 1),
-                  SettingsRow(
-                    icon: Icons.auto_awesome_outlined,
-                    title: 'RideX Rewards',
-                    subtitle: 'Coming soon',
-                    enabled: false,
-                    trailing: _ComingSoonLabel(),
+                    subtitle: 'Saved on this device for your account.',
+                    onTap: () => context.go('/rider/home'),
                   ),
                 ],
               ),
@@ -326,67 +302,6 @@ class _ProfileAvatar extends StatelessWidget {
   }
 }
 
-class _AvailabilityCards extends StatelessWidget {
-  const _AvailabilityCards();
-
-  @override
-  Widget build(BuildContext context) {
-    return const Row(
-      children: [
-        Expanded(child: _AvailabilityCard(label: 'Rides')),
-        SizedBox(width: AppSpacing.sm),
-        Expanded(child: _AvailabilityCard(label: 'Rating')),
-        SizedBox(width: AppSpacing.sm),
-        Expanded(child: _AvailabilityCard(label: 'Points')),
-      ],
-    );
-  }
-}
-
-class _AvailabilityCard extends StatelessWidget {
-  const _AvailabilityCard({required this.label});
-
-  final String label;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Semantics(
-      label: '$label, Coming soon',
-      child: Container(
-        constraints: const BoxConstraints(minHeight: 82),
-        padding: const EdgeInsets.all(AppSpacing.sm),
-        decoration: BoxDecoration(
-          color: theme.colorScheme.surface,
-          borderRadius: BorderRadius.circular(AppRadii.card),
-          border: Border.all(color: theme.colorScheme.outlineVariant),
-          boxShadow: context.rideXTheme.cardShadows,
-        ),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Text(
-              '--',
-              style: theme.textTheme.titleLarge?.copyWith(
-                color: theme.disabledColor,
-              ),
-            ),
-            const SizedBox(height: AppSpacing.xxs),
-            Text(
-              label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: theme.textTheme.labelMedium?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
 class _ProfileGroup extends StatelessWidget {
   const _ProfileGroup({required this.children});
 
@@ -399,31 +314,6 @@ class _ProfileGroup extends StatelessWidget {
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xs),
         child: Column(children: children),
-      ),
-    );
-  }
-}
-
-class _ComingSoonLabel extends StatelessWidget {
-  const _ComingSoonLabel();
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Container(
-      padding: const EdgeInsets.symmetric(
-        horizontal: AppSpacing.xs,
-        vertical: AppSpacing.xxs,
-      ),
-      decoration: BoxDecoration(
-        color: context.rideXTheme.disabledBackground,
-        borderRadius: BorderRadius.circular(AppRadii.control),
-      ),
-      child: Text(
-        'Coming soon',
-        style: theme.textTheme.labelSmall?.copyWith(
-          color: context.rideXTheme.disabledContent,
-        ),
       ),
     );
   }

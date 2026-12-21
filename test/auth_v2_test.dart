@@ -38,13 +38,16 @@ void main() {
 
     expect(find.text('Email'), findsWidgets);
     expect(find.text('Password'), findsOneWidget);
+    final fields = find.byType(TextFormField);
+    await tester.enterText(fields.at(0), 'rider@example.com');
+    await tester.enterText(fields.at(1), 'valid-password');
     final signIn = find.widgetWithText(ElevatedButton, 'Sign in');
     await tester.ensureVisible(signIn);
     await tester.tap(signIn);
     await tester.pumpAndSettle();
 
-    expect(repository.email, 'demo@ridex.app');
-    expect(repository.password, '123456');
+    expect(repository.email, 'rider@example.com');
+    expect(repository.password, 'valid-password');
   });
 
   testWidgets('production configuration disables phone sign-in',
@@ -144,7 +147,8 @@ void main() {
     await tester.tap(find.text('Verify and continue'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Good morning, Ahmed'), findsOneWidget);
+    expect(find.text('Restoring your ride'), findsOneWidget);
+    expect(find.text('Good morning, Ahmed'), findsNothing);
   });
 }
 

@@ -7,10 +7,10 @@ import 'package:ridex/app/theme/app_spacing.dart';
 import 'package:ridex/app/theme/ridex_theme.dart';
 import 'package:ridex/app/theme/appearance_theme_mode_provider.dart';
 import 'package:ridex/core/models/ride_role.dart';
+import 'package:ridex/core/models/app_user.dart';
 import 'package:ridex/core/providers/session_providers.dart';
 import 'package:ridex/core/widgets/app_button.dart';
 import 'package:ridex/core/widgets/app_scaffold.dart';
-import 'package:ridex/core/widgets/mock_bottom_nav_bar.dart';
 import 'package:ridex/core/widgets/ride_x_bottom_navigation.dart';
 import 'package:ridex/core/widgets/settings_row.dart';
 
@@ -42,17 +42,18 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final role = ref.watch(sessionControllerProvider).role ?? RideRole.rider;
+    final session = ref.watch(sessionControllerProvider);
+    final role = session.role ?? RideRole.rider;
     final themeMode = ref.watch(appearanceThemeModeProvider);
     if (role == RideRole.driver) {
       return _DriverSettingsScreen(
         onSignOut: _signOut,
         themeMode: themeMode,
         onAppearanceTap: _showAppearancePicker,
+        user: session.user,
       );
     }
 
-    final preferences = ref.watch(notificationPreferencesProvider);
     return AppScaffold(
       title: 'Settings',
       maxContentWidth: 600,
@@ -64,45 +65,18 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           const SizedBox(height: AppSpacing.sm),
           const _SectionLabel('NOTIFICATIONS'),
           const SizedBox(height: AppSpacing.sm),
-          _SettingsGroup(
-            children: [
-              _PreferenceRow(
-                icon: Icons.notifications_active_outlined,
-                title: 'Push notifications',
-                subtitle: 'Driver arrival and trip updates',
-                value: preferences.push,
-                onChanged: (value) => ref
-                    .read(notificationPreferencesProvider.notifier)
-                    .state = preferences.copyWith(push: value),
-                controlKey: const Key('settings-push'),
+          Card(
+            child: ListTile(
+              leading: const Icon(Icons.notifications_active_outlined),
+              title: const Text('Stored in-app notifications'),
+              subtitle: const Text(
+                'Ride updates appear in Notification Center. Push, SMS and email delivery are unavailable.',
               ),
-              const Divider(height: 1),
-              _PreferenceRow(
-                icon: Icons.sms_outlined,
-                title: 'SMS notifications',
-                subtitle: 'Important booking updates',
-                value: preferences.sms,
-                onChanged: (value) => ref
-                    .read(notificationPreferencesProvider.notifier)
-                    .state = preferences.copyWith(sms: value),
-                controlKey: const Key('settings-sms'),
-              ),
-              const Divider(height: 1),
-              _PreferenceRow(
-                icon: Icons.alternate_email_rounded,
-                title: 'Email notifications',
-                subtitle: 'Receipts and RideX news',
-                value: preferences.email,
-                onChanged: (value) => ref
-                    .read(notificationPreferencesProvider.notifier)
-                    .state = preferences.copyWith(email: value),
-                controlKey: const Key('settings-email'),
-              ),
-            ],
+            ),
           ),
           const SizedBox(height: AppSpacing.sm),
           Text(
-            'Preferences are saved for this session. Notification delivery is not connected yet.',
+            'Stored notifications are separate from push delivery.',
             style: Theme.of(context).textTheme.bodySmall?.copyWith(
                   color: Theme.of(context).colorScheme.onSurfaceVariant,
                 ),
@@ -120,25 +94,25 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               SettingsRow(
                 icon: Icons.shield_outlined,
                 title: 'Security',
-                subtitle: 'Password and trusted devices',
+                subtitle: 'Security settings are unavailable in this build.',
                 enabled: false,
-                trailing: _ComingSoonLabel(),
+                trailing: _UnavailableLabel(),
               ),
               Divider(height: 1),
               SettingsRow(
                 icon: Icons.language_rounded,
                 title: 'Language',
-                subtitle: 'English; Arabic is coming soon',
+                subtitle: 'Language switching is unavailable in this build.',
                 enabled: false,
-                trailing: _ComingSoonLabel(),
+                trailing: _UnavailableLabel(),
               ),
               Divider(height: 1),
               SettingsRow(
                 icon: Icons.support_agent_rounded,
                 title: 'Contact & support',
-                subtitle: 'Help with your rides',
+                subtitle: 'Support contact is unavailable in this build.',
                 enabled: false,
-                trailing: _ComingSoonLabel(),
+                trailing: _UnavailableLabel(),
               ),
             ],
           ),
@@ -283,40 +257,8 @@ class _SettingsGroup extends StatelessWidget {
   }
 }
 
-class _PreferenceRow extends StatelessWidget {
-  const _PreferenceRow({
-    required this.icon,
-    required this.title,
-    required this.subtitle,
-    required this.value,
-    required this.onChanged,
-    required this.controlKey,
-  });
-
-  final IconData icon;
-  final String title;
-  final String subtitle;
-  final bool value;
-  final ValueChanged<bool> onChanged;
-  final Key controlKey;
-
-  @override
-  Widget build(BuildContext context) {
-    return SettingsRow(
-      icon: icon,
-      title: title,
-      subtitle: subtitle,
-      trailing: Switch.adaptive(
-        key: controlKey,
-        value: value,
-        onChanged: onChanged,
-      ),
-    );
-  }
-}
-
-class _ComingSoonLabel extends StatelessWidget {
-  const _ComingSoonLabel();
+class _UnavailableLabel extends StatelessWidget {
+  const _UnavailableLabel();
 
   @override
   Widget build(BuildContext context) {
@@ -330,7 +272,7 @@ class _ComingSoonLabel extends StatelessWidget {
         borderRadius: BorderRadius.circular(AppRadii.control),
       ),
       child: Text(
-        'Coming soon',
+        'Unavailable',
         style: Theme.of(context).textTheme.labelSmall?.copyWith(
               color: context.rideXTheme.disabledContent,
             ),
@@ -380,19 +322,21 @@ class _DriverSettingsScreen extends StatelessWidget {
     required this.onSignOut,
     required this.themeMode,
     required this.onAppearanceTap,
+    required this.user,
   });
 
   final VoidCallback onSignOut;
   final ThemeMode themeMode;
   final VoidCallback onAppearanceTap;
+  final AppUser? user;
 
   @override
   Widget build(BuildContext context) {
     return AppScaffold(
       title: 'Settings',
-      bottomNavigationBar: const MockBottomNavBar(
+      bottomNavigationBar: const RideXBottomNavigation(
         currentIndex: 3,
-        profilePath: '/driver/profile',
+        role: RideRole.driver,
       ),
       body: ListView(
         key: const Key('driver-settings-content'),
@@ -420,14 +364,14 @@ class _DriverSettingsScreen extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        'Ahmed Yaser',
+                        user?.name ?? 'Driver profile unavailable',
                         style: Theme.of(context).textTheme.titleLarge?.copyWith(
                               color: context.rideXTheme.brandedPanelForeground,
                             ),
                       ),
                       const SizedBox(height: 4),
                       Text(
-                        'Cash payment · Demo account',
+                        user?.email ?? 'Authenticated Driver account',
                         style: Theme.of(context).textTheme.bodySmall?.copyWith(
                               color: context.rideXTheme.brandedPanelMuted,
                             ),
@@ -444,27 +388,29 @@ class _DriverSettingsScreen extends StatelessWidget {
             onTap: onAppearanceTap,
           ),
           const SizedBox(height: AppSpacing.sm),
-          const _DriverSettingsTile(
+          _DriverSettingsTile(
             title: 'Notifications',
-            subtitle: 'Mock notification preferences',
+            subtitle:
+                'Stored updates are in Notification Center. Push delivery is unavailable.',
             icon: Icons.notifications_none_rounded,
+            onTap: () => context.push('/driver/notifications'),
           ),
           const SizedBox(height: AppSpacing.sm),
           const _DriverSettingsTile(
             title: 'Security',
-            subtitle: 'Backend is not connected in this phase',
+            subtitle: 'Security settings are unavailable in this build.',
             icon: Icons.shield_outlined,
           ),
           const SizedBox(height: AppSpacing.sm),
           const _DriverSettingsTile(
             title: 'Language',
-            subtitle: 'English',
+            subtitle: 'Language switching is unavailable in this build.',
             icon: Icons.language_rounded,
           ),
           const SizedBox(height: AppSpacing.sm),
           const _DriverSettingsTile(
             title: 'Contact us',
-            subtitle: 'Support is mocked in this phase',
+            subtitle: 'Support contact is unavailable in this build.',
             icon: Icons.support_agent_rounded,
           ),
           const SizedBox(height: AppSpacing.xl),
@@ -485,11 +431,13 @@ class _DriverSettingsTile extends StatelessWidget {
     required this.title,
     required this.subtitle,
     required this.icon,
+    this.onTap,
   });
 
   final String title;
   final String subtitle;
   final IconData icon;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
@@ -502,7 +450,10 @@ class _DriverSettingsTile extends StatelessWidget {
         ),
         title: Text(title),
         subtitle: Text(subtitle),
-        trailing: const Icon(Icons.chevron_right_rounded),
+        trailing:
+            onTap == null ? null : const Icon(Icons.chevron_right_rounded),
+        enabled: onTap != null,
+        onTap: onTap,
       ),
     );
   }

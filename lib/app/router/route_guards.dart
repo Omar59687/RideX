@@ -124,24 +124,17 @@ const _riderLocations = {
   '/rider/fare',
   '/rider/payment-method',
   '/rider/confirmation',
-  '/rider/searching',
   '/rider/cash-searching',
   '/rider/canonical-trip',
-  '/rider/trip',
-  '/rider/completed',
-  '/rider/rating',
   '/rider/profile',
   '/rider/profile-help',
   '/rider/driver-application',
 };
 
 const _driverLocations = {
-  '/driver/canonical-discovery',
   '/driver/home',
   '/driver/profile',
   '/driver/request',
-  '/driver/arrival',
-  '/driver/trip',
   '/driver/canonical-trip',
   '/driver/completed',
 };
@@ -158,7 +151,6 @@ const _driverP9Locations = {
 
 const _sharedLocations = {
   '/history',
-  '/notifications',
   '/settings',
 };
 
@@ -172,8 +164,10 @@ String locationForRole(RideRole role) {
 
 String nextTripRouteForRole(RideRole role) {
   return switch (role) {
-    RideRole.rider => '/rider/trip',
-    RideRole.driver => '/driver/trip',
+    // Home performs authenticated restoration and can discover the canonical
+    // identifiers; these preview paths no longer exist in production routing.
+    RideRole.rider => '/rider/home',
+    RideRole.driver => '/driver/home',
     RideRole.admin => '/admin',
   };
 }

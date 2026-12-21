@@ -46,8 +46,13 @@ void main() {
   test('legacy Phase 8 engagement paths retain their existing route policy',
       () {
     final rider = SessionState.fromUser(_user('rider', RideRole.rider));
-    expect(redirectForLocation('/notifications', rider), isNull);
-    expect(redirectForLocation('/rider/rating', rider), isNull);
+    expect(redirectForLocation('/notifications', rider), '/rider/home');
+    expect(redirectForLocation('/rider/searching', rider), '/rider/home');
+    expect(redirectForLocation('/rider/trip', rider), '/rider/home');
+    final driver = SessionState.fromUser(_user('driver', RideRole.driver));
+    expect(redirectForLocation('/driver/arrival', driver), '/driver/home');
+    expect(redirectForLocation('/driver/trip', driver), '/driver/home');
+    expect(redirectForLocation('/rider/rating', rider), '/rider/home');
   });
 
   testWidgets('P9 notification route fails closed without Supabase config',

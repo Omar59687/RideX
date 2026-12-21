@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -53,7 +54,8 @@ class _VerifyOtpScreenState extends ConsumerState<VerifyOtpScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final mockMode = !(widget.backendConfigured ?? EnvConfig.hasBackendConfig);
+    final mockMode =
+        kDebugMode && !(widget.backendConfigured ?? EnvConfig.hasBackendConfig);
     final phone = _validPhone;
     final available = mockMode && phone != null;
 

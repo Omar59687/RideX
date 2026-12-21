@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:ridex/app/config/env_config.dart';
@@ -26,8 +27,8 @@ class SignInScreen extends ConsumerStatefulWidget {
 class _SignInScreenState extends ConsumerState<SignInScreen> {
   final _emailFormKey = GlobalKey<FormState>();
   final _phoneFormKey = GlobalKey<FormState>();
-  final _emailController = TextEditingController(text: 'demo@ridex.app');
-  final _passwordController = TextEditingController(text: '123456');
+  final _emailController = TextEditingController();
+  final _passwordController = TextEditingController();
   final _phoneController = TextEditingController(text: '+962 ');
   AuthMethod _method = AuthMethod.email;
   String? _errorText;
@@ -43,7 +44,10 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final mockMode = !(widget.backendConfigured ?? EnvConfig.hasBackendConfig);
+    final backendAvailable =
+        widget.backendConfigured ?? EnvConfig.hasBackendConfig;
+    final mockMode = kDebugMode && !backendAvailable;
+    final authUnavailable = !kDebugMode && !backendAvailable;
 
     return AuthShell(
       showBack: false,
@@ -53,7 +57,9 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
         label: 'Create account',
         variant: AppButtonVariant.text,
         isExpanded: false,
-        onPressed: _submitting ? null : () => context.push('/sign-up'),
+        onPressed: _submitting || authUnavailable
+            ? null
+            : () => context.push('/sign-up'),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -66,7 +72,14 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
               _errorText = null;
             }),
           ),
-          if (!mockMode) ...[
+          if (authUnavailable) ...[
+            const SizedBox(height: AppSpacing.sm),
+            const _InfoBanner(
+              icon: Icons.error_outline_rounded,
+              text:
+                  'Sign-in is unavailable because authentication is not configured for this build.',
+            ),
+          ] else if (!mockMode) ...[
             const SizedBox(height: AppSpacing.sm),
             _InfoBanner(
               icon: Icons.info_outline_rounded,
@@ -80,7 +93,7 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
                 ? Duration.zero
                 : const Duration(milliseconds: 160),
             child: _method == AuthMethod.email
-                ? _buildEmailForm(context, mockMode)
+                ? _buildEmailForm(context, mockMode, authUnavailable)
                 : _buildPhoneForm(context),
           ),
         ],
@@ -91,6 +104,7 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
   Widget _buildEmailForm(
     BuildContext context,
     bool mockMode,
+    bool authUnavailable,
   ) {
     return Form(
       key: _emailFormKey,
@@ -134,7 +148,7 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
             label: 'Sign in',
             trailing: Icons.arrow_forward_rounded,
             isLoading: _submitting,
-            onPressed: _submitEmail,
+            onPressed: authUnavailable ? null : _submitEmail,
           ),
           _buildError(context),
           if (mockMode) ...[
@@ -202,6 +216,12 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
   }
 
   Future<void> _submitEmail() async {
+    if (!kDebugMode &&
+        !(widget.backendConfigured ?? EnvConfig.hasBackendConfig)) {
+      setState(() => _errorText =
+          'Sign-in is unavailable because authentication is not configured.');
+      return;
+    }
     if (_submitting) return;
     setState(() => _errorText = null);
     if (!_emailFormKey.currentState!.validate()) return;

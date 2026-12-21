@@ -127,6 +127,7 @@ void main() {
         isNull,
       );
       expect(redirectForLocation('/history', session), isNull);
+      expect(nextTripRouteForRole(RideRole.rider), '/rider/home');
       expect(redirectForLocation('/driver/trip', session), '/rider/home');
       expect(redirectForLocation('/driver/canonical-trip', session),
           '/rider/home');
@@ -148,6 +149,7 @@ void main() {
       expect(redirectForLocation('/driver/canonical-trip', session), isNull);
       expect(redirectForLocation('/driver/completed', session), isNull);
       expect(redirectForLocation('/history', session), isNull);
+      expect(nextTripRouteForRole(RideRole.driver), '/driver/home');
       expect(redirectForLocation('/rider/trip', session), '/driver/home');
       expect(redirectForLocation('/rider/payment-method', session),
           '/driver/home');

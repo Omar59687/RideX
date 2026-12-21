@@ -2,12 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:ridex/app/theme/app_spacing.dart';
-import 'package:ridex/core/mocks/mock_data.dart';
+import 'package:ridex/core/models/ride_category_catalog.dart';
 import 'package:ridex/core/models/payment_method.dart';
 import 'package:ridex/core/providers/session_providers.dart';
 import 'package:ridex/core/providers/route_providers.dart';
 import 'package:ridex/features/booking/presentation/providers/rider_payment_selection_provider.dart';
-import 'package:ridex/core/utils/money_utils.dart';
 import 'package:ridex/core/widgets/app_button.dart';
 import 'package:ridex/core/widgets/app_scaffold.dart';
 import 'package:ridex/core/widgets/coming_soon_dialog.dart';
@@ -79,7 +78,7 @@ class VehicleTypeSelectionScreen extends ConsumerWidget {
             onRetry: () => ref.read(routeControllerProvider.notifier).retry(),
           ),
           const SizedBox(height: AppSpacing.md),
-          for (final option in MockData.vehicleTypes) ...[
+          for (final option in RideCategoryCatalog.supported) ...[
             VehicleTypeCard(
               key: ValueKey('vehicle-${option.id}'),
               vehicle: option,
@@ -153,15 +152,11 @@ class VehicleTypeSelectionScreen extends ConsumerWidget {
             ),
           ],
           const SizedBox(height: AppSpacing.md),
-          Row(
-            children: [
-              const Expanded(child: Text('No surge. Demo prices stay fixed.')),
-              if (vehicle != null)
-                Text(
-                  formatMoney(vehicle.baseFare),
-                  style: Theme.of(context).textTheme.titleMedium,
-                ),
-            ],
+          const Padding(
+            padding: EdgeInsets.symmetric(vertical: AppSpacing.sm),
+            child: Text(
+              'A canonical fare is calculated for your full route after you choose a ride category.',
+            ),
           ),
           const SizedBox(height: AppSpacing.md),
           AppButton(
@@ -170,12 +165,7 @@ class VehicleTypeSelectionScreen extends ConsumerWidget {
                     !draft.isRoutingReady ||
                     !route.isReadyFor(draft)
                 ? null
-                : () async {
-                    await ref
-                        .read(bookingControllerProvider.notifier)
-                        .estimateFare();
-                    if (context.mounted) context.push('/rider/fare');
-                  },
+                : () => context.push('/rider/fare'),
           ),
         ],
       ),
