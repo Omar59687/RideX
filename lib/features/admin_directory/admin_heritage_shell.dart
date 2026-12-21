@@ -172,6 +172,8 @@ class AdminManageScreen extends ConsumerWidget {
     final values =
         counts.isLoading || counts.hasError ? null : counts.valueOrNull;
     String detail(String? path) {
+      if (path == '/admin/trips') return t('Review trips', 'مراجعة الرحلات');
+      if (path == '/admin/finances') return t('Cash activity', 'النشاط النقدي');
       final (key, en, ar) = switch (path) {
         '/admin/riders' => (AdminCount.riders, 'Registered', 'مسجلون'),
         '/admin/drivers' => (AdminCount.approved, 'Approved', 'معتمدون'),
@@ -192,8 +194,8 @@ class AdminManageScreen extends ConsumerWidget {
         t('Driver applications', 'طلبات السائقين'),
         '/admin/applications',
       ),
-      ('routeLine', t('Trips', 'الرحلات'), null),
-      ('wallet', t('Finances', 'المالية'), null),
+      ('routeLine', t('Trips', 'الرحلات'), '/admin/trips'),
+      ('wallet', t('Finances', 'المالية'), '/admin/finances'),
       ('chat', t('Support requests', 'طلبات الدعم'), null),
       ('pulse', t('Reports & analytics', 'التقارير والتحليلات'), null),
     ];
