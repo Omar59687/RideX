@@ -1,3 +1,7 @@
+import 'package:ridex/features/admin_console/admin_account_screen.dart';
+import 'package:ridex/features/admin_console/admin_audit_screen.dart';
+import 'package:ridex/features/admin_console/admin_reports_screen.dart';
+import 'package:ridex/features/admin_console/admin_support_screen.dart';
 import 'package:ridex/features/admin_trip_finance/admin_trip_finance_screen.dart';
 import 'package:ridex/features/admin_directory/admin_heritage_shell.dart';
 import 'package:ridex/features/admin_directory/admin_directory_screen.dart';
@@ -138,6 +142,12 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(path: '/admin/applications', builder: (_, __) =>
           const AdminDirectoryScreen(section: AdminDirectorySection.applications)),
       GoRoute(path: '/admin/account', builder: (_, __) => const AdminAccountScreen()),
+      GoRoute(path: '/admin/settings', builder: (_, __) => const AdminSettingsScreen()),
+      GoRoute(path: '/admin/audit', builder: (_, __) => const AdminAuditScreen()),
+      GoRoute(path: '/admin/support', builder: (_, __) => const AdminSupportScreen()),
+      GoRoute(path: '/admin/support/:requestId', builder: (_, state) =>
+          AdminSupportDetailScreen(id: state.pathParameters['requestId']!)),
+      GoRoute(path: '/admin/reports', builder: (_, __) => const AdminReportsScreen()),
       GoRoute(path: '/admin/trips', builder: (_, __) =>
           const AdminTripFinanceScreen(section: AdminTripFinanceSection.trips)),
       GoRoute(path: '/admin/finances', builder: (_, __) =>

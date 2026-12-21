@@ -137,6 +137,7 @@ const _supabaseInfrastructureFiles = {
   'lib/core/repositories/supabase_rider_trip_cancellation_repository.dart',
   'lib/core/repositories/supabase_admin_payment_reader.dart',
   // Admin and Driver account repositories own their Supabase clients.
+  'lib/core/repositories/supabase_admin_console.dart',
   'lib/core/repositories/supabase_admin_directory.dart',
   'lib/core/repositories/supabase_admin_trip_finance.dart',
   'lib/core/repositories/supabase_admin_operations_reader.dart',

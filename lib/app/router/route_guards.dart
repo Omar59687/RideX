@@ -112,18 +112,26 @@ _RoutePolicy _policyForLocation(String location) {
   if (_sharedLocations.contains(location) || _isTripDetailsLocation(location)) {
     return _RoutePolicy.shared;
   }
+  if (_isAdminSupportDetail(location)) return _RoutePolicy.admin;
   if (_isRiderPaymentStatusLocation(location)) return _RoutePolicy.rider;
 
   return switch (location) {
     '/admin' || '/admin/operations' || '/admin/payments' || '/admin/trips' || '/admin/finances' => _RoutePolicy.admin,
     '/admin/driver-admin' || '/admin/manage' || '/admin/riders' ||
-    '/admin/drivers' || '/admin/applications' || '/admin/account' => _RoutePolicy.admin,
+    '/admin/drivers' || '/admin/applications' || '/admin/account' ||
+    '/admin/support' || '/admin/reports' || '/admin/settings' || '/admin/audit' => _RoutePolicy.admin,
     '/driver/admin' => _RoutePolicy.driver,
     '/driver/application' => _RoutePolicy.applicationStatus,
     '/account-blocked' => _RoutePolicy.blocked,
     '/profile-error' => _RoutePolicy.profileError,
     _ => _RoutePolicy.unknown,
   };
+}
+
+bool _isAdminSupportDetail(String location) {
+  const prefix = '/admin/support/';
+  final id = location.startsWith(prefix) ? location.substring(prefix.length) : '';
+  return RegExp(r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$').hasMatch(id);
 }
 
 bool _isTripDetailsLocation(String location) {

@@ -3,7 +3,6 @@ import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import 'package:ridex/core/providers/admin_operations_provider.dart';
 import 'package:ridex/features/admin_operations/admin_operations_contract.dart';
-import 'package:ridex/core/providers/session_providers.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:ridex/features/rider_home/presentation/widgets/heritage_home_tokens.dart';
 
@@ -89,15 +88,19 @@ class AdminHeritagePage extends StatelessWidget {
     super.key,
     required this.children,
     this.back = true,
+    this.backPath = '/admin/manage',
+    this.navIndex = 2,
   });
   final List<Widget> children;
   final bool back;
+  final String backPath;
+  final int navIndex;
   @override
   Widget build(BuildContext context) {
     final p = HeritageHomePalette.of(context);
     return Scaffold(
       backgroundColor: p.bg,
-      bottomNavigationBar: const AdminHeritageNav(index: 2),
+      bottomNavigationBar: AdminHeritageNav(index: navIndex),
       body: SafeArea(
         bottom: false,
         child: ListView(
@@ -113,7 +116,7 @@ class AdminHeritagePage extends StatelessWidget {
                     width: 38,
                     height: 38,
                   ),
-                  onPressed: () => context.go('/admin/manage'),
+                  onPressed: () => context.go(backPath),
                   icon: AdminHeritageIcon('arrow', color: p.ink, mirror: true),
                 ),
               ),
@@ -173,6 +176,12 @@ class AdminManageScreen extends ConsumerWidget {
         counts.isLoading || counts.hasError ? null : counts.valueOrNull;
     String detail(String? path) {
       if (path == '/admin/trips') return t('Review trips', 'مراجعة الرحلات');
+      if (path == '/admin/support') {
+        return t('Review requests', 'مراجعة الطلبات');
+      }
+      if (path == '/admin/reports') {
+        return t('Platform performance', 'أداء المنصة');
+      }
       if (path == '/admin/finances') return t('Cash activity', 'النشاط النقدي');
       final (key, en, ar) = switch (path) {
         '/admin/riders' => (AdminCount.riders, 'Registered', 'مسجلون'),
@@ -196,8 +205,12 @@ class AdminManageScreen extends ConsumerWidget {
       ),
       ('routeLine', t('Trips', 'الرحلات'), '/admin/trips'),
       ('wallet', t('Finances', 'المالية'), '/admin/finances'),
-      ('chat', t('Support requests', 'طلبات الدعم'), null),
-      ('pulse', t('Reports & analytics', 'التقارير والتحليلات'), null),
+      ('chat', t('Support requests', 'طلبات الدعم'), '/admin/support'),
+      (
+        'pulse',
+        t('Reports & analytics', 'التقارير والتحليلات'),
+        '/admin/reports'
+      ),
     ];
     return AdminHeritagePage(
       back: false,
@@ -225,7 +238,7 @@ class AdminManageScreen extends ConsumerWidget {
                       ),
                       child: InkWell(
                         borderRadius: BorderRadius.circular(18),
-                        onTap: path == null ? null : () => context.go(path),
+                        onTap: () => context.go(path),
                         child: Padding(
                           padding: const EdgeInsets.all(16),
                           child: Column(
@@ -266,66 +279,6 @@ class AdminManageScreen extends ConsumerWidget {
           },
         ),
       ],
-    );
-  }
-}
-
-class AdminAccountScreen extends ConsumerWidget {
-  const AdminAccountScreen({super.key});
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final state = ref.watch(sessionControllerProvider);
-    final p = HeritageHomePalette.of(context);
-    String t(String en, String ar) => adminText(context, en, ar);
-    return Scaffold(
-      backgroundColor: p.bg,
-      bottomNavigationBar: const AdminHeritageNav(index: 3),
-      body: SafeArea(
-        child: ListView(
-          padding: const EdgeInsets.all(20),
-          children: [
-            AdminPageTitle(
-              t('Account', 'الحساب'),
-              t('Administrator account', 'حساب المشرف'),
-            ),
-            if (state.user case final user?) ...[
-              Text(
-                user.name,
-                style: TextStyle(
-                  color: p.ink,
-                  fontSize: 20,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-              Text(user.email, style: TextStyle(color: p.secondary)),
-              const SizedBox(height: 20),
-              OutlinedButton(
-                onPressed: () async {
-                  try {
-                    await ref
-                        .read(sessionControllerProvider.notifier)
-                        .signOut();
-                  } on Object {
-                    if (context.mounted) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(
-                          content: Text(
-                            t(
-                              'Sign-out could not be confirmed.',
-                              'تعذر تأكيد تسجيل الخروج.',
-                            ),
-                          ),
-                        ),
-                      );
-                    }
-                  }
-                },
-                child: Text(t('Sign out', 'تسجيل الخروج')),
-              ),
-            ],
-          ],
-        ),
-      ),
     );
   }
 }
