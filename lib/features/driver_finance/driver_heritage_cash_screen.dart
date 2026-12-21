@@ -144,8 +144,11 @@ class DriverHeritageCashScreen extends ConsumerWidget {
                 ),
               ),
             TextButton(
-              onPressed: null,
-              child: Text(driverText(context, 'Payment issue reporting unavailable', 'الإبلاغ عن مشكلة الدفع غير متاح')),
+              onPressed: trip == null ? null : () => context.push(Uri(
+                path: '/driver/support',
+                queryParameters: {'trip': trip.tripId, 'topic': 'payment'},
+              ).toString()),
+              child: Text(driverText(context, 'Report a payment issue', 'الإبلاغ عن مشكلة في الدفع')),
             ),
             Wrap(
               alignment: WrapAlignment.center,

@@ -265,26 +265,40 @@ class SessionController extends Notifier<SessionState> {
 
   Future<void> signOut() {
     if (_disposed) return Future<void>.value();
-    ref.read(authServiceProvider)?.revokeSession();
-    _generation++;
+    final pending = _signingOut;
+    if (pending != null) return pending;
+    final auth = ref.read(authServiceProvider);
+    final sdkSession = auth?.currentSession;
+    auth?.revokeSession();
+    final generation = ++_generation;
     _loggedOut = true;
     _authenticating = false;
     state = const SessionState.unauthenticated();
-    return _signingOut ??= _finishSignOut();
+    final closingState = state;
+    return _signingOut = _finishSignOut(
+      () => !_disposed && generation == _generation &&
+          identical(state, closingState) &&
+          identical(ref.read(authServiceProvider), auth) &&
+          identical(auth?.currentSession, sdkSession),
+      () => !_disposed && generation == _generation && identical(state, closingState),
+    );
   }
 
-  Future<void> _finishSignOut() async {
+  Future<void> _finishSignOut(
+    bool Function() ownsTransportBeforeLogout,
+    bool Function() ownsAppState,
+  ) async {
     final tracking = ref.read(driverTrackingControllerProvider.notifier);
     final repository = ref.read(authRepositoryProvider);
     try {
       try {
         await tracking.stopForSignOut();
       } finally {
-        await repository.signOut();
+        if (ownsTransportBeforeLogout()) await repository.signOut();
       }
     } finally {
       _signingOut = null;
-      if (!_disposed) _clearSessionState();
+      if (ownsAppState()) _clearSessionState();
     }
   }
 

@@ -1,29 +1,22 @@
 // ignore_for_file: deprecated_member_use
 
 import 'package:flutter/material.dart';
+import 'package:ridex/features/driver_account/driver_settings_screen.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:ridex/app/l10n/locale_provider.dart';
-import 'package:ridex/app/theme/app_colors.dart';
-import 'package:ridex/app/theme/app_spacing.dart';
 import 'package:ridex/app/theme/appearance_theme_mode_provider.dart';
-import 'package:ridex/app/theme/ridex_theme.dart';
 import 'package:ridex/core/models/current_location_state.dart';
 import 'package:ridex/core/models/ride_role.dart';
 import 'package:ridex/core/providers/location_providers.dart';
 import 'package:ridex/core/providers/rider_notification_preferences.dart';
 import 'package:ridex/core/providers/session_providers.dart';
-import 'package:ridex/core/widgets/app_button.dart';
-import 'package:ridex/core/widgets/app_scaffold.dart';
-import 'package:ridex/core/widgets/mock_bottom_nav_bar.dart';
-import 'package:ridex/core/widgets/settings_row.dart';
 import 'package:ridex/features/history/presentation/widgets/heritage_history_icons.dart';
 import 'package:ridex/features/profile/presentation/widgets/heritage_account_icons.dart';
 import 'package:ridex/features/rider_home/presentation/widgets/heritage_home_tokens.dart';
 import 'package:ridex/features/rider_home/presentation/widgets/heritage_saved_place_icons.dart';
 
-/// Approved RideX Heritage Settings — Option A for Riders, preserving the
-/// existing Driver settings view untouched.
+/// Heritage Settings for Riders, with a dedicated Driver settings surface.
 ///
 /// Consumes shared [appearanceThemeModeProvider], [appLocaleProvider],
 /// [riderNotificationBadgeProvider], and [currentLocationControllerProvider]
@@ -36,49 +29,8 @@ class SettingsScreen extends ConsumerStatefulWidget {
 }
 
 class _SettingsScreenState extends ConsumerState<SettingsScreen> {
-  Future<void> _signOut() async {
-    try {
-      await ref.read(sessionControllerProvider.notifier).signOut();
-      if (mounted) context.go('/sign-in');
-    } catch (_) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Sign out could not be completed. Try again.'),
-        ),
-      );
-    }
-  }
-
   Future<void> _saveThemeMode(ThemeMode mode) async {
     await ref.read(appearanceThemeModeProvider.notifier).setThemeMode(mode);
-  }
-
-  Future<void> _showDriverAppearancePicker() async {
-    final selected = await showModalBottomSheet<ThemeMode>(
-      context: context,
-      showDragHandle: true,
-      builder: (sheetContext) {
-        final current = ref.read(appearanceThemeModeProvider);
-        return SafeArea(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              for (final mode in ThemeMode.values)
-                RadioListTile<ThemeMode>(
-                  value: mode,
-                  groupValue: current,
-                  title: Text(_themeModeLabel(mode, isArabic: false)),
-                  onChanged: (value) => Navigator.of(sheetContext).pop(value),
-                ),
-            ],
-          ),
-        );
-      },
-    );
-    if (selected != null) {
-      await _saveThemeMode(selected);
-    }
   }
 
   Future<void> _showLanguageSheet(Locale currentLocale) async {
@@ -463,11 +415,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     final role = ref.watch(sessionControllerProvider).role ?? RideRole.rider;
     final themeMode = ref.watch(appearanceThemeModeProvider);
     if (role == RideRole.driver) {
-      return _DriverSettingsScreen(
-        onSignOut: _signOut,
-        themeMode: themeMode,
-        onAppearanceTap: _showDriverAppearancePicker,
-      );
+      return const DriverSettingsScreen();
     }
 
     final palette = HeritageHomePalette.of(context);
@@ -987,13 +935,6 @@ class _LanguageOptionTile extends StatelessWidget {
   }
 }
 
-String _themeModeLabel(ThemeMode mode, {required bool isArabic}) =>
-    switch (mode) {
-      ThemeMode.light => isArabic ? 'فاتح' : 'Light',
-      ThemeMode.dark => isArabic ? 'داكن' : 'Dark',
-      ThemeMode.system => isArabic ? 'النظام' : 'System default',
-    };
-
 String _locationPermissionLabel(
   CurrentLocationState state, {
   required bool isArabic,
@@ -1014,173 +955,4 @@ String _locationPermissionLabel(
     LocationPermissionStatus.notRequested =>
       isArabic ? 'لم يُطلب بعد' : 'Not requested yet',
   };
-}
-
-class _AppearanceSettingsRow extends StatelessWidget {
-  const _AppearanceSettingsRow({
-    required this.themeMode,
-    required this.onTap,
-  });
-
-  final ThemeMode themeMode;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return SettingsRow(
-      icon: Icons.palette_outlined,
-      title: 'Appearance',
-      subtitle: 'Light, dark, or follow system settings',
-      trailing: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(
-            _themeModeLabel(themeMode, isArabic: false),
-            style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  color: Theme.of(context).colorScheme.onSurfaceVariant,
-                ),
-          ),
-          const SizedBox(width: AppSpacing.xs),
-          Icon(
-            Icons.chevron_right_rounded,
-            color: Theme.of(context).colorScheme.onSurfaceVariant,
-          ),
-        ],
-      ),
-      onTap: onTap,
-    );
-  }
-}
-
-class _DriverSettingsScreen extends StatelessWidget {
-  const _DriverSettingsScreen({
-    required this.onSignOut,
-    required this.themeMode,
-    required this.onAppearanceTap,
-  });
-
-  final VoidCallback onSignOut;
-  final ThemeMode themeMode;
-  final VoidCallback onAppearanceTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return AppScaffold(
-      title: 'Settings',
-      bottomNavigationBar: const MockBottomNavBar(
-        currentIndex: 3,
-        profilePath: '/driver/profile',
-      ),
-      body: ListView(
-        key: const Key('driver-settings-content'),
-        children: [
-          const SizedBox(height: AppSpacing.md),
-          Container(
-            padding: const EdgeInsets.all(AppSpacing.lg),
-            decoration: BoxDecoration(
-              color: context.rideXTheme.brandedPanel,
-              borderRadius: BorderRadius.circular(28),
-            ),
-            child: Row(
-              children: [
-                CircleAvatar(
-                  radius: 24,
-                  backgroundColor: context.rideXTheme.brandedPanelSubtle,
-                  child: Icon(
-                    Icons.person,
-                    color: context.rideXTheme.brandedPanelForeground,
-                  ),
-                ),
-                const SizedBox(width: AppSpacing.md),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Ahmed Yaser',
-                        style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                              color: context.rideXTheme.brandedPanelForeground,
-                            ),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        'Cash payment · Demo account',
-                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                              color: context.rideXTheme.brandedPanelMuted,
-                            ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: AppSpacing.lg),
-          _AppearanceSettingsRow(
-            themeMode: themeMode,
-            onTap: onAppearanceTap,
-          ),
-          const SizedBox(height: AppSpacing.sm),
-          const _DriverSettingsTile(
-            title: 'Notifications',
-            subtitle: 'Mock notification preferences',
-            icon: Icons.notifications_none_rounded,
-          ),
-          const SizedBox(height: AppSpacing.sm),
-          const _DriverSettingsTile(
-            title: 'Security',
-            subtitle: 'Backend is not connected in this phase',
-            icon: Icons.shield_outlined,
-          ),
-          const SizedBox(height: AppSpacing.sm),
-          const _DriverSettingsTile(
-            title: 'Language',
-            subtitle: 'English',
-            icon: Icons.language_rounded,
-          ),
-          const SizedBox(height: AppSpacing.sm),
-          const _DriverSettingsTile(
-            title: 'Contact us',
-            subtitle: 'Support is mocked in this phase',
-            icon: Icons.support_agent_rounded,
-          ),
-          const SizedBox(height: AppSpacing.xl),
-          AppButton(
-            label: 'Sign out',
-            variant: AppButtonVariant.secondary,
-            onPressed: onSignOut,
-          ),
-          const SizedBox(height: 92),
-        ],
-      ),
-    );
-  }
-}
-
-class _DriverSettingsTile extends StatelessWidget {
-  const _DriverSettingsTile({
-    required this.title,
-    required this.subtitle,
-    required this.icon,
-  });
-
-  final String title;
-  final String subtitle;
-  final IconData icon;
-
-  @override
-  Widget build(BuildContext context) {
-    return Card(
-      child: ListTile(
-        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-        leading: CircleAvatar(
-          backgroundColor: AppColors.cloud,
-          child: Icon(icon, color: AppColors.ink),
-        ),
-        title: Text(title),
-        subtitle: Text(subtitle),
-        trailing: const Icon(Icons.chevron_right_rounded),
-      ),
-    );
-  }
 }

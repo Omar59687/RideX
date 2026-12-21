@@ -1,3 +1,5 @@
+import 'package:ridex/features/driver_account/driver_settings_screen.dart';
+import 'package:ridex/features/driver_account/driver_support_screen.dart';
 import 'package:ridex/features/driver_finance/driver_earnings_screen.dart';
 import 'package:ridex/features/driver_flow/presentation/screens/driver_trip_journey_screen.dart';
 import 'package:ridex/features/driver_flow/presentation/providers/driver_home_runtime.dart';
@@ -250,6 +252,17 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         name: RouteNames.riderProfileHelp,
         builder: (_, state) => P9RiderProfileHelpRoute(
           initialTripId: state.uri.queryParameters['tripId'],
+        ),
+      ),
+      GoRoute(
+        path: '/driver/settings',
+        builder: (_, __) => const DriverSettingsScreen(),
+      ),
+      GoRoute(
+        path: '/driver/support',
+        builder: (_, state) => DriverSupportScreen(
+          tripId: state.uri.queryParameters['trip'],
+          paymentTopic: state.uri.queryParameters['topic'] == 'payment',
         ),
       ),
       GoRoute(

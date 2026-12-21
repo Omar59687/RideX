@@ -86,7 +86,7 @@ void main() {
     expect(find.text('Sign in route'), findsOneWidget);
   });
 
-  testWidgets('driver profile remains on the existing driver presentation',
+  testWidgets('Driver profile fails closed without a canonical account reader',
       (tester) async {
     await tester.pumpWidget(
       ProviderScope(
@@ -103,9 +103,9 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('Driver profile'), findsOneWidget);
-    expect(find.text('Approved driver · 4.9 rating'), findsOneWidget);
-    expect(find.text('Toyota Camry · 652-UKW'), findsOneWidget);
+    expect(find.text('Account'), findsWidgets);
+    expect(find.text('Driver profile could not be verified.'), findsOneWidget);
+    expect(find.text('Toyota Camry · 652-UKW'), findsNothing);
     expect(find.byKey(const Key('profile-content')), findsNothing);
   });
 }

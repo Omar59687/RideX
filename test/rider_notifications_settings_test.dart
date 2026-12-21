@@ -9,6 +9,7 @@ import 'package:ridex/app/theme/appearance_theme_mode_provider.dart';
 import 'package:ridex/core/mocks/mock_data.dart';
 import 'package:ridex/core/models/app_user.dart';
 import 'package:ridex/core/providers/repositories_providers.dart';
+import 'package:ridex/core/providers/location_providers.dart';
 import 'package:ridex/core/providers/session_providers.dart';
 import 'package:ridex/core/repositories/auth_repository.dart';
 import 'package:ridex/core/widgets/mock_bottom_nav_bar.dart';
@@ -16,7 +17,8 @@ import 'package:ridex/core/widgets/ride_x_bottom_navigation.dart';
 import 'package:ridex/features/notifications/presentation/screens/notifications_screen.dart';
 import 'package:ridex/features/settings/presentation/screens/settings_screen.dart';
 
-import 'helpers/in_memory_appearance_preferences.dart';
+import 'helpers/driver_account_fixture.dart';
+import 'helpers/driver_journey_fixture.dart';
 
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
@@ -127,7 +129,7 @@ void main() {
         isFalse);
   });
 
-  testWidgets('driver notifications and settings retain legacy presentation',
+  testWidgets('driver notifications stay isolated and settings use Heritage preferences',
       (tester) async {
     await _setLargeTestSurface(tester);
     final app = _buildApp(
@@ -148,11 +150,10 @@ void main() {
 
     expect(find.byKey(const Key('driver-settings-content')), findsOneWidget);
     expect(find.byKey(const Key('rider-settings-content')), findsNothing);
-    expect(find.text('Mock notification preferences'), findsOneWidget);
-    expect(find.byType(MockBottomNavBar), findsOneWidget);
-
-    await tester.tap(find.text('Appearance'));
-    await tester.pumpAndSettle();
+    expect(find.text('Unread inbox badge'), findsOneWidget);
+    expect(find.text('Notifications'), findsOneWidget);
+    expect(find.byType(MockBottomNavBar), findsNothing);
+    expect(find.text('Appearance'), findsOneWidget);
     await tester.tap(find.text('Dark'));
     await tester.pumpAndSettle();
     expect(
@@ -172,7 +173,8 @@ _TestApp _buildApp({
     overrides: [
       authRepositoryProvider.overrideWith((ref) => repository),
       appearancePreferencesProvider
-          .overrideWithValue(InMemoryAppearancePreferences()),
+          .overrideWithValue(DriverAccountPreferences()),
+      if (user.isDriverApproved) locationRepositoryProvider.overrideWithValue(journeyLocation()),
     ],
   );
   final router = GoRouter(

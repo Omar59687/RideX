@@ -1,3 +1,4 @@
+import 'package:ridex/features/driver_account/driver_notification_preferences.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -316,18 +317,23 @@ class _DriverHeritageHomeState extends ConsumerState<DriverHeritageHomeScreen>
               ),
               child: PopupMenuButton<String>(
                 tooltip: _t('Driver options', 'خيارات السائق'),
-                onSelected: (path) => context.push(path),
+                onSelected: (path) async {
+                  await context.push(path);
+                  if (mounted && path == '/driver/notifications') {
+                    ref.invalidate(driverUnreadCountProvider);
+                  }
+                },
                 itemBuilder: (context) => [
                   PopupMenuItem(
                     value: '/driver/notifications',
                     child: Text(_t('Notifications', 'الإشعارات')),
                   ),
                   PopupMenuItem(
-                    value: '/settings',
+                    value: '/driver/settings',
                     child: Text(_t('Settings', 'الإعدادات')),
                   ),
                 ],
-                icon: Icon(Icons.notifications_none, color: palette.ink),
+                icon: DriverInboxIcon(color: palette.ink),
                 padding: EdgeInsets.zero,
                 constraints:
                     const BoxConstraints.tightFor(width: 44, height: 44),
@@ -713,7 +719,7 @@ class _DriverHeritageHomeState extends ConsumerState<DriverHeritageHomeScreen>
                   selected: true),
               _tab(palette, Icons.account_balance_wallet_outlined,
                   _t('Earnings', 'الأرباح'),
-                  unavailable: _t('Earnings unavailable', 'الأرباح غير متاحة')),
+                  path: '/driver/earnings'),
               _tab(palette, Icons.history, _t('Activity', 'النشاط'),
                   path: '/history'),
               _tab(palette, Icons.person_outline, _t('Account', 'الحساب'),
@@ -724,12 +730,11 @@ class _DriverHeritageHomeState extends ConsumerState<DriverHeritageHomeScreen>
       );
 
   Widget _tab(HeritageHomePalette palette, IconData icon, String label,
-          {String? path, bool selected = false, String? unavailable}) =>
+          {String? path, bool selected = false}) =>
       Expanded(
         child: Semantics(
           selected: selected,
-          enabled: unavailable == null,
-          label: unavailable,
+          enabled: path != null,
           child: TextButton(
             onPressed: path == null ? null : () => context.push(path),
             child: Column(

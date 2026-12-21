@@ -176,6 +176,8 @@ const _driverLocations = {
   '/driver/canonical-discovery',
   '/driver/home',
   '/driver/profile',
+  '/driver/settings',
+  '/driver/support',
   '/driver/request',
   '/driver/arrival',
   '/driver/trip',

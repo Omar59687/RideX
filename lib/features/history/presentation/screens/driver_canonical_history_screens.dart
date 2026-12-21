@@ -457,6 +457,11 @@ class _DriverTripDetailContent extends ConsumerWidget {
             SelectableText(trip.destination.displayValue),
           ],
         )),
+        TextButton(
+          onPressed: () => context.push(Uri(path: '/driver/support',
+              queryParameters: {'trip': trip.tripId}).toString()),
+          child: Text(driverText(context, 'Get help with this ride', 'احصل على مساعدة بشأن هذه الرحلة')),
+        ),
         if (receipt != null)
           DriverFinanceCard(
               child: Column(
