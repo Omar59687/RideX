@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:ridex/app/theme/app_spacing.dart';
@@ -7,11 +9,47 @@ import 'package:ridex/core/widgets/app_button.dart';
 import 'package:ridex/core/widgets/app_scaffold.dart';
 import 'package:ridex/core/widgets/status_chip.dart';
 
-class DriverApplicationStatusScreen extends ConsumerWidget {
+class DriverApplicationStatusScreen extends ConsumerStatefulWidget {
   const DriverApplicationStatusScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<DriverApplicationStatusScreen> createState() =>
+      _DriverApplicationStatusScreenState();
+}
+
+class _DriverApplicationStatusScreenState
+    extends ConsumerState<DriverApplicationStatusScreen> {
+  Timer? _refreshTimer;
+  bool _refreshing = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _refreshTimer = Timer.periodic(
+      const Duration(seconds: 15),
+      (_) => _refresh(),
+    );
+    WidgetsBinding.instance.addPostFrameCallback((_) => _refresh());
+  }
+
+  @override
+  void dispose() {
+    _refreshTimer?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _refresh() async {
+    if (_refreshing || !mounted) return;
+    _refreshing = true;
+    try {
+      await ref.read(sessionControllerProvider.notifier).refreshSession();
+    } finally {
+      _refreshing = false;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final session = ref.watch(sessionControllerProvider);
     final approvalStatus = session.user?.driverApprovalStatus;
 
@@ -55,6 +93,11 @@ class DriverApplicationStatusScreen extends ConsumerWidget {
               title: const Text('Driver account status'),
               subtitle: Text(subtitle),
             ),
+          ),
+          TextButton.icon(
+            onPressed: _refreshing ? null : _refresh,
+            icon: const Icon(Icons.refresh),
+            label: const Text('Refresh application status'),
           ),
           const SizedBox(height: AppSpacing.md),
           if (approvalStatus == DriverApprovalStatus.approved)

@@ -14,11 +14,18 @@ void main() {
   });
 
   test('lists applications with bounded deterministic cursor', () async {
-    transport.result = [_application('driver-1')];
+    transport.result = [
+      _application('driver-1', details: {
+        'driver_license_number': 'DL-42',
+        'vehicle': {'make': 'Toyota'},
+      })
+    ];
     final page = await adapter.listApplications('admin-1', limit: 1);
     expect(page.items.single.driverUserId, 'driver-1');
     expect(page.nextCursor?.id, 'driver-1');
-    expect(transport.lastName, 'admin_list_driver_applications');
+    expect(transport.lastName, 'admin_list_driver_applications_with_details');
+    expect(
+        page.items.single.applicationDetails['driver_license_number'], 'DL-42');
   });
 
   test('submits versioned decision and returns persisted result', () async {
@@ -89,7 +96,9 @@ void main() {
   });
 }
 
-Map<String, dynamic> _application(String id, {String status = 'pending'}) => {
+Map<String, dynamic> _application(String id,
+        {String status = 'pending', Map<String, dynamic> details = const {}}) =>
+    {
       'driver_user_id': id,
       'display_name': 'Driver',
       'email': 'driver@example.test',
@@ -98,6 +107,7 @@ Map<String, dynamic> _application(String id, {String status = 'pending'}) => {
       'created_at': '2026-12-03T10:00:00Z',
       'updated_at': '2026-12-03T10:00:00Z',
       'version': 1,
+      'application_details': details,
     };
 
 Map<String, dynamic> _trip(String id) => {

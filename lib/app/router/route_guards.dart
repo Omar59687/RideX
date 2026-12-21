@@ -132,6 +132,7 @@ const _riderLocations = {
   '/rider/rating',
   '/rider/profile',
   '/rider/profile-help',
+  '/rider/driver-application',
 };
 
 const _driverLocations = {

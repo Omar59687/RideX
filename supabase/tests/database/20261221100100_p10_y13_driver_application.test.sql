@@ -1,0 +1,29 @@
+begin;
+create extension if not exists pgtap with schema extensions;
+select plan(11);
+\ir fixtures/p9_y03_completed_trips.sql
+
+-- Minimal managed Storage shape for the disposable generic-Postgres harness.
+create schema if not exists storage;
+create table if not exists storage.objects(bucket_id text, name text, owner_id text);
+insert into storage.objects(bucket_id,name,owner_id) values
+  ('driver-applications','d3000000-0000-4000-8000-000000000001/license.pdf','d3000000-0000-4000-8000-000000000001'),
+  ('driver-applications','d3000000-0000-4000-8000-000000000001/registration.pdf','d3000000-0000-4000-8000-000000000001');
+
+set local role authenticated;
+select set_config('request.jwt.claim.sub','d3000000-0000-4000-8000-000000000001',true);
+select set_config('request.jwt.claims','{"sub":"d3000000-0000-4000-8000-000000000001","role":"authenticated","session_id":"d3000000-0000-4000-8000-000000000101","exp":4102444800}',true);
+select is((public.rider_submit_driver_application('economy'::public.vehicle_type_code,'Toyota','Corolla','Blue','TEST-123',4::smallint,null::smallint,'LIC-12345','d3000000-0000-4000-8000-000000000001/license.pdf','d3000000-0000-4000-8000-000000000001/registration.pdf')).approval_status,'pending','Rider submission creates canonical pending application');
+select is((select role from public.users where id='d3000000-0000-4000-8000-000000000001'),'driver','application atomically promotes Rider role to Driver');
+select is((select is_active from public.vehicles where driver_id='d3000000-0000-4000-8000-000000000001'),'false'::boolean,'submitted vehicle remains ineligible until Admin approval and activation');
+select is((select application_details->>'driver_license_number' from public.driver_profiles where user_id='d3000000-0000-4000-8000-000000000001'),'LIC-12345','canonical application keeps required Driver details');
+select is((select count(*) from public.driver_profiles where user_id='d3000000-0000-4000-8000-000000000001'),1::bigint,'submission creates exactly one Driver profile');
+select ok(not has_function_privilege('anon','public.rider_submit_driver_application(public.vehicle_type_code,text,text,text,text,smallint,smallint,text,text,text)','EXECUTE'),'anonymous users cannot submit applications');
+select ok(has_function_privilege('authenticated','public.rider_submit_driver_application(public.vehicle_type_code,text,text,text,text,smallint,smallint,text,text,text)','EXECUTE'),'authenticated application command is available');
+select has_column('public','driver_profiles','application_details','application detail evidence is held with the canonical review record');
+select is((select column_default from information_schema.columns where table_schema='public' and table_name='driver_profiles' and column_name='application_details'),'''{}''::jsonb','application detail evidence defaults to an empty object');
+select ok(has_function_privilege('authenticated','public.admin_list_driver_applications_with_details(text,integer,timestamptz,uuid)','EXECUTE'),'authenticated Admin contract is callable');
+select ok(not has_function_privilege('anon','public.admin_list_driver_applications_with_details(text,integer,timestamptz,uuid)','EXECUTE'),'anonymous users cannot read application details');
+reset role;
+select * from finish();
+rollback;

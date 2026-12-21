@@ -116,6 +116,7 @@ void main() {
       final session = SessionState.fromUser(rider);
 
       expect(redirectForLocation('/rider/home', session), isNull);
+      expect(redirectForLocation('/rider/driver-application', session), isNull);
       expect(redirectForLocation('/rider/payment-method', session), isNull);
       expect(redirectForLocation('/rider/canonical-payment', session), isNull);
       expect(
@@ -216,7 +217,8 @@ void main() {
       expect(redirectForLocation('/account-blocked', session), isNull);
     });
 
-    test('admins stay in the protected placeholder and cannot open app flows',
+    test(
+        'admins stay in the protected Admin workspace and cannot open app flows',
         () {
       final session = SessionState.fromUser(admin);
 

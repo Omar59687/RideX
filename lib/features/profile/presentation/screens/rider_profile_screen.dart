@@ -145,6 +145,13 @@ class _ProfileContent extends StatelessWidget {
                   ),
                 ],
               ),
+              const SizedBox(height: AppSpacing.md),
+              SettingsRow(
+                icon: Icons.drive_eta_outlined,
+                title: 'Become a Driver',
+                subtitle: 'Submit vehicle details and required documents',
+                onTap: () => context.push('/rider/driver-application'),
+              ),
               const SizedBox(height: AppSpacing.xl),
               const SectionHeader(title: 'Contact', compact: true),
               const SizedBox(height: AppSpacing.sm),

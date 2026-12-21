@@ -54,8 +54,8 @@ final class SupabaseAdminAdapter implements AdminBackend {
       throw const AdminAdapterException(AdminFailure.validation);
     }
     return _run(adminId, () async {
-      final rows =
-          _rows(await _transport.rpc('admin_list_driver_applications', {
+      final rows = _rows(
+          await _transport.rpc('admin_list_driver_applications_with_details', {
         'requested_status': status,
         'requested_limit': limit,
         'cursor_created_at': cursor?.createdAt.toUtc().toIso8601String(),
@@ -203,6 +203,10 @@ final class SupabaseAdminAdapter implements AdminBackend {
     if (!{'pending', 'approved', 'rejected'}.contains(status)) {
       throw const FormatException('Unexpected Driver approval status.');
     }
+    final details = r['application_details'];
+    if (details != null && details is! Map) {
+      throw const FormatException('Unexpected application detail response.');
+    }
     return AdminDriverApplication(
         driverUserId: r['driver_user_id'] as String,
         displayName: r['display_name'] as String,
@@ -211,7 +215,9 @@ final class SupabaseAdminAdapter implements AdminBackend {
         rejectionReason: r['rejection_reason'] as String?,
         createdAt: _date(r['created_at'])!,
         updatedAt: _date(r['updated_at'])!,
-        version: (r['version'] as num).toInt());
+        version: (r['version'] as num).toInt(),
+        applicationDetails:
+            details == null ? const {} : Map<String, dynamic>.from(details));
   }
 
   AdminTripRecord _trip(Map<String, dynamic> r) => AdminTripRecord(

@@ -352,6 +352,7 @@ final class SupabaseDriverAdminBridge implements feature.DriverAdminRepository {
       updatedAt: value.updatedAt.toUtc(),
       version: value.version,
       rejectionReason: value.rejectionReason,
+      applicationDetails: value.applicationDetails,
     );
   }
 

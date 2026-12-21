@@ -10,7 +10,6 @@ import 'package:ridex/core/services/diagnostics/app_error_reporter.dart';
 import 'package:ridex/core/providers/session_providers.dart';
 import 'package:ridex/features/auth/presentation/screens/forgot_password_screen.dart';
 import 'package:ridex/features/auth/presentation/screens/account_blocked_screen.dart';
-import 'package:ridex/features/auth/presentation/screens/admin_placeholder_screen.dart';
 import 'package:ridex/features/auth/presentation/screens/profile_error_screen.dart';
 import 'package:ridex/features/auth/presentation/screens/sign_in_screen.dart';
 import 'package:ridex/features/auth/presentation/screens/sign_up_screen.dart';
@@ -25,6 +24,7 @@ import 'package:ridex/features/booking/presentation/screens/pickup_selection_scr
 import 'package:ridex/features/booking/presentation/screens/ride_request_searching_screen.dart';
 import 'package:ridex/features/booking/presentation/screens/vehicle_type_selection_screen.dart';
 import 'package:ridex/features/driver_application/presentation/screens/driver_application_status_screen.dart';
+import 'package:ridex/features/driver_application/presentation/screens/driver_application_submit_screen.dart';
 import 'package:ridex/features/driver_flow/presentation/screens/driver_completion_status_screen.dart';
 import 'package:ridex/features/driver_home/presentation/screens/driver_home_screen.dart';
 import 'package:ridex/features/history/presentation/screens/rider_history_runtime_screens.dart';
@@ -95,7 +95,8 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(
           path: '/admin',
           name: RouteNames.admin,
-          builder: (_, __) => const AdminPlaceholderScreen()),
+          builder: (_, __) =>
+              const P9DriverAdminRoute(requiredRole: RideRole.admin)),
       GoRoute(
         path: '/admin/driver-admin',
         name: RouteNames.adminDriverAdminWorkspace,
@@ -259,6 +260,9 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         builder: (_, __) =>
             const P9DriverAdminRoute(requiredRole: RideRole.driver),
       ),
+      GoRoute(
+          path: '/rider/driver-application',
+          builder: (_, __) => const DriverApplicationSubmitScreen()),
       GoRoute(
           path: '/driver/application',
           name: RouteNames.driverApplication,
