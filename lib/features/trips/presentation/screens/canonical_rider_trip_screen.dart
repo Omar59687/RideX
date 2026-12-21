@@ -24,10 +24,12 @@ class CanonicalRiderTripScreen extends ConsumerStatefulWidget {
     super.key,
     required this.tripId,
     required this.bookingRequestId,
+    this.restored = false,
   });
 
   final String tripId;
   final String bookingRequestId;
+  final bool restored;
 
   @override
   ConsumerState<CanonicalRiderTripScreen> createState() =>
@@ -144,6 +146,9 @@ class _CanonicalRiderTripScreenState
       body: ListView(
         children: [
           const SizedBox(height: AppSpacing.lg),
+          if (widget.restored)
+            const Text('Recovered active Trip',
+                key: ValueKey('recovered-trip-label')),
           Text(_lifecycleCopy(state)),
           if (state.phase == RiderTripLifecyclePhase.stale ||
               state.phase == RiderTripLifecyclePhase.unavailable)

@@ -39,6 +39,7 @@ class CanonicalRideSearchingScreen extends ConsumerStatefulWidget {
         riderCashMatchingIntegrationEnabled ? const Duration(seconds: 2) : null,
     this.softTimeout = const Duration(seconds: 90),
     this.readDeadline = const Duration(seconds: 15),
+    this.restored = false,
   });
 
   final String bookingRequestId;
@@ -51,6 +52,7 @@ class CanonicalRideSearchingScreen extends ConsumerStatefulWidget {
   final Duration? assignmentPollInterval;
   final Duration softTimeout;
   final Duration readDeadline;
+  final bool restored;
 
   @override
   ConsumerState<CanonicalRideSearchingScreen> createState() =>
@@ -263,6 +265,11 @@ class _CanonicalRideSearchingScreenState
           return ListView(
             children: [
               const SizedBox(height: AppSpacing.lg),
+              if (widget.restored) ...[
+                const Text('Recovered active Booking',
+                    key: ValueKey('recovered-booking-label')),
+                Text('Booking: ${widget.bookingRequestId}'),
+              ],
               Semantics(
                 liveRegion: true,
                 child: Text(

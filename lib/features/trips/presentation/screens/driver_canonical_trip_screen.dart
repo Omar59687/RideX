@@ -4,6 +4,8 @@ import 'package:ridex/core/models/driver_trip_completion.dart';
 import 'package:ridex/core/providers/driver_cash_completion_providers.dart';
 import 'package:ridex/features/driver_flow/presentation/providers/driver_completion_interaction_provider.dart';
 import 'package:ridex/features/driver_flow/presentation/providers/staging_driver_trip_runtime.dart';
+import 'package:ridex/features/driver_flow/presentation/providers/driver_active_trip_restoration_provider.dart';
+import 'package:ridex/features/driver_flow/presentation/widgets/canonical_driver_reference_panel.dart';
 import 'package:ridex/features/trips/presentation/widgets/driver_cash_completion_panel.dart';
 import 'package:ridex/features/driver_flow/presentation/widgets/driver_completion_handoff_panel.dart';
 
@@ -34,6 +36,8 @@ class _DriverCanonicalTripState extends ConsumerState<DriverCanonicalTripScreen>
       ref
           .read(driverCompletionInteractionControllerProvider)
           ?.invalidateInteraction();
+    } else if (mounted) {
+      ref.invalidate(driverActiveTripRestorationProvider);
     }
   }
 
@@ -46,6 +50,7 @@ class _DriverCanonicalTripState extends ConsumerState<DriverCanonicalTripScreen>
 
   @override
   Widget build(BuildContext context) {
+    final restoration = ref.watch(driverActiveTripRestorationProvider);
     final enabled = ref.watch(driverCashRuntimeEnabledProvider);
     final interaction = enabled
         ? ref.watch(driverCompletionInteractionControllerProvider)
@@ -61,33 +66,37 @@ class _DriverCanonicalTripState extends ConsumerState<DriverCanonicalTripScreen>
       appBar: AppBar(title: const Text('Canonical Cash Trip')),
       body: SafeArea(
         child: SingleChildScrollView(
-          padding: const EdgeInsets.all(24),
-          child: enabled && interaction != null
-              ? Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    const Text('Isolated test backend'),
-                    const SizedBox(height: 12),
-                    const Text(
-                      'Check your active Cash Trip using backend evidence. '
-                      'Reconciliation only reads existing completion records. '
-                      'Trip completion does not by itself prove payment or receipt issuance.',
-                    ),
-                    const SizedBox(height: 24),
-                    if (runtime != null)
-                      _CanonicalProgression(runtime: runtime),
-                    if (runtime != null)
-                      _ScopedCashCompletionPanel(runtime: runtime)
-                    else
-                      const DriverCashCompletionPanel(),
-                    const SizedBox(height: 16),
-                    const DriverCompletionHandoffPanel(),
-                  ],
-                )
-              : const Text(
-                  'Canonical Cash Trip interaction requires reviewed nonproduction configuration.',
-                ),
-        ),
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const Text('Canonical active Trip restoration'),
+                if (restoration != null)
+                  CanonicalDriverReferencePanel(controller: restoration)
+                else
+                  const Text(
+                    'Driver restoration authority is not configured. Check the approved backend namespace and retry.',
+                  ),
+                const SizedBox(height: 24),
+                if (enabled && interaction != null) ...[
+                  const Text('Isolated test backend'),
+                  const SizedBox(height: 12),
+                  const Text(
+                    'Check your active Cash Trip using backend evidence. '
+                    'Reconciliation only reads existing completion records. '
+                    'Trip completion does not by itself prove payment or receipt issuance.',
+                  ),
+                  const SizedBox(height: 24),
+                  if (runtime != null) _CanonicalProgression(runtime: runtime),
+                  if (runtime != null)
+                    _ScopedCashCompletionPanel(runtime: runtime)
+                  else
+                    const DriverCashCompletionPanel(),
+                  const SizedBox(height: 16),
+                  const DriverCompletionHandoffPanel(),
+                ]
+              ],
+            )),
       ),
     );
   }

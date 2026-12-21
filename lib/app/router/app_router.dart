@@ -183,24 +183,25 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           path: '/rider/searching',
           name: RouteNames.searching,
           builder: (_, __) => const RideRequestSearchingScreen()),
-      if (riderCashMatchingIntegrationEnabled) ...[
-        GoRoute(
-          path: '/rider/cash-searching',
-          builder: (context, state) => CanonicalRideSearchingScreen(
-            bookingRequestId: state.uri.queryParameters['booking'] ?? '',
-            onAssignmentVerified: (trip) => context.go(
-              '/rider/canonical-trip?trip=${Uri.encodeQueryComponent(trip.tripId)}&booking=${Uri.encodeQueryComponent(trip.bookingRequestId)}',
-            ),
+      GoRoute(
+        path: '/rider/cash-searching',
+        builder: (context, state) => CanonicalRideSearchingScreen(
+          bookingRequestId: state.uri.queryParameters['booking'] ?? '',
+          restored: state.uri.queryParameters['restored'] == 'true',
+          allowAutomaticMatching: riderCashMatchingIntegrationEnabled,
+          onAssignmentVerified: (trip) => context.go(
+            '/rider/canonical-trip?trip=${Uri.encodeQueryComponent(trip.tripId)}&booking=${Uri.encodeQueryComponent(trip.bookingRequestId)}',
           ),
         ),
-        GoRoute(
-          path: '/rider/canonical-trip',
-          builder: (_, state) => CanonicalRiderTripScreen(
-            tripId: state.uri.queryParameters['trip'] ?? '',
-            bookingRequestId: state.uri.queryParameters['booking'] ?? '',
-          ),
+      ),
+      GoRoute(
+        path: '/rider/canonical-trip',
+        builder: (_, state) => CanonicalRiderTripScreen(
+          tripId: state.uri.queryParameters['trip'] ?? '',
+          bookingRequestId: state.uri.queryParameters['booking'] ?? '',
+          restored: state.uri.queryParameters['restored'] == 'true',
         ),
-      ],
+      ),
       GoRoute(
           path: '/rider/trip',
           name: RouteNames.riderTrip,
