@@ -1,3 +1,4 @@
+import 'package:ridex/features/admin_directory/admin_heritage_shell.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -260,9 +261,9 @@ class _AdminSurfaceState extends ConsumerState<_AdminSurface> with WidgetsBindin
       ),
       const SizedBox(height: 14),
       Row(children: [
-        Expanded(child: _metric(data, AdminCount.riders, t('Registered riders', 'الركاب المسجلون'))),
+        Expanded(child: _metric(data, AdminCount.riders, t('Registered riders', 'الركاب المسجلون'), onTap: () => context.go('/admin/riders'))),
         const SizedBox(width: 8),
-        Expanded(child: _metric(data, AdminCount.drivers, t('Registered drivers', 'السائقون المسجلون'))),
+        Expanded(child: _metric(data, AdminCount.drivers, t('Registered drivers', 'السائقون المسجلون'), onTap: () => context.go('/admin/drivers'))),
       ]),
       Row(children: [
         Expanded(child: _metric(data, AdminCount.active, t('Active rides', 'الرحلات النشطة'),
@@ -273,13 +274,13 @@ class _AdminSurfaceState extends ConsumerState<_AdminSurface> with WidgetsBindin
       ]),
       Row(children: [
         Expanded(child: _metric(data, AdminCount.approved, t('Approved drivers', 'السائقون المعتمدون'),
-          onTap: () => context.push('/admin/driver-admin'))),
+          onTap: () => context.go('/admin/drivers'))),
         const SizedBox(width: 8),
         Expanded(child: _metric(data, AdminCount.completed, t('Completed rides · all time', 'الرحلات المكتملة · الإجمالي'))),
       ]),
       Text(t('Needs attention', 'يحتاج إلى انتباه'), style: Theme.of(context).textTheme.titleMedium),
       _metric(data, AdminCount.pending, t('Pending driver applications', 'طلبات السائقين المعلقة'),
-          onTap: () => context.push('/admin/driver-admin')),
+          onTap: () => context.go('/admin/applications')),
       _metric(data, AdminCount.support, t('Support requests awaiting response', 'طلبات الدعم بانتظار الرد')),
       Text(t('Quick access', 'وصول سريع'), style: Theme.of(context).textTheme.titleMedium),
       TextButton(onPressed: () => context.push('/admin/payments'),
@@ -434,27 +435,7 @@ class _AdminShell extends ConsumerWidget {
     final palette = HeritageHomePalette.of(context);
     return Scaffold(
       backgroundColor: palette.bg,
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: operations ? 1 : 0,
-        onDestinationSelected: (index) {
-          switch (index) {
-            case 0:
-              context.go('/admin');
-              break;
-            case 1:
-              context.go('/admin/operations');
-              break;
-            case 2:
-              context.push('/admin/driver-admin');
-              break;
-          }
-        },
-        destinations: [
-          NavigationDestination(icon: const Icon(Icons.grid_view_outlined), label: _t(context, 'Home', 'الرئيسية')),
-          NavigationDestination(icon: const Icon(Icons.insights_outlined), label: _t(context, 'Operations', 'العمليات')),
-          NavigationDestination(icon: const Icon(Icons.people_outline), label: _t(context, 'Manage', 'الإدارة')),
-        ],
-      ),
+      bottomNavigationBar: AdminHeritageNav(index: operations ? 1 : 0),
       body: SafeArea(child: ListView(
         padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
         children: [

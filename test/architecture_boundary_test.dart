@@ -109,6 +109,7 @@ void main() {
 }
 
 const _googleMapAdapterFiles = {
+  'lib/core/widgets/google_admin_operations_map.dart',
   'lib/core/widgets/google_current_location_map.dart',
   'lib/core/widgets/google_location_selection_map.dart',
   'lib/core/widgets/google_rider_live_map_renderer.dart',
@@ -135,6 +136,10 @@ const _supabaseInfrastructureFiles = {
   'lib/core/repositories/supabase_rider_trip_tracking_repository.dart',
   'lib/core/repositories/supabase_rider_trip_cancellation_repository.dart',
   'lib/core/repositories/supabase_admin_payment_reader.dart',
+  // Admin and Driver account repositories own their Supabase clients.
+  'lib/core/repositories/supabase_admin_directory.dart',
+  'lib/core/repositories/supabase_admin_operations_reader.dart',
+  'lib/core/repositories/supabase_driver_account_repository.dart',
   'lib/core/repositories/rider_canonical_trip_detail_repository.dart',
   'lib/core/repositories/supabase_auth_repository.dart',
   'lib/core/repositories/supabase_driver_trip_completion_repository.dart',

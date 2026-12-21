@@ -89,15 +89,30 @@ final class SupabaseAdminAdapter implements AdminBackend {
         (decision == 'reject' && (rejectionReason?.trim().isEmpty ?? true))) {
       throw const AdminAdapterException(AdminFailure.validation);
     }
-    return _run(
-        adminId,
-        () async => _application(
-                _row(await _transport.rpc('admin_decide_driver_application', {
-              'target_driver_user_id': driverId,
-              'expected_profile_version': expectedVersion,
-              'requested_decision': decision,
-              'requested_rejection_reason': rejectionReason?.trim(),
-            }))));
+    return _run(adminId, () async {
+      // The command returns a profile row. Re-read the authorized projection
+      // in the same session before publishing the decision.
+      final session = _requireSession(adminId);
+      final written = _row(await _transport.rpc('admin_decide_driver_application', {
+        'target_driver_user_id': driverId,
+        'expected_profile_version': expectedVersion,
+        'requested_decision': decision,
+        'requested_rejection_reason': rejectionReason?.trim(),
+      }));
+      _requireSameSession(adminId, session);
+      final version = written['version'];
+      if (written['user_id'] != driverId || version is! int || version <= expectedVersion) {
+        throw const AdminAdapterException(AdminFailure.unavailable);
+      }
+      final result = _application(_row(await _transport.rpc(
+        'admin_get_driver_application', {'target_driver_user_id': driverId},
+      )));
+      if (result.driverUserId != driverId || result.version != version ||
+          result.status != (decision == 'approve' ? 'approved' : 'rejected')) {
+        throw const AdminAdapterException(AdminFailure.stale);
+      }
+      return result;
+    });
   }
 
   @override

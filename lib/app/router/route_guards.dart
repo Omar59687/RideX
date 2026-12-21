@@ -116,7 +116,8 @@ _RoutePolicy _policyForLocation(String location) {
 
   return switch (location) {
     '/admin' || '/admin/operations' || '/admin/payments' => _RoutePolicy.admin,
-    '/admin/driver-admin' => _RoutePolicy.admin,
+    '/admin/driver-admin' || '/admin/manage' || '/admin/riders' ||
+    '/admin/drivers' || '/admin/applications' || '/admin/account' => _RoutePolicy.admin,
     '/driver/admin' => _RoutePolicy.driver,
     '/driver/application' => _RoutePolicy.applicationStatus,
     '/account-blocked' => _RoutePolicy.blocked,
