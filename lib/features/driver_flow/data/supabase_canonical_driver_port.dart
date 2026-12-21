@@ -91,7 +91,7 @@ final class SupabaseCanonicalDriverPort
   static const _offerColumns =
       'id,driver_id,booking_request_id,fare_quote_id,vehicle_id,status,version,expires_at,offered_at,created_at';
   static const _tripColumns =
-      'id,driver_id,rider_id,booking_request_id,fare_quote_id,vehicle_id,status,version,payment_method';
+      'id,driver_id,rider_id,booking_request_id,fare_quote_id,vehicle_id,status,version,payment_method,pickup,destination,trip_stops(sequence,location,label,reached_at,reached_by)';
 
   @override
   Future<List<Map<String, Object?>>> readOfferedRows(DateTime after) async {
@@ -227,6 +227,16 @@ final class SupabaseCanonicalDriverPort
       'idempotency_key': key,
     });
   }
+
+  @override
+  Future<Object?> reachTripStop(
+          String tripId, int sequence, int version, String key) =>
+      _command('driver_reach_trip_stop', {
+        'target_trip_id': tripId,
+        'target_sequence': sequence,
+        'expected_version': version,
+        'idempotency_key': key,
+      });
 
   Future<Object?> _command(String name, Map<String, Object?> params) async {
     final owner = currentOwner;

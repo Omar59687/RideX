@@ -380,6 +380,10 @@ final class _ApprovedPort
   @override
   Future<Object?> declineOffer(String id, int version, String key) =>
       _command(id, version, key, false);
+  @override
+  Future<Object?> reachTripStop(
+          String id, int sequence, int version, String key) =>
+      _read(() => inputs.port.reachTripStop(id, sequence, version, key));
   Future<Object?> _command(
       String id, int version, String key, bool accept) async {
     _check();

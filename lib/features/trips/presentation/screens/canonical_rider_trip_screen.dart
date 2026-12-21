@@ -8,6 +8,7 @@ import 'package:ridex/core/models/driver_trip_completion.dart';
 import 'package:ridex/core/models/rider_trip_cancellation.dart';
 import 'package:ridex/core/models/rider_trip_lifecycle_state.dart';
 import 'package:ridex/core/models/rider_trip_location.dart';
+import 'package:ridex/core/models/rider_assigned_trip.dart';
 import 'package:ridex/core/providers/rider_booking_integration_providers.dart';
 import 'package:ridex/core/providers/rider_trip_tracking_providers.dart';
 import 'package:ridex/core/providers/trip_realtime_providers.dart';
@@ -163,6 +164,7 @@ class _CanonicalRiderTripScreenState
             Text('Trip status: ${trip.status.backendValue}'),
             Text('Cash booking: ${trip.bookingRequestId}'),
             Text('Trip version: ${trip.version}'),
+            _TripRouteSummary(trip: trip),
             const SizedBox(height: AppSpacing.md),
             if (!trip.isTerminal && _locationStream != null)
               StreamBuilder<RiderTripLocationUpdate>(
@@ -255,6 +257,32 @@ class _CanonicalRiderTripScreenState
       setState(() => _locationStream = null);
     }
   }
+}
+
+class _TripRouteSummary extends StatelessWidget {
+  const _TripRouteSummary({required this.trip});
+  final RiderAssignedTrip trip;
+
+  @override
+  Widget build(BuildContext context) => Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('Pickup: ${_placeText(trip.pickup)}'),
+          for (var index = 0; index < trip.stops.length; index++)
+            _stopLine(trip.stops[index], index),
+          Text('Destination: ${_placeText(trip.destination)}'),
+        ],
+      );
+
+  Widget _stopLine(RiderTripPlace stop, int index) => Text(
+        'Stop ${stop.sequence ?? index + 1}: ${_placeText(stop)}'
+        '${stop.reached ? ' · reached' : ' · next'}',
+      );
+
+  String _placeText(RiderTripPlace place) =>
+      place.label ??
+      '${place.point.latitude.toStringAsFixed(5)}, '
+          '${place.point.longitude.toStringAsFixed(5)}';
 }
 
 String _lifecycleCopy(RiderTripLifecycleState state) => switch (state.phase) {

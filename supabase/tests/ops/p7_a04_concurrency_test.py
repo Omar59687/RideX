@@ -93,6 +93,39 @@ def audit_fk_race(c,base):
             if proc is not None and proc.poll() is None:h.finish(proc,'rollback;')
 
 
+def trip_stop_duplicate_race(c, base):
+    db = h.clone(c, base)
+    h.sql(c, db, h.expand(h.ROOT/'supabase/tests/fixtures/p7_a04_matching.sql'))
+    h.sql(c, db, auth()+offer(1,1)+auth(1)+accept(1,1)+
+        f"select public.driver_transition_trip((select id from public.trips where booking_request_id='{bid(1)}'),'driverArriving',1,'stop-arriving');"+
+        f"select public.driver_transition_trip((select id from public.trips where booking_request_id='{bid(1)}'),'driverArrived',2,'stop-arrived');"+
+        f"select public.driver_transition_trip((select id from public.trips where booking_request_id='{bid(1)}'),'inProgress',3,'stop-progress');"+
+        "reset role; select set_config('ridex.trip_stop_mutation','on',false);"+
+        f"insert into public.trip_stops(trip_id,sequence,location,label) select id,1,'{{\"latitude\":31.9,\"longitude\":35.9}}','Stop' from public.trips where booking_request_id='{bid(1)}';")
+    trip = h.sql(c, db, f"select id from public.trips where booking_request_id='{bid(1)}';").stdout.strip()
+    tag='p10y08_'+uuid.uuid4().hex[:8]
+    one=h.session(c,db,tag+'_first'); two=None
+    command=f"select public.driver_reach_trip_stop('{trip}',1,4,'same-stop-key');"
+    try:
+        one.stdin.write('begin;\n'+auth(1)+command+f"\nset application_name='{tag}_first_ready';\n")
+        one.stdin.flush()
+        h.await_activity(c,tag+'_first_ready',"state='idle in transaction'",one)
+        two=h.session(c,db,tag+'_second')
+        two.stdin.write('begin;\n'+auth(1)+command+'\n')
+        two.stdin.flush()
+        h.await_activity(c,tag+'_second',"wait_event_type='Lock' and cardinality(pg_blocking_pids(pid))>0",two)
+        code,err=h.finish(one,'commit;')
+        if code: raise RuntimeError('first stop confirmation failed '+err)
+        code,err=h.finish(two,'commit;')
+        if code: raise RuntimeError('idempotent stop contender failed '+err)
+        facts=h.sql(c,db,f"select (select count(*)=1 from public.trip_stops where trip_id='{trip}' and sequence=1 and reached_at is not null) and (select version=5 from public.trips where id='{trip}');").stdout.strip()
+        if facts!='t': raise RuntimeError('duplicate stop race changed canonical progression more than once')
+        print('PASS duplicate stop command race: same key serialized, one canonical progression',flush=True)
+    finally:
+        for proc in (one,two):
+            if proc is not None and proc.poll() is None: h.finish(proc,'rollback;')
+
+
 def accepted_retry_cancel_race(c,base):
     db=h.clone(c,base)
     h.sql(c,db,h.expand(h.ROOT/'supabase/tests/fixtures/p7_a04_matching.sql'))
@@ -169,6 +202,7 @@ def main():
     for args in cases:run_race(c,base,*args)
     audit_fk_race(c,base)
     accepted_retry_cancel_race(c,base)
+    trip_stop_duplicate_race(c,base)
     print(f'PASS: {len(cases)+2} real independent-session races; zero deadlocks/timeouts; no partial state',flush=True)
 
 

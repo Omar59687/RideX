@@ -106,6 +106,60 @@ void main() {
         CanonicalDriverOutcome.stale);
     expect(port.calls, isEmpty);
   });
+  test(
+      'Driver stop progression reads ordered canonical state and dispatches once',
+      () async {
+    final stops = [
+      {
+        'sequence': 2,
+        'label': 'Second',
+        'reached_at': null,
+        'reached_by': null
+      },
+      {'sequence': 1, 'label': 'First', 'reached_at': null, 'reached_by': null},
+      {'sequence': 3, 'label': 'Third', 'reached_at': null, 'reached_by': null},
+    ];
+    port.trip = {...f.tripRow(), 'status': 'inProgress', 'trip_stops': stops};
+    final canonical = (await repository.readTrip(f.tripId)).trip!;
+    expect(canonical.stops.map((stop) => stop.sequence), [1, 2, 3]);
+    final result = await repository.reachTripStop(canonical, 2, 'stop-key');
+    expect(result.outcome, CanonicalDriverOutcome.rejected);
+    expect(port.calls, isEmpty);
+  });
+  test('lost stop response reconciles reached evidence without replay',
+      () async {
+    final stops = [
+      {'sequence': 1, 'label': 'First', 'reached_at': null, 'reached_by': null},
+      {
+        'sequence': 2,
+        'label': 'Second',
+        'reached_at': null,
+        'reached_by': null
+      },
+      {'sequence': 3, 'label': 'Third', 'reached_at': null, 'reached_by': null},
+    ];
+    port.trip = {...f.tripRow(), 'status': 'inProgress', 'trip_stops': stops};
+    final canonical = (await repository.readTrip(f.tripId)).trip!;
+    port.onCommand = (_) async {
+      port.trip = {
+        ...port.trip!,
+        'version': 2,
+        'trip_stops': [
+          {
+            ...stops[0],
+            'reached_at': f.now.toIso8601String(),
+            'reached_by': f.driverId
+          },
+          stops[1],
+          stops[2],
+        ],
+      };
+      throw StateError('response lost');
+    };
+    final result = await repository.reachTripStop(canonical, 1, 'stop-key');
+    expect(result.trip!.stops.first.reached, isTrue);
+    expect(port.calls.where((call) => call.$1 == 'stop-1'), hasLength(1));
+  });
   test('Trip version regression latches stale', () async {
     port.trip = {...f.tripRow(), 'version': 3, 'status': 'driverArrived'};
     expect((await repository.readTrip(f.tripId)).outcome,

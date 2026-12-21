@@ -96,6 +96,11 @@ class _CanonicalDriverReferencePanelState
           Text('Vehicle ID: ${offer.vehicleId}'),
         ],
         if (trip != null) ...[
+          Text('Pickup: ${trip.pickupLabel ?? 'Pickup'}'),
+          for (final stop in trip.stops)
+            Text(
+                'Stop ${stop.sequence}: ${stop.label ?? 'Intermediate stop'}${stop.reached ? ' · reached' : ''}'),
+          Text('Destination: ${trip.destinationLabel ?? 'Destination'}'),
           Text('Trip ID: ${trip.id}'),
           Text('Trip version: ${trip.version}'),
           Text('Trip status: ${trip.status.backendValue}'),
@@ -103,6 +108,17 @@ class _CanonicalDriverReferencePanelState
           Text('Quote ID: ${trip.quoteId}'),
           Text('Vehicle ID: ${trip.vehicleId}'),
         ],
+        if (trip != null &&
+            view?.canConfirmNextStop == true &&
+            trip.status.backendValue == 'inProgress' &&
+            trip.stops.any((stop) => !stop.reached))
+          FilledButton(
+            onPressed: controller == null || view == null
+                ? null
+                : () => unawaited(controller.confirmNextStop(view)),
+            child: Text(
+                'Confirm stop ${trip.stops.firstWhere((stop) => !stop.reached).sequence} reached'),
+          ),
         if (terminal != null) ...[
           Text('Terminal Trip ID: ${terminal.id}'),
           Text('Canonical terminal status: ${terminal.status.backendValue}'),
@@ -115,6 +131,15 @@ class _CanonicalDriverReferencePanelState
               : 'GPS stale or unavailable. Location hidden.'),
         if (view?.recoveryRequired == true)
           const Text('Completion recovery required. No automatic retry.'),
+        if (view?.restorationEnabled == true &&
+            (view?.phase == CanonicalDriverPresentationPhase.unavailable ||
+                view?.stopRecheckAvailable == true))
+          OutlinedButton(
+            onPressed: controller == null
+                ? null
+                : () => unawaited(controller.refresh()),
+            child: const Text('Recheck canonical Trip'),
+          ),
         const Text('Fare unavailable. Route unavailable.'),
         const Text('Rider details unavailable. Vehicle details unavailable.'),
         const Text(

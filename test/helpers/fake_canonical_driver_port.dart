@@ -113,6 +113,13 @@ class FakeCanonicalDriverPort implements CanonicalDriverPort {
     return onCommand?.call('decline');
   }
 
+  @override
+  Future<Object?> reachTripStop(
+      String id, int sequence, int version, String key) async {
+    calls.add(('stop-$sequence', id, version, key));
+    return onCommand?.call('stop-$sequence');
+  }
+
   void accept() {
     offer = {...offer!, 'status': 'accepted', 'version': 2};
     trip = tripRow();
