@@ -123,7 +123,7 @@ void main() {
     await tester.pump();
     expect(find.byKey(const ValueKey('driver-canonical-trip-button')),
         findsOneWidget);
-    expect(find.text('Live offer discovery is unavailable in this build.'),
+    expect(find.text('Offers require a verified, approved Driver session.'),
         findsOneWidget);
     expect(find.text('Demo incoming trip'), findsNothing);
     expect(location.requestCount, 0);

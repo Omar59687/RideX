@@ -134,7 +134,7 @@ void main() {
       (tester) async {
     await pump(tester, _Repository(available));
     expect(find.text('Incoming offers'), findsOneWidget);
-    expect(find.text('Live offer discovery is unavailable in this build.'),
+    expect(find.text('Offers require a verified, approved Driver session.'),
         findsOneWidget);
     expect(find.text('Demo incoming trip'), findsNothing);
     expect(find.text('34.50 JOD'), findsNothing);

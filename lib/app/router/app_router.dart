@@ -41,7 +41,7 @@ import 'package:ridex/features/splash/presentation/screens/splash_screen.dart';
 import 'package:ridex/features/trips/presentation/screens/driver_active_trip_screen.dart';
 import 'package:ridex/features/trips/presentation/screens/driver_canonical_trip_screen.dart';
 import 'package:ridex/features/trips/presentation/screens/driver_arrival_screen.dart';
-import 'package:ridex/features/trips/presentation/screens/driver_trip_request_screen.dart';
+import 'package:ridex/features/driver_flow/presentation/screens/driver_canonical_offer_request_screen.dart';
 import 'package:ridex/features/trips/presentation/screens/rider_active_trip_screen.dart';
 import 'package:ridex/features/trips/presentation/screens/canonical_rider_trip_screen.dart';
 import 'package:ridex/features/trips/presentation/screens/trip_completion_screen.dart';
@@ -266,7 +266,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(
           path: '/driver/request',
           name: RouteNames.driverTripRequest,
-          builder: (_, __) => const DriverTripRequestScreen()),
+          builder: (_, __) => const DriverCanonicalOfferRequestScreen()),
       GoRoute(
           path: '/driver/arrival',
           name: RouteNames.driverArrival,

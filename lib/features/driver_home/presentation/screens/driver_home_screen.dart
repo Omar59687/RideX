@@ -14,6 +14,7 @@ import 'package:ridex/core/services/driver_location/driver_tracking_connection.d
 import 'package:ridex/features/driver_home/presentation/providers/canonical_home_availability.dart';
 import 'package:ridex/features/driver_flow/presentation/providers/driver_active_trip_restoration_provider.dart';
 import 'package:ridex/features/driver_flow/presentation/providers/canonical_driver_presentation_controller.dart';
+import 'package:ridex/features/driver_flow/presentation/providers/production_driver_offer_runtime_provider.dart';
 import 'package:ridex/core/providers/driver_cash_completion_providers.dart';
 import 'package:ridex/core/providers/driver_tracking_providers.dart';
 import 'package:ridex/core/providers/location_providers.dart';
@@ -37,6 +38,9 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen> {
   late final StreamSubscription<DriverTrackingLifecycleState> _lifecycle;
   Timer? _poll;
   bool _restorationNavigationStarted = false;
+  CanonicalDriverPresentationController? _offerController;
+  String? _autoOpenedOfferId;
+  bool _offerRouteOpen = false;
 
   bool _needsCanonicalTripRoute(CanonicalDriverPresentationController? owner) =>
       owner?.view.trip != null ||
@@ -81,6 +85,7 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen> {
   @override
   void dispose() {
     _poll?.cancel();
+    _offerController?.removeListener(_onOfferControllerChanged);
     unawaited(_connection.cancel());
     unawaited(_lifecycle.cancel());
     super.dispose();
@@ -128,6 +133,7 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen> {
     ref.listen(sessionControllerProvider, (previous, next) {
       if (previous?.user?.id != next.user?.id) {
         _restorationNavigationStarted = false;
+        _autoOpenedOfferId = null;
       }
     });
     ref.listen(driverActiveTripRestorationProvider, (_, next) {
@@ -142,6 +148,8 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen> {
       });
     });
     final restoration = ref.watch(driverActiveTripRestorationProvider);
+    final offerRuntime = ref.watch(driverCanonicalOfferRuntimeProvider);
+    _bindOfferController(offerRuntime?.controller);
     if (_needsCanonicalTripRoute(restoration) &&
         !_restorationNavigationStarted) {
       _restorationNavigationStarted = true;
@@ -275,16 +283,7 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen> {
             semanticLabel: 'Driver map showing current location',
           ),
           const SizedBox(height: AppSpacing.lg),
-          Card(
-            child: const ListTile(
-              leading: Icon(Icons.inbox_outlined),
-              title: Text('Incoming offers'),
-              subtitle: Text(
-                'Live offer discovery is unavailable in this build.',
-              ),
-              enabled: false,
-            ),
-          ),
+          _incomingOffersCard(offerRuntime),
           const SizedBox(height: AppSpacing.lg),
           AppButton(
               label: 'View driver application',
@@ -313,6 +312,91 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen> {
               onPressed: () => context.push('/settings')),
           const SizedBox(height: 92),
         ],
+      ),
+    );
+  }
+
+  void _bindOfferController(CanonicalDriverPresentationController? next) {
+    if (identical(_offerController, next)) return;
+    _offerController?.removeListener(_onOfferControllerChanged);
+    _offerController = next;
+    _offerController?.addListener(_onOfferControllerChanged);
+    if (next != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && identical(_offerController, next)) {
+          _onOfferControllerChanged();
+        }
+      });
+    }
+  }
+
+  void _onOfferControllerChanged() {
+    if (!mounted) return;
+    final controller = _offerController;
+    if (controller == null) return;
+    final view = controller.view;
+    final trip = view.trip;
+    if (view.offer != null || trip != null) _refresh();
+    if (trip != null && !_restorationNavigationStarted) {
+      _restorationNavigationStarted = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) context.go('/driver/canonical-trip');
+      });
+      return;
+    }
+    final offer = view.offer;
+    if (offer == null) _autoOpenedOfferId = null;
+    if (offer != null &&
+        view.phase == CanonicalDriverPresentationPhase.offer &&
+        offer.id != _autoOpenedOfferId &&
+        !_offerRouteOpen &&
+        ModalRoute.of(context)?.isCurrent == true) {
+      _autoOpenedOfferId = offer.id;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && !_offerRouteOpen) unawaited(_openOfferRequest());
+      });
+    }
+    setState(() {});
+  }
+
+  Future<void> _openOfferRequest() async {
+    if (_offerRouteOpen) return;
+    _offerRouteOpen = true;
+    await context.push<void>('/driver/request');
+    if (!mounted) return;
+    _offerRouteOpen = false;
+    setState(() {});
+  }
+
+  Widget _incomingOffersCard(ProductionDriverOfferRuntime? runtime) {
+    final view = runtime?.controller.view;
+    final offerReady = view?.phase == CanonicalDriverPresentationPhase.offer &&
+        view?.offer != null;
+    final title = offerReady ? 'Incoming offer ready' : 'Incoming offers';
+    final subtitle = offerReady
+        ? 'Review the authorized route and canonical fare.'
+        : runtime == null
+            ? 'Offers require a verified, approved Driver session.'
+            : switch (view?.phase) {
+                CanonicalDriverPresentationPhase.disconnected ||
+                CanonicalDriverPresentationPhase.unavailable =>
+                  'Discovery is reconnecting. Actionable offers stay hidden.',
+                CanonicalDriverPresentationPhase.unauthorized =>
+                  'Driver authorization could not be verified.',
+                _ => 'Waiting for a canonical offer while eligible and online.',
+              };
+    return Card(
+      child: ListTile(
+        leading: const Icon(Icons.inbox_outlined),
+        title: Text(title),
+        subtitle: Text(subtitle),
+        trailing: offerReady
+            ? TextButton(
+                onPressed: _openOfferRequest,
+                child: const Text('Review offer'),
+              )
+            : null,
+        onTap: offerReady ? _openOfferRequest : null,
       ),
     );
   }
