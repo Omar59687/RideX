@@ -7,6 +7,7 @@ import 'package:ridex/app/theme/app_theme.dart';
 import 'package:ridex/app/theme/ridex_theme.dart';
 import 'package:ridex/core/widgets/ride_x_bottom_navigation.dart';
 
+import 'helpers/empty_canonical_rider_home.dart';
 import 'helpers/test_app.dart';
 
 void main() {
@@ -77,7 +78,7 @@ void main() {
   });
 
   testWidgets(
-      'rider core flow fits compact large-text reduced-motion presentation',
+      'canonical Rider Home and destination entry fit compact large-text presentation',
       (tester) async {
     await _configureView(
       tester,
@@ -85,7 +86,9 @@ void main() {
       textScaleFactor: 1.3,
       disableAnimations: true,
     );
-    await tester.pumpWidget(buildTestApp());
+    await tester.pumpWidget(
+      buildTestApp(overrides: emptyCanonicalRiderHomeOverrides()),
+    );
     await tester.pump(const Duration(milliseconds: 950));
     await tester.pumpAndSettle();
 
@@ -102,78 +105,14 @@ void main() {
     await tester.tap(find.text('Where to?'));
     await tester.pumpAndSettle();
     expect(find.text('Choose destination'), findsOneWidget);
-    expect(tester.takeException(), isNull);
-
     await tester.enterText(
       find.byKey(const ValueKey('destination-search-field')),
       'Abdali',
     );
     await tester.pump(const Duration(milliseconds: 400));
-    await tester.tap(find.text('Abdali Mall').first);
-    await tester.pumpAndSettle();
-    await tester.scrollUntilVisible(
-      find.text('Choose pickup'),
-      250,
-      scrollable: find.byType(Scrollable).first,
-    );
-    await tester.tap(find.text('Choose pickup'));
-    await tester.pumpAndSettle();
-    expect(tester.takeException(), isNull, reason: 'pickup screen');
-    await tester.enterText(
-      find.byKey(const ValueKey('pickup-search-field')),
-      'Hashemite',
-    );
-    await tester.pump(const Duration(milliseconds: 400));
-    await tester.ensureVisible(
-      find.byKey(const ValueKey('pickup-prediction-0')),
-    );
-    await tester.tap(find.byKey(const ValueKey('pickup-prediction-0')));
-    await tester.pumpAndSettle();
-    await tester.scrollUntilVisible(
-      find.text('Confirm pickup point'),
-      250,
-      scrollable: find.byType(Scrollable).first,
-    );
-    await tester.tap(find.text('Confirm pickup point'));
-    await tester.pumpAndSettle();
-    expect(tester.takeException(), isNull, reason: 'vehicle screen');
-    await tester.ensureVisible(find.text('Standard'));
-    await tester.tap(find.text('Standard'));
-    await tester.pumpAndSettle();
-    expect(
-      tester.getSemantics(find.byKey(const ValueKey('vehicle-standard'))),
-      containsSemantics(isSelected: true),
-    );
-    await tester.scrollUntilVisible(
-      find.text('Choose Standard'),
-      250,
-      scrollable: find.byType(Scrollable).first,
-    );
-    await tester.ensureVisible(find.text('Choose Standard'));
-    await tester.drag(
-      find.byType(Scrollable).first,
-      const Offset(0, -80),
-    );
-    await tester.pump();
-    await tester.tap(find.text('Choose Standard'));
-    await tester.pumpAndSettle();
-    expect(tester.takeException(), isNull, reason: 'fare screen');
-    await tester.scrollUntilVisible(
-      find.text('Confirm & find a driver'),
-      300,
-      scrollable: find.byType(Scrollable).first,
-    );
-    await tester.ensureVisible(find.text('Confirm & find a driver'));
-    await tester.tap(find.text('Confirm & find a driver'));
-    await tester.pump();
-    await tester.pump(const Duration(seconds: 1));
-    expect(tester.takeException(), isNull, reason: 'searching screen');
-    await tester.ensureVisible(find.text('Demo: Driver found'));
-    await tester.tap(find.text('Demo: Driver found'));
-    await tester.pumpAndSettle();
-
-    expect(find.text('Driver found'), findsOneWidget);
-    expect(tester.takeException(), isNull, reason: 'active trip screen');
+    await tester.ensureVisible(find.text('Abdali Mall').first);
+    expect(find.text('Abdali Mall'), findsWidgets);
+    expect(tester.takeException(), isNull, reason: 'keyboard-safe search');
   });
 
   testWidgets('rider entry flow adapts across phone sizes', (tester) async {
@@ -187,7 +126,10 @@ void main() {
     ]) {
       await _configureView(tester, size: size, textScaleFactor: 1.3);
       await tester.pumpWidget(
-        KeyedSubtree(key: ValueKey(size), child: buildTestApp()),
+        KeyedSubtree(
+          key: ValueKey(size),
+          child: buildTestApp(overrides: emptyCanonicalRiderHomeOverrides()),
+        ),
       );
       await tester.pump(const Duration(milliseconds: 950));
       await tester.pumpAndSettle();
@@ -212,7 +154,9 @@ void main() {
       size: const Size(320, 568),
       textScaleFactor: 2,
     );
-    await tester.pumpWidget(buildTestApp());
+    await tester.pumpWidget(
+      buildTestApp(overrides: emptyCanonicalRiderHomeOverrides()),
+    );
     await tester.pump(const Duration(milliseconds: 950));
     await tester.pumpAndSettle();
 
@@ -241,7 +185,10 @@ void main() {
     for (final width in [600.0, 800.0]) {
       await _configureView(tester, size: Size(width, 800));
       await tester.pumpWidget(
-        KeyedSubtree(key: ValueKey(width), child: buildTestApp()),
+        KeyedSubtree(
+          key: ValueKey(width),
+          child: buildTestApp(overrides: emptyCanonicalRiderHomeOverrides()),
+        ),
       );
       await tester.pump(const Duration(milliseconds: 950));
       await tester.pumpAndSettle();
@@ -273,7 +220,9 @@ void main() {
     addTearDown(
       tester.platformDispatcher.clearPlatformBrightnessTestValue,
     );
-    await tester.pumpWidget(buildTestApp());
+    await tester.pumpWidget(
+      buildTestApp(overrides: emptyCanonicalRiderHomeOverrides()),
+    );
     await tester.pump(const Duration(milliseconds: 950));
     await tester.pumpAndSettle();
 
@@ -302,9 +251,12 @@ void main() {
 
     await tester.tap(find.byTooltip('Notifications'));
     await tester.pumpAndSettle();
-    expect(find.text('Notifications'), findsOneWidget);
+    expect(find.text('This authenticated feature is unavailable.'),
+        findsOneWidget);
     expect(
-      Theme.of(tester.element(find.text('Notifications'))).brightness,
+      Theme.of(
+        tester.element(find.text('This authenticated feature is unavailable.')),
+      ).brightness,
       Brightness.dark,
     );
     expect(tester.takeException(), isNull, reason: 'notifications screen');

@@ -216,6 +216,9 @@ void main() {
             'booking_request_id': fixture.other,
             'fare_quote_id': fixture.other,
             'vehicle_id': 'c7000000-0000-0000-0000-000000000001',
+            'pickup': {'latitude': 31.9539, 'longitude': 35.9106},
+            'destination': {'latitude': 31.9632, 'longitude': 35.9304},
+            'trip_stops': [],
             'status': status,
             'version': version,
             'payment_method': method
@@ -505,8 +508,7 @@ void main() {
           .overrideWith((ref) => throw StateError('must not mount')),
     ], child: const MaterialApp(home: DriverCanonicalTripScreen())));
     expect(find.byType(DriverCashCompletionPanel), findsNothing);
-    expect(
-        find.textContaining('requires reviewed nonproduction'), findsOneWidget);
+    expect(find.text('Canonical active Trip restoration'), findsOneWidget);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox());
   });
@@ -1457,10 +1459,7 @@ void main() {
     await tester.pumpWidget(UncontrolledProviderScope(
         container: c,
         child: const MaterialApp(home: DriverCanonicalTripScreen())));
-    expect(
-        find.text(
-            'Canonical Cash Trip interaction requires reviewed nonproduction configuration.'),
-        findsOneWidget);
+    expect(find.text('Canonical active Trip restoration'), findsOneWidget);
     expect(find.byType(DriverCashCompletionPanel), findsNothing);
     expect(requests, isEmpty);
     expect(bodies, isEmpty);

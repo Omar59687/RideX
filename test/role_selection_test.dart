@@ -19,6 +19,7 @@ void main() {
     await tester.tap(demo);
     await tester.pumpAndSettle();
 
-    expect(find.text('Good morning, Ahmed'), findsOneWidget);
+    expect(find.text('Restoring your ride'), findsOneWidget);
+    expect(find.text('Good morning, Ahmed'), findsNothing);
   });
 }

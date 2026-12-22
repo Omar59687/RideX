@@ -52,7 +52,7 @@ void main() {
 
     await tester.tap(find.text('Next'));
     await tester.pumpAndSettle();
-    expect(find.text('Built for reliable demos'), findsOneWidget);
+    expect(find.text('Built for reliable rides'), findsOneWidget);
 
     await tester.tap(find.text('Continue'));
     await tester.pumpAndSettle();
