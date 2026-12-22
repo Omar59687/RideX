@@ -21,15 +21,22 @@ final driverHeritageHomeEnabledProvider =
 
 /// Deployment allowlist independent of the legacy acceptance and Cash gates.
 final driverHomeBackendsProvider = Provider<DriverBackendRegistry>((ref) {
-  const endpoint = String.fromEnvironment('RIDEX_DRIVER_HOME_APPROVED_ENDPOINT');
+  const configuredEndpoint =
+      String.fromEnvironment('RIDEX_DRIVER_HOME_APPROVED_ENDPOINT');
+  final endpoint = configuredEndpoint.isNotEmpty
+      ? configuredEndpoint
+      : (EnvConfig.hasBackendConfig ? EnvConfig.supabaseUrl.trim() : '');
   if (endpoint.isNotEmpty) {
     try {
-      return DriverBackendRegistry([
-        DriverBackendIdentity(
-          endpoint: Uri.parse(endpoint),
-          namespace: 'ridex-driver-home-v1',
-        ),
-      ]);
+      final uri = Uri.parse(endpoint);
+      if (uri.scheme.toLowerCase() == 'https' && uri.host.isNotEmpty) {
+        return DriverBackendRegistry([
+          DriverBackendIdentity(
+            endpoint: uri,
+            namespace: 'ridex-driver-home-v1',
+          ),
+        ]);
+      }
     } on FormatException {
       // Invalid deployment configuration stays unavailable.
     } on ArgumentError {
@@ -44,8 +51,9 @@ final driverHomePortFactoryProvider =
   final session = ref.watch(sessionControllerProvider);
   if (!ControlledDriverRuntime.accepts(session)) return () => null;
   final backends = ref.watch(driverHomeBackendsProvider);
-  final access =
-      ref.watch(supabaseInitializationProvenanceProvider).driverAccess(backends);
+  final access = ref
+      .watch(supabaseInitializationProvenanceProvider)
+      .driverAccess(backends);
   final auth = ref.watch(authServiceProvider);
   return () {
     if (access == null || auth == null) return null;
@@ -128,7 +136,8 @@ final class DriverHomeRuntime extends ChangeNotifier {
   bool get loading => _availability == null;
   DriverOfferDetails? get details {
     final offer = presentation.view.offer;
-    return offer != null && _sameOffer(offer, _detailsOffer) &&
+    return offer != null &&
+            _sameOffer(offer, _detailsOffer) &&
             DateTime.now().toUtc().isBefore(offer.expiresAt)
         ? _details
         : null;
@@ -139,9 +148,10 @@ final class DriverHomeRuntime extends ChangeNotifier {
     _refreshing = true;
     try {
       final result = await repository.observe();
-      final restored = result.availability?.state == DriverAvailabilityState.onTrip
-          ? await repository.restoreActiveTrip()
-          : null;
+      final restored =
+          result.availability?.state == DriverAvailabilityState.onTrip
+              ? await repository.restoreActiveTrip()
+              : null;
       if (!_disposed && !changing) {
         _availability = result;
         _restoration = restored;
