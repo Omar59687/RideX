@@ -1,7 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:ridex/core/models/card_payment.dart';
-import 'package:ridex/core/models/cash_payment.dart';
 import 'package:ridex/core/models/driver_approval_status.dart';
 import 'package:ridex/core/models/ride_role.dart';
 import 'package:ridex/core/models/session_status.dart';
@@ -28,7 +26,9 @@ class _DriverCompletionStatusScreenState
   bool _scheduled = false;
 
   void _scheduleRead(DriverCompletionHandoffController? controller) {
-    if (_scheduled || controller == null || controller.tripId != widget.tripId) {
+    if (_scheduled ||
+        controller == null ||
+        controller.tripId != widget.tripId) {
       return;
     }
     _scheduled = true;
@@ -52,16 +52,15 @@ class _DriverCompletionStatusScreenState
         user.driverApprovalStatus == DriverApprovalStatus.approved;
     final event = controller?.event;
     final trip = event?.trip;
-    final verifiedCompletion =
-        eligibleSession &&
+    final verifiedCompletion = eligibleSession &&
         controller != null &&
         controller.tripId == widget.tripId &&
         event?.scope?.isApprovedDriver == true &&
-        event?.scope?.owner.driverId?.toLowerCase() == user?.id.toLowerCase() &&
+        event?.scope?.owner.driverId?.toLowerCase() == user.id.toLowerCase() &&
         event?.tripState == DriverHandoffReadState.verified &&
         event?.tripCompleted == true &&
         trip?.tripId.toLowerCase() == widget.tripId.toLowerCase() &&
-        trip?.driverId.toLowerCase() == user?.id.toLowerCase();
+        trip?.driverId.toLowerCase() == user.id.toLowerCase();
 
     return Scaffold(
       appBar: AppBar(title: const Text('Trip completion status')),
@@ -69,7 +68,7 @@ class _DriverCompletionStatusScreenState
         child: Padding(
           padding: const EdgeInsets.all(24),
           child: verifiedCompletion
-              ? _verifiedCompletionBody(context, controller!, event!)
+              ? _verifiedCompletionBody(context, controller, event!)
               : _unverifiedBody(context, controller),
         ),
       ),

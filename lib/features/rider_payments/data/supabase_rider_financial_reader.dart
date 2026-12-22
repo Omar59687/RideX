@@ -5,7 +5,6 @@ import 'package:ridex/core/models/payment_method.dart';
 import 'package:ridex/core/models/ride_role.dart';
 import 'package:ridex/core/models/session_status.dart';
 import 'package:ridex/core/providers/session_providers.dart';
-import 'package:ridex/core/services/supabase/supabase_client_provider.dart';
 import 'package:ridex/features/rider_payments/models/rider_checkout_state.dart';
 import 'package:ridex/features/rider_payments/models/rider_receipt_state.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';

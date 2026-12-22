@@ -465,9 +465,12 @@ Future<String?> _showCancellationReasonDialog(
                     key: ValueKey('cancellation-reason-$reason'),
                     title: Text(reason),
                     value: reason,
+                    // RadioGroup is not available on the supported Flutter 3.27 SDK.
+                    // ignore: deprecated_member_use
                     groupValue: selected,
                     contentPadding: EdgeInsets.zero,
                     dense: true,
+                    // ignore: deprecated_member_use
                     onChanged: (value) {
                       if (value == null) return;
                       setState(() => selected = value);

@@ -29,8 +29,8 @@ RiderHistoryTrip active(int n, {
   );
 }
 
-class _Port implements RiderActiveTripReadPort {
-  _Port({
+class Port implements RiderActiveTripReadPort {
+  Port({
     required this.onCandidates,
     required this.onExact,
   });
@@ -63,7 +63,7 @@ class _Port implements RiderActiveTripReadPort {
   }
 }
 
-_Port port(List<RiderHistoryTrip> trips, {RiderHistoryTrip? exact}) => _Port(
+Port port(List<RiderHistoryTrip> trips, {RiderHistoryTrip? exact}) => Port(
   onCandidates: (_, __) async => trips,
   onExact: (_, __) async => exact ?? trips.single,
 );
@@ -94,7 +94,7 @@ void main() {
   });
 
   test('empty candidate set is normal no-active result', () async {
-    final reader = _Port(
+    final reader = Port(
       onCandidates: (_, __) async => [],
       onExact: (_, __) async => active(1),
     );
@@ -103,7 +103,7 @@ void main() {
   });
 
   test('multiple active Trips fail closed, not arbitrary selection', () async {
-    final reader = _Port(
+    final reader = Port(
       onCandidates: (_, __) async => [active(1), active(2)],
       onExact: (_, __) async => active(1),
     );
@@ -152,7 +152,7 @@ void main() {
       () async {
     Object currentEpoch = Object();
     final candidates = Completer<List<RiderHistoryTrip>>();
-    final reader = _Port(
+    final reader = Port(
       onCandidates: (_, __) => candidates.future,
       onExact: (_, __) async => active(1),
     );
@@ -166,7 +166,7 @@ void main() {
   test('session switch during exact reread cannot restore', () async {
     Object currentEpoch = Object();
     final exact = Completer<RiderHistoryTrip?>();
-    final reader = _Port(
+    final reader = Port(
       onCandidates: (_, __) async => [active(1)],
       onExact: (_, __) => exact.future,
     );
@@ -178,7 +178,7 @@ void main() {
   });
 
   test('unknown backend read returns error, not no-active', () async {
-    final reader = _Port(
+    final reader = Port(
       onCandidates: (_, __) async => throw StateError('network failure'),
       onExact: (_, __) async => active(1),
     );
@@ -190,7 +190,7 @@ void main() {
       () async {
     final pending = Completer<List<RiderHistoryTrip>>();
     var calls = 0;
-    final reader = _Port(
+    final reader = Port(
       onCandidates: (_, __) {
         calls++;
         return calls == 1 ? pending.future : Future.value([active(2)]);
@@ -218,7 +218,7 @@ void main() {
 
   test('unavailable state is retryable on reconnect', () async {
     var calls = 0;
-    final reader = _Port(
+    final reader = Port(
       onCandidates: (_, __) async {
         calls++;
         if (calls == 1) throw StateError('offline');

@@ -31,8 +31,10 @@ No production lifecycle or payment defect was confirmed by these failures. The r
 - Scoped Flutter analysis of the six changed test files: **no issues found**.
 - `git diff --check`: passed.
 
-The full 3,414-test suite was not rerun after these test-only corrections. Five live tests were skipped in the prior full run because live configuration was unavailable. No hosted service or migration was changed.
+The final full 3,423-test suite passed after these regression corrections: 3,423 passed, 5 environment-gated tests skipped, and 0 failed. Repository-wide analysis now reports no issues. A final focused run after analyzer cleanup passed 60 tests, and the follow-up run for the last restoration/projection edits passed 15 tests. The Android debug APK built successfully.
+
+Supabase database verification and clean replay remain blocked by local infrastructure. `npx --yes supabase test db` failed because `127.0.0.1:54322` refused the connection. `npx --yes supabase db reset` failed because the Docker Desktop Linux engine pipe `//./pipe/dockerDesktopLinuxEngine` is missing. The five skipped tests cover unconfigured live Supabase auth, opt-in Cash matching, and realtime acceptance tests requiring the local Supabase stack. No hosted service or migration was changed.
 
 ## Next task
 
-Y15 is complete. Continue with P10-Y17 runtime/device verification; Y09 explicitly deferred physical-device and external Google Cloud gates to Y17. No Y16/Y17 task brief was found in the checked repository documents.
+Y16's Flutter, analysis, and APK checks pass. The complete Y16 gate is not closed until local Supabase is available and the pgTAP/concurrency suite plus clean migration replay pass. After that, continue with P10-Y17 runtime/device verification; Y09 explicitly deferred physical-device and external Google Cloud gates to Y17. No Y16/Y17 task brief was found in the checked repository documents.
