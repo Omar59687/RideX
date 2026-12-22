@@ -28,7 +28,8 @@ class _DriverEarningsState extends ConsumerState<DriverEarningsScreen> {
     final window = DriverEarningsWindow(_period, now);
     final locale = Localizations.localeOf(context).languageCode;
     final date = DateFormat.MMMd(locale);
-    final start = date.format(window.start.add(DriverEarningsWindow.jordanOffset));
+    final start =
+        date.format(window.start.add(DriverEarningsWindow.jordanOffset));
     final end = date.format(window.localDate);
     String periodLabel(DriverEarningsPeriod period) => switch (period) {
           DriverEarningsPeriod.today => driverText(context, 'Today', 'اليوم'),
@@ -44,7 +45,9 @@ class _DriverEarningsState extends ConsumerState<DriverEarningsScreen> {
           padding: const EdgeInsets.fromLTRB(20, 20, 20, 16),
           children: [
             Text(title, style: Theme.of(context).textTheme.headlineMedium),
-            Text(driverText(context, 'Track your driving income.', 'تابع دخلك من القيادة.'),
+            Text(
+                driverText(context, 'Track your driving income.',
+                    'تابع دخلك من القيادة.'),
                 style: TextStyle(color: palette.secondary)),
             const SizedBox(height: 16),
             SegmentedButton<DriverEarningsPeriod>(
@@ -66,10 +69,13 @@ class _DriverEarningsState extends ConsumerState<DriverEarningsScreen> {
               DriverFinanceCard(
                 child: Column(
                   children: [
-                    Text(driverText(context, 'Earnings could not be verified.', 'تعذر التحقق من الأرباح.')),
+                    Text(driverText(context, 'Earnings could not be verified.',
+                        'تعذر التحقق من الأرباح.')),
                     TextButton(
-                      onPressed: () => ref.invalidate(driverCashEarningsProvider(_period)),
-                      child: Text(driverText(context, 'Retry', 'إعادة المحاولة')),
+                      onPressed: () =>
+                          ref.invalidate(driverCashEarningsProvider(_period)),
+                      child:
+                          Text(driverText(context, 'Retry', 'إعادة المحاولة')),
                     ),
                   ],
                 ),
@@ -112,13 +118,17 @@ class _EarningsContentState extends State<_EarningsContent> {
       if (receipt == null) continue;
       final local = record.completedAt.add(DriverEarningsWindow.jordanOffset);
       final day = DateTime.utc(local.year, local.month, local.day);
-      byDay.update(day, (amount) => amount + receipt.amountFils, ifAbsent: () => receipt.amountFils);
+      byDay.update(day, (amount) => amount + receipt.amountFils,
+          ifAbsent: () => receipt.amountFils);
     }
     final visibleDays = byDay.keys.toList();
     final selected = byDay.containsKey(_selection)
         ? _selection
-        : visibleDays.isEmpty ? null : visibleDays.last;
-    final max = byDay.values.fold<int>(1, (largest, value) => largest > value ? largest : value);
+        : visibleDays.isEmpty
+            ? null
+            : visibleDays.last;
+    final max = byDay.values
+        .fold<int>(1, (largest, value) => largest > value ? largest : value);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -129,7 +139,12 @@ class _EarningsContentState extends State<_EarningsContent> {
             borderRadius: BorderRadius.circular(22),
           ),
           child: DefaultTextStyle(
-            style: const TextStyle(color: Color(0xFF19162B), fontSize: 14),
+            style: TextStyle(
+              color: Theme.of(context).brightness == Brightness.dark
+                  ? const Color(0xFF19162B)
+                  : Colors.white,
+              fontSize: 14,
+            ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -139,7 +154,8 @@ class _EarningsContentState extends State<_EarningsContent> {
                       ? driverText(context, 'Unavailable', 'غير متاح')
                       : driverCashLabel(context, data.verifiedFils),
                   key: const ValueKey('driver-verified-earnings'),
-                  style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w800),
+                  style: const TextStyle(
+                      fontSize: 28, fontWeight: FontWeight.w800),
                 ),
                 Text(widget.range),
               ],
@@ -147,25 +163,35 @@ class _EarningsContentState extends State<_EarningsContent> {
           ),
         ),
         const SizedBox(height: 12),
-        DriverFinanceCard(child: Column(
+        DriverFinanceCard(
+            child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(driverText(context, 'Completed Cash trips', 'الرحلات النقدية المكتملة')),
+            Text(driverText(
+                context, 'Completed Cash trips', 'الرحلات النقدية المكتملة')),
             Text('${data.trips.length}', style: heading),
             if (!data.complete)
-              Text(driverText(context, 'Some receipts could not be verified. The amount shown covers verified receipts only.',
+              Text(driverText(
+                  context,
+                  'Some receipts could not be verified. The amount shown covers verified receipts only.',
                   'تعذر التحقق من بعض الإيصالات. يشمل المبلغ المعروض الإيصالات المؤكدة فقط.')),
             if (data.trips.isEmpty)
-              Text(driverText(context, 'No completed Cash trips in this period.', 'لا توجد رحلات نقدية مكتملة في هذه الفترة.')),
+              Text(driverText(
+                  context,
+                  'No completed Cash trips in this period.',
+                  'لا توجد رحلات نقدية مكتملة في هذه الفترة.')),
           ],
         )),
         if (selected != null) ...[
-          Text(driverText(context, 'Earnings overview', 'نظرة عامة على الأرباح'), style: heading),
+          Text(
+              driverText(context, 'Earnings overview', 'نظرة عامة على الأرباح'),
+              style: heading),
           const SizedBox(height: 8),
           DriverFinanceCard(
             child: Column(
               children: [
-                Text('${date.format(selected)} · ${driverCashLabel(context, byDay[selected]!)}'),
+                Text(
+                    '${date.format(selected)} · ${driverCashLabel(context, byDay[selected]!)}'),
                 SizedBox(
                   height: 115,
                   child: ListView(
@@ -175,7 +201,8 @@ class _EarningsContentState extends State<_EarningsContent> {
                         Semantics(
                           selected: day == selected,
                           button: true,
-                          label: '${date.format(day)} · ${driverCashLabel(context, byDay[day]!)}',
+                          label:
+                              '${date.format(day)} · ${driverCashLabel(context, byDay[day]!)}',
                           child: InkWell(
                             onTap: () => setState(() => _selection = day),
                             child: SizedBox(
@@ -187,11 +214,15 @@ class _EarningsContentState extends State<_EarningsContent> {
                                     width: 20,
                                     height: 8.0 + 64.0 * byDay[day]! / max,
                                     decoration: BoxDecoration(
-                                      color: day == selected ? palette.iris : palette.chipBg,
+                                      color: day == selected
+                                          ? palette.iris
+                                          : palette.chipBg,
                                       borderRadius: BorderRadius.circular(6),
                                     ),
                                   ),
-                                  Text(date.format(day), maxLines: 1, overflow: TextOverflow.ellipsis),
+                                  Text(date.format(day),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis),
                                 ],
                               ),
                             ),
@@ -206,7 +237,10 @@ class _EarningsContentState extends State<_EarningsContent> {
         ],
         Row(
           children: [
-            Expanded(child: Text(driverText(context, 'Recent earnings', 'أحدث الأرباح'), style: heading)),
+            Expanded(
+                child: Text(
+                    driverText(context, 'Recent earnings', 'أحدث الأرباح'),
+                    style: heading)),
             TextButton(
               onPressed: () => context.go('/history'),
               child: Text(driverText(context, 'View all', 'عرض الكل')),
@@ -219,7 +253,8 @@ class _EarningsContentState extends State<_EarningsContent> {
             child: ListTile(
               contentPadding: EdgeInsets.zero,
               title: Text(record.trip.destination.displayValue),
-              subtitle: Text(date.format(record.completedAt.add(DriverEarningsWindow.jordanOffset))),
+              subtitle: Text(date.format(
+                  record.completedAt.add(DriverEarningsWindow.jordanOffset))),
               trailing: Text(switch (data.receipts[record.trip.tripId]) {
                 final receipt? => driverCashLabel(context, receipt.amountFils),
                 null => '—',

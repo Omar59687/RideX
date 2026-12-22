@@ -36,6 +36,14 @@ class _TripDetailsScreenState extends ConsumerState<TripDetailsScreen> {
     _load();
   }
 
+  @override
+  void didUpdateWidget(covariant TripDetailsScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.tripId != oldWidget.tripId) {
+      _load();
+    }
+  }
+
   void _load() {
     _trip = ref.read(tripsRepositoryProvider).getTripById(widget.tripId);
   }
@@ -150,7 +158,8 @@ class _TripDetailsContentState extends State<_TripDetailsContent> {
               ),
               StatusChip(
                 label: _cancelled ? trip.status.label : 'Trip completed',
-                tone: _cancelled ? StatusChipTone.error : StatusChipTone.success,
+                tone:
+                    _cancelled ? StatusChipTone.error : StatusChipTone.success,
               ),
             ],
           ),

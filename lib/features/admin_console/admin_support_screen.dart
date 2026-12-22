@@ -291,11 +291,9 @@ class _SupportCardContent extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = HeritageHomePalette.of(context);
     final r = item.request;
-    final statusColor = r.status == HelpRequestStatus.resolved
-        ? p.aqua
-        : p.iris;
-    final priorityColor =
-        r.priority == HelpRequestPriority.high ||
+    final statusColor =
+        r.status == HelpRequestStatus.resolved ? p.aqua : p.iris;
+    final priorityColor = r.priority == HelpRequestPriority.high ||
             r.priority == HelpRequestPriority.urgent
         ? p.coral
         : p.secondary;
@@ -413,26 +411,33 @@ class _SupportDetailState extends State<_SupportDetail> {
       var value = '';
       summary = await showDialog<String>(
         context: context,
-        builder: (dialog) => AlertDialog(
-          title: Text(acText(dialog, 'Resolve request', 'حل الطلب')),
-          content: TextField(
-            onChanged: (s) => value = s,
-            maxLength: 1000,
-            maxLines: 4,
-            decoration: InputDecoration(
-              hintText: acText(dialog, 'Resolution summary', 'ملخص الحل'),
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialog),
-              child: Text(acText(dialog, 'Cancel', 'إلغاء')),
-            ),
-            TextButton(
-              onPressed: () => Navigator.pop(dialog, value.trim()),
-              child: Text(acText(dialog, 'Resolve', 'حل')),
-            ),
-          ],
+        builder: (dialog) => StatefulBuilder(
+          builder: (dialog, setDialogState) {
+            final canResolve = value.trim().isNotEmpty;
+            return AlertDialog(
+              title: Text(acText(dialog, 'Resolve request', 'حل الطلب')),
+              content: TextField(
+                onChanged: (s) => setDialogState(() => value = s),
+                maxLength: 1000,
+                maxLines: 4,
+                decoration: InputDecoration(
+                  hintText: acText(dialog, 'Resolution summary', 'ملخص الحل'),
+                ),
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(dialog),
+                  child: Text(acText(dialog, 'Cancel', 'إلغاء')),
+                ),
+                TextButton(
+                  onPressed: canResolve
+                      ? () => Navigator.pop(dialog, value.trim())
+                      : null,
+                  child: Text(acText(dialog, 'Resolve', 'حل')),
+                ),
+              ],
+            );
+          },
         ),
       );
       if (summary == null || summary.isEmpty) return;

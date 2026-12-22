@@ -117,7 +117,12 @@ void main() {
         expect(f.writes.single.$2, 1);
         await tester.tap(find.text('Resolve request'));
         await tester.pumpAndSettle();
+        final resolveBtn = tester.widget<TextButton>(
+          find.widgetWithText(TextButton, 'Resolve'),
+        );
+        expect(resolveBtn.onPressed, isNull);
         await tester.enterText(find.byType(TextField), 'Pickup confirmed');
+        await tester.pump();
         await tester.tap(find.text('Resolve'));
         await tester.pumpAndSettle();
         expect(f.writes.last, (a4RequestId, 2, 'Pickup confirmed'));

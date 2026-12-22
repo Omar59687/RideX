@@ -14,10 +14,10 @@ import 'package:ridex/features/admin_directory/admin_heritage_shell.dart';
 import 'package:ridex/features/rider_home/presentation/widgets/heritage_home_tokens.dart';
 
 String _periodLabel(BuildContext c, AdminReportPeriod p) => switch (p) {
-  AdminReportPeriod.week => acText(c, 'Week', 'الأسبوع'),
-  AdminReportPeriod.month => acText(c, 'Month', 'الشهر'),
-  AdminReportPeriod.year => acText(c, 'Year', 'السنة'),
-};
+      AdminReportPeriod.week => acText(c, 'Week', 'الأسبوع'),
+      AdminReportPeriod.month => acText(c, 'Month', 'الشهر'),
+      AdminReportPeriod.year => acText(c, 'Year', 'السنة'),
+    };
 
 class AdminReportsScreen extends ConsumerWidget {
   const AdminReportsScreen({super.key});
@@ -44,9 +44,9 @@ class _ReportsState extends State<_Reports> {
   bool _sharing = false;
 
   void _load(AdminReportPeriod period) => setState(() {
-    _period = period;
-    _report = widget.gateway.report(period);
-  });
+        _period = period;
+        _report = widget.gateway.report(period);
+      });
 
   Future<void> _export(AdminReport report, {required bool pdf}) async {
     if (_sharing || !widget.gateway.isCurrent) return;
@@ -113,26 +113,25 @@ class _ReportsState extends State<_Reports> {
                 builder: (context, snapshot) {
                   final report =
                       snapshot.connectionState == ConnectionState.done &&
-                          !snapshot.hasError &&
-                          widget.gateway.isCurrent
-                      ? snapshot.data
-                      : null;
+                              !snapshot.hasError &&
+                              widget.gateway.isCurrent
+                          ? snapshot.data
+                          : null;
                   if (report == null) return const SizedBox.shrink();
                   Widget action(String label, bool pdf) => OutlinedButton(
-                    style: OutlinedButton.styleFrom(
-                      minimumSize: const Size(0, 44),
-                      padding: const EdgeInsets.symmetric(horizontal: 10),
-                      foregroundColor: pdf ? palette.iris : palette.ink,
-                      side: BorderSide(color: palette.line),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(14),
-                      ),
-                    ),
-                    onPressed: _sharing
-                        ? null
-                        : () => _export(report, pdf: pdf),
-                    child: Text(label),
-                  );
+                        style: OutlinedButton.styleFrom(
+                          minimumSize: const Size(0, 44),
+                          padding: const EdgeInsets.symmetric(horizontal: 10),
+                          foregroundColor: pdf ? palette.iris : palette.ink,
+                          side: BorderSide(color: palette.line),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                        ),
+                        onPressed:
+                            _sharing ? null : () => _export(report, pdf: pdf),
+                        child: Text(label),
+                      );
                   return Wrap(
                     alignment: WrapAlignment.end,
                     spacing: 6,
@@ -195,10 +194,12 @@ class _ReportsState extends State<_Reports> {
                       (
                         t('New riders', 'ركاب جدد'),
                         acNumber(context, r.newRiders),
+                        palette.iris,
                       ),
                       (
                         t('New drivers', 'سائقون جدد'),
                         acNumber(context, r.newDrivers),
+                        palette.iris,
                       ),
                       (
                         t('Completion rate', 'نسبة الإكمال'),
@@ -208,17 +209,19 @@ class _ReportsState extends State<_Reports> {
                                 '0.0%',
                                 Localizations.localeOf(context).languageCode,
                               ).format(rate),
+                        palette.aqua,
                       ),
                       (
                         t('Completed rides', 'الرحلات المكتملة'),
                         acNumber(context, r.completed),
+                        palette.ink,
                       ),
                     ];
                     return Wrap(
                       spacing: 11,
                       runSpacing: 11,
                       children: [
-                        for (final (label, value) in metrics)
+                        for (final (label, value, color) in metrics)
                           SizedBox(
                             width:
                                 (box.maxWidth - (columns - 1) * 11) / columns,
@@ -233,20 +236,7 @@ class _ReportsState extends State<_Reports> {
                                     style: TextStyle(
                                       fontSize: 24,
                                       fontWeight: FontWeight.w800,
-                                      color:
-                                          label ==
-                                              t(
-                                                'Completion rate',
-                                                'نسبة الإكمال',
-                                              )
-                                          ? palette.aqua
-                                          : label ==
-                                                t(
-                                                  'Completed rides',
-                                                  'الرحلات المكتملة',
-                                                )
-                                          ? palette.ink
-                                          : palette.iris,
+                                      color: color,
                                     ),
                                   ),
                                 ],
@@ -394,8 +384,7 @@ class _DemandBars extends StatelessWidget {
                   child: Container(
                     height: max == 0 ? 1 : 92 * buckets[i].created / max,
                     decoration: BoxDecoration(
-                      color:
-                          !observedAt.isBefore(buckets[i].start) &&
+                      color: !observedAt.isBefore(buckets[i].start) &&
                               (i == buckets.length - 1 ||
                                   observedAt.isBefore(buckets[i + 1].start))
                           ? const Color(0xffa5a0ff)

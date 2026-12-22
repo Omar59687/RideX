@@ -22,9 +22,9 @@ class DriverAvailabilityScreen extends ConsumerWidget {
       null => 'No availability observed',
     };
     final message = switch (view.phase) {
-      DriverFlowPhase.loading => 'Loading availability?',
+      DriverFlowPhase.loading => 'Loading availability…',
       DriverFlowPhase.pending =>
-        'Changing availability? Last observed status is shown.',
+        'Changing availability… Last observed status is shown.',
       DriverFlowPhase.unauthorized =>
         'Access ended. Availability controls are disabled.',
       DriverFlowPhase.unavailable =>

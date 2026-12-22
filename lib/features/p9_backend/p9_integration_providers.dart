@@ -66,21 +66,49 @@ final p9RiderProfileRepositoryProvider =
     Provider<RiderProfileHelpRepository?>((ref) {
   final state = ref.watch(sessionControllerProvider);
   final client = ref.watch(supabaseClientProvider);
-  final help = ref.watch(p9HelpRequestRepositoryProvider);
   if (state.status != SessionStatus.authenticated ||
       state.role != RideRole.rider ||
       state.user?.isBlocked != false ||
       client == null ||
-      help == null ||
       client.auth.currentSession?.isExpired != false ||
       client.auth.currentUser?.id != state.user?.id) {
     return null;
   }
+  final help = ref.watch(p9HelpRequestRepositoryProvider);
   return SupabaseRiderProfileHelpBridge(
     profile: SupabaseRiderProfileAdapter(client),
-    help: help,
+    help: help ?? const _UnavailableHelpRequestRepository(),
   );
 });
+
+final class _UnavailableHelpRequestRepository implements HelpRequestRepository {
+  const _UnavailableHelpRequestRepository();
+
+  @override
+  Future<BackendHelpRequest> getRequest(String userId, String requestId) =>
+      Future.error(
+        const HelpRequestAdapterException(HelpRequestFailure.unavailable),
+      );
+
+  @override
+  Future<HelpRequestPage> listRequests(
+    String userId, {
+    int limit = 20,
+    HelpRequestCursor? cursor,
+  }) =>
+      Future.error(
+        const HelpRequestAdapterException(HelpRequestFailure.unavailable),
+      );
+
+  @override
+  Future<BackendHelpRequest> submitRequest(
+    String userId,
+    HelpRequestDraft draft,
+  ) =>
+      Future.error(
+        const HelpRequestAdapterException(HelpRequestFailure.unavailable),
+      );
+}
 
 final p9EngagementNotificationRepositoryProvider =
     Provider<SupabaseEngagementNotificationBridge?>((ref) {

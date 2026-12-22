@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:ridex/app/app.dart';
 import 'package:ridex/app/l10n/locale_provider.dart';
 import 'package:ridex/app/theme/app_text_styles.dart';
@@ -169,6 +170,74 @@ void main() {
       expect(repo.signedUpName, 'Zaid Mansour');
       expect(repo.signedUpEmail, 'zaid@example.com');
       expect(repo.signedUpPassword, 'RideX2026!');
+    });
+
+    testWidgets(
+        'renders confirmation notice in positive style with sign-in link',
+        (tester) async {
+      const confirmationMessage =
+          'Account created. Please confirm your email before signing in.';
+      final repo = _FakeAuthRepo(signUpError: confirmationMessage);
+      final prefs = InMemoryAppearancePreferences();
+      final router = GoRouter(
+        initialLocation: '/sign-up',
+        routes: [
+          GoRoute(
+            path: '/sign-up',
+            builder: (_, __) => const SignUpScreen(),
+          ),
+          GoRoute(
+            path: '/sign-in',
+            builder: (_, __) => const Scaffold(body: Text('Sign in route')),
+          ),
+        ],
+      );
+      addTearDown(router.dispose);
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            appearancePreferencesProvider.overrideWithValue(prefs),
+            authRepositoryProvider.overrideWith((_) => repo),
+          ],
+          child: MaterialApp.router(
+            routerConfig: router,
+            supportedLocales: AppLocalizations.supportedLocales,
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            theme: AppTheme.light(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final step1Fields = find.byType(TextFormField);
+      await tester.enterText(step1Fields.at(0), 'Zaid Mansour');
+      await tester.enterText(step1Fields.at(1), 'zaid@example.com');
+      await tester.tap(find.widgetWithText(ElevatedButton, 'Continue'));
+      await tester.pumpAndSettle();
+
+      final step2Fields = find.byType(TextFormField);
+      await tester.enterText(step2Fields.at(0), 'RideX2026!');
+      await tester.enterText(step2Fields.at(1), 'RideX2026!');
+      await tester.tap(find.widgetWithText(ElevatedButton, 'Create account'));
+      await tester.pumpAndSettle();
+
+      final noticeText = tester.widget<Text>(find.text(confirmationMessage));
+      final errorColor =
+          Theme.of(tester.element(find.text(confirmationMessage)))
+              .colorScheme
+              .error;
+      expect(noticeText.style?.color, isNot(errorColor));
+      expect(find.byIcon(Icons.mark_email_read_outlined), findsOneWidget);
+
+      final noticeSignInButton = find.descendant(
+        of: find.byKey(const ValueKey('signup-step-2')),
+        matching: find.text('Sign in'),
+      );
+      await tester.ensureVisible(noticeSignInButton);
+      await tester.tap(noticeSignInButton);
+      await tester.pumpAndSettle();
+      expect(find.text('Sign in route'), findsOneWidget);
     });
   });
 
@@ -345,11 +414,13 @@ void main() {
 class _FakeAuthRepo implements AuthRepository, PasswordRecoveryRepository {
   _FakeAuthRepo({
     this.signInError,
+    this.signUpError,
     this.restoredUser,
     this.pendingSignIn,
   });
 
   final String? signInError;
+  final String? signUpError;
   final AppUser? restoredUser;
   final Completer<AppUser>? pendingSignIn;
 
@@ -396,6 +467,7 @@ class _FakeAuthRepo implements AuthRepository, PasswordRecoveryRepository {
     signedUpName = name;
     signedUpEmail = email;
     signedUpPassword = password;
+    if (signUpError != null) throw AuthException(signUpError!);
     return AppUser(
       id: 'new-user',
       name: name,

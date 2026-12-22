@@ -77,7 +77,11 @@ class DriverAdminWorkspaceScreen extends ConsumerWidget {
                       key: Key('p9-m-trip-${trip.id}'),
                       title: Text('Trip ${trip.id}'),
                       subtitle: Text(trip.status.name),
-                      trailing: const Icon(Icons.chevron_right),
+                      trailing: Icon(
+                        Directionality.of(context) == TextDirection.rtl
+                            ? Icons.chevron_left
+                            : Icons.chevron_right,
+                      ),
                       onTap: state.isBusy
                           ? null
                           : () => controller.openTrip(trip.id),

@@ -852,7 +852,7 @@ class _FinanceState extends State<_Finance> {
           ),
         if (_error && widget.gateway.isCurrent)
           TextButton(
-            onPressed: () => context.go('/admin/payments'),
+            onPressed: () => context.push('/admin/payments'),
             child: Text(
               _t(
                 context,
@@ -898,8 +898,13 @@ class _FinanceState extends State<_Finance> {
           ),
           if (s.unverifiedCount > 0)
             _Message(
-              text:
-                  '${_number(context, s.unverifiedCount)} ${_t(context, 'completed Cash trips have incomplete payment evidence.', 'رحلات نقدية مكتملة أدلتها المالية غير مكتملة.')}',
+              text: s.unverifiedCount == 1
+                  ? _t(
+                      context,
+                      '${_number(context, s.unverifiedCount)} completed Cash trip has incomplete payment evidence.',
+                      'رحلة نقدية مكتملة واحدة أدلتها المالية غير مكتملة.',
+                    )
+                  : '${_number(context, s.unverifiedCount)} ${_t(context, 'completed Cash trips have incomplete payment evidence.', 'رحلات نقدية مكتملة أدلتها المالية غير مكتملة.')}',
             ),
           Text(
             _t(

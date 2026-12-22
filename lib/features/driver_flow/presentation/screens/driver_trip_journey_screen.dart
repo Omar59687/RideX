@@ -53,7 +53,8 @@ class _JourneyState extends ConsumerState<DriverTripJourneyScreen>
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     final state = WidgetsBinding.instance.lifecycleState;
-    _foreground = state == null || state == AppLifecycleState.resumed ||
+    _foreground = state == null ||
+        state == AppLifecycleState.resumed ||
         state == AppLifecycleState.inactive;
     _clock = Timer.periodic(const Duration(seconds: 1), (_) {
       if (_foreground) setState(() {});
@@ -113,8 +114,12 @@ class _JourneyState extends ConsumerState<DriverTripJourneyScreen>
       _routePublishedAt = null;
       _routing = false;
     }
-    if (journey == null || trip == null || details == null || fix == null ||
-        trip.status == DriverTripLifecycleStatus.driverArrived || _routing ||
+    if (journey == null ||
+        trip == null ||
+        details == null ||
+        fix == null ||
+        trip.status == DriverTripLifecycleStatus.driverArrived ||
+        _routing ||
         (_routingAt != null &&
             now.difference(_routingAt!) < const Duration(seconds: 20))) {
       return;
@@ -123,7 +128,8 @@ class _JourneyState extends ConsumerState<DriverTripJourneyScreen>
     final request = RouteRequest(
       origin: fix.point,
       destination: active ? details.destination.point : details.pickup.point,
-      intermediatePoints: active ? [for (final stop in details.stops) stop.point] : [],
+      intermediatePoints:
+          active ? [for (final stop in details.stops) stop.point] : [],
     );
     if (!request.hasDistinctEndpoints) return;
     _routing = true;
@@ -133,7 +139,8 @@ class _JourneyState extends ConsumerState<DriverTripJourneyScreen>
         if (!_current(journey) || key != _routeTrip) return;
         final read = ref.read(driverJourneyRouteReaderProvider);
         final result = await read(request).timeout(const Duration(seconds: 12));
-        if (_current(journey) && key == _routeTrip &&
+        if (_current(journey) &&
+            key == _routeTrip &&
             journey.progression.trip?.version == trip.version) {
           setState(() {
             _route = result?.request == request ? result : null;
@@ -171,8 +178,11 @@ class _JourneyState extends ConsumerState<DriverTripJourneyScreen>
       ),
     );
     final current = journey.progression.trip;
-    if (confirmed == true && _current(journey) && displayed != null &&
-        current?.id == displayed.id && current?.version == displayed.version) {
+    if (confirmed == true &&
+        _current(journey) &&
+        displayed != null &&
+        current?.id == displayed.id &&
+        current?.version == displayed.version) {
       await journey.progression.cancel();
     }
   }
@@ -181,8 +191,8 @@ class _JourneyState extends ConsumerState<DriverTripJourneyScreen>
   Widget build(BuildContext context) {
     // A confirmation dialog overlays the page. Keep its route owner alive
     // while the dialog is open, but _current still guards dispatch.
-    final foreground = _foreground && (ModalRoute.isCurrentOf(context) != false ||
-        _confirmingCancellation);
+    final foreground = _foreground &&
+        (ModalRoute.isCurrentOf(context) != false || _confirmingCancellation);
     final journey = ref.watch(driverTripJourneyProvider(foreground));
     final progression = journey?.progression;
     final trip = progression?.trip;
@@ -194,14 +204,17 @@ class _JourneyState extends ConsumerState<DriverTripJourneyScreen>
     final now = DateTime.now().toUtc();
     final tracking = ref.watch(driverTrackingControllerProvider);
     final gps = ref.watch(currentLocationControllerProvider);
-    if (journey != null && trip != null &&
+    if (journey != null &&
+        trip != null &&
         (path == null || gps.permission == LocationPermissionStatus.granted) &&
         _trackingStage != (journey, trip.id, trip.status)) {
       _trackingStage = (journey, trip.id, trip.status);
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (_current(journey)) {
+          final currentTracking = ref.read(driverTrackingControllerProvider);
           final publisher = ref.read(driverTrackingControllerProvider.notifier);
-          unawaited(path != null && tracking.status == DriverTrackingStatus.stopped
+          unawaited(path != null &&
+                  currentTracking.status == DriverTrackingStatus.stopped
               ? publisher.start()
               : publisher.synchronizeCanonicalState());
         }
@@ -213,7 +226,9 @@ class _JourneyState extends ConsumerState<DriverTripJourneyScreen>
     final cashEnabled = active && ref.watch(driverCashRuntimeEnabledProvider);
     final palette = HeritageHomePalette.of(context);
 
-    if (journey != null && trip != null && path != null &&
+    if (journey != null &&
+        trip != null &&
+        path != null &&
         GoRouterState.of(context).uri.path != path) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (_current(journey) && identical(journey.progression.trip, trip)) {
@@ -222,7 +237,8 @@ class _JourneyState extends ConsumerState<DriverTripJourneyScreen>
       });
     }
     _scheduleRoute(journey, path == null ? null : trip, details, fix, now);
-    final route = fix != null && _routePublishedAt != null &&
+    final route = fix != null &&
+            _routePublishedAt != null &&
             now.difference(_routePublishedAt!) <= const Duration(seconds: 30)
         ? _route
         : null;
@@ -232,10 +248,13 @@ class _JourneyState extends ConsumerState<DriverTripJourneyScreen>
         : null;
     final place = active ? details?.destination : details?.pickup;
     final action = switch (status) {
-      DriverTripLifecycleStatus.accepted => _t('Head to pickup', 'التوجه لنقطة الانطلاق'),
-      DriverTripLifecycleStatus.driverArriving => _t('I’ve arrived', 'لقد وصلت'),
+      DriverTripLifecycleStatus.accepted =>
+        _t('Head to pickup', 'التوجه لنقطة الانطلاق'),
+      DriverTripLifecycleStatus.driverArriving =>
+        _t('I’ve arrived', 'لقد وصلت'),
       DriverTripLifecycleStatus.driverArrived => _t('Start trip', 'بدء الرحلة'),
-      DriverTripLifecycleStatus.inProgress => _t('Complete trip', 'إنهاء الرحلة'),
+      DriverTripLifecycleStatus.inProgress =>
+        _t('Complete trip', 'إنهاء الرحلة'),
       _ => null,
     };
     final headline = waiting
@@ -245,10 +264,12 @@ class _JourneyState extends ConsumerState<DriverTripJourneyScreen>
             : path != null
                 ? _t('Navigate to pickup', 'التوجه لنقطة الانطلاق')
                 : _t('Assigned trip', 'الرحلة المعينة');
-    final metrics = route == null ? null : _t(
-      '${(route.durationSeconds / 60).ceil()} min · ${(route.distanceMeters / 1000).toStringAsFixed(1)} km',
-      '${(route.durationSeconds / 60).ceil()} د · ${(route.distanceMeters / 1000).toStringAsFixed(1)} كم',
-    );
+    final metrics = route == null
+        ? null
+        : _t(
+            '${(route.durationSeconds / 60).ceil()} min · ${(route.distanceMeters / 1000).toStringAsFixed(1)} km',
+            '${(route.durationSeconds / 60).ceil()} د · ${(route.distanceMeters / 1000).toStringAsFixed(1)} كم',
+          );
 
     return Scaffold(
       backgroundColor: palette.bg,
@@ -264,7 +285,8 @@ class _JourneyState extends ConsumerState<DriverTripJourneyScreen>
                     showSchematicLabels: false,
                     animateDriverPosition: false,
                     pickupPoint: active ? null : details?.pickup.point,
-                    destinationPoint: active ? details?.destination.point : null,
+                    destinationPoint:
+                        active ? details?.destination.point : null,
                     stopPoints: active && details != null
                         ? [for (final stop in details.stops) stop.point]
                         : const [],
@@ -291,9 +313,12 @@ class _JourneyState extends ConsumerState<DriverTripJourneyScreen>
                             crossAxisAlignment: CrossAxisAlignment.start,
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              Text(headline, style: const TextStyle(
-                                color: Colors.white, fontSize: 17, fontWeight: FontWeight.w800,
-                              )),
+                              Text(headline,
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 17,
+                                    fontWeight: FontWeight.w800,
+                                  )),
                               if (elapsed != null)
                                 Text(
                                   '${elapsed.inMinutes.toString().padLeft(2, '0')}:${(elapsed.inSeconds % 60).toString().padLeft(2, '0')}',
@@ -301,7 +326,9 @@ class _JourneyState extends ConsumerState<DriverTripJourneyScreen>
                                   style: const TextStyle(color: Colors.white),
                                 )
                               else if (metrics != null)
-                                Text(metrics, style: const TextStyle(color: Colors.white)),
+                                Text(metrics,
+                                    style:
+                                        const TextStyle(color: Colors.white)),
                             ],
                           ),
                         ),
@@ -317,9 +344,11 @@ class _JourneyState extends ConsumerState<DriverTripJourneyScreen>
                         borderRadius: BorderRadius.circular(8),
                       ),
                       child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 8, vertical: 4),
                         child: Text(_t('Schematic map', 'خريطة توضيحية'),
-                            style: TextStyle(color: palette.secondary, fontSize: 12)),
+                            style: TextStyle(
+                                color: palette.secondary, fontSize: 12)),
                       ),
                     ),
                   ),
@@ -333,7 +362,8 @@ class _JourneyState extends ConsumerState<DriverTripJourneyScreen>
                         child: IconButton(
                           tooltip: _t('Recenter', 'توسيط الخريطة'),
                           onPressed: () => setState(() => _recenter++),
-                          icon: const Icon(Icons.my_location, color: Colors.white),
+                          icon: const Icon(Icons.my_location,
+                              color: Colors.white),
                         ),
                       ),
                     ),
@@ -341,12 +371,14 @@ class _JourneyState extends ConsumerState<DriverTripJourneyScreen>
               ),
             ),
             ConstrainedBox(
-              constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * .49),
+              constraints: BoxConstraints(
+                  maxHeight: MediaQuery.sizeOf(context).height * .49),
               child: DecoratedBox(
                 decoration: BoxDecoration(
                   color: palette.bg,
                   border: Border(top: BorderSide(color: palette.line)),
-                  borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+                  borderRadius:
+                      const BorderRadius.vertical(top: Radius.circular(24)),
                 ),
                 child: SingleChildScrollView(
                   padding: const EdgeInsets.fromLTRB(20, 4, 20, 12),
@@ -359,11 +391,14 @@ class _JourneyState extends ConsumerState<DriverTripJourneyScreen>
                           tooltip: _collapsed
                               ? _t('Expand ride options', 'عرض خيارات الرحلة')
                               : _t('Collapse ride options', 'طي خيارات الرحلة'),
-                          onPressed: () => setState(() => _collapsed = !_collapsed),
+                          onPressed: () =>
+                              setState(() => _collapsed = !_collapsed),
                           icon: Container(
                             width: 42,
                             height: 4,
-                            decoration: BoxDecoration(color: palette.line, borderRadius: BorderRadius.circular(2)),
+                            decoration: BoxDecoration(
+                                color: palette.line,
+                                borderRadius: BorderRadius.circular(2)),
                           ),
                         ),
                       ),
@@ -372,8 +407,11 @@ class _JourneyState extends ConsumerState<DriverTripJourneyScreen>
                           _placeRow(palette, place, true),
                           if (details != null)
                             for (final stop in details.stops)
-                              ListTile(dense: true, title: Text(stop.label.isEmpty
-                                  ? _t('Intermediate stop', 'محطة وسيطة') : stop.label)),
+                              ListTile(
+                                  dense: true,
+                                  title: Text(stop.label.isEmpty
+                                      ? _t('Intermediate stop', 'محطة وسيطة')
+                                      : stop.label)),
                           Divider(color: palette.line),
                         ],
                         Row(
@@ -384,10 +422,15 @@ class _JourneyState extends ConsumerState<DriverTripJourneyScreen>
                               child: const Icon(Icons.person_outline),
                             ),
                             const SizedBox(width: 12),
-                            Expanded(child: Text(details?.passengerName ??
-                                _t('Passenger details unavailable', 'بيانات الراكب غير متاحة'))),
-                            if (active) Text(_t('Cash ride', 'رحلة نقدية'),
-                                style: TextStyle(color: palette.aqua, fontWeight: FontWeight.w700)),
+                            Expanded(
+                                child: Text(details?.passengerName ??
+                                    _t('Passenger details unavailable',
+                                        'بيانات الراكب غير متاحة'))),
+                            if (active)
+                              Text(_t('Cash ride', 'رحلة نقدية'),
+                                  style: TextStyle(
+                                      color: palette.aqua,
+                                      fontWeight: FontWeight.w700)),
                           ],
                         ),
                         if (!active) ...[
@@ -396,22 +439,32 @@ class _JourneyState extends ConsumerState<DriverTripJourneyScreen>
                         ],
                         if (fix == null)
                           TextButton(
-                            onPressed: _requestingGps ? null : () => unawaited(_enableGps(journey)),
-                            child: Text(gps.permission == LocationPermissionStatus.denied ||
-                                gps.permission == LocationPermissionStatus.permanentlyDenied
-                            ? _t('Location permission denied', 'إذن الموقع مرفوض')
-                            : _t('No current GPS fix · Retry sharing',
-                                'لا يوجد موقع حالي · إعادة محاولة المشاركة')),
+                            onPressed: _requestingGps
+                                ? null
+                                : () => unawaited(_enableGps(journey)),
+                            child: Text(gps.permission ==
+                                        LocationPermissionStatus.denied ||
+                                    gps.permission ==
+                                        LocationPermissionStatus
+                                            .permanentlyDenied
+                                ? _t('Location permission denied',
+                                    'إذن الموقع مرفوض')
+                                : _t('No current GPS fix · Retry sharing',
+                                    'لا يوجد موقع حالي · إعادة محاولة المشاركة')),
                           ),
                         if (waiting && elapsed == null)
-                          Text(_t('Arrival time unavailable', 'وقت الوصول غير متاح')),
+                          Text(_t('Arrival time unavailable',
+                              'وقت الوصول غير متاح')),
                       ],
                       if (journey != null && !journey.checked)
                         const LinearProgressIndicator()
                       else if (progression?.unverified == true) ...[
-                        Text(_t('Trip status could not be confirmed.', 'تعذر التحقق من حالة الرحلة.')),
-                        TextButton(onPressed: progression?.refresh,
-                            child: Text(_t('Check trip status', 'تحقق من حالة الرحلة'))),
+                        Text(_t('Trip status could not be confirmed.',
+                            'تعذر التحقق من حالة الرحلة.')),
+                        TextButton(
+                            onPressed: progression?.refresh,
+                            child: Text(_t(
+                                'Check trip status', 'تحقق من حالة الرحلة'))),
                       ] else if (path == null)
                         Text(_terminalMessage(status)),
                       if (action != null && journey != null) ...[
@@ -419,39 +472,51 @@ class _JourneyState extends ConsumerState<DriverTripJourneyScreen>
                         FilledButton(
                           key: const ValueKey('driver-journey-primary'),
                           onPressed: active
-                              ? cashEnabled && progression != null &&
-                                      !progression.unverified && !progression.busy && trip != null
+                              ? cashEnabled &&
+                                      progression != null &&
+                                      !progression.unverified &&
+                                      !progression.busy &&
+                                      trip != null
                                   ? () {
                                       if (_current(journey)) {
                                         context.push('/driver/canonical-trip',
-                                            extra: DriverCompletionHandoff(trip.id));
+                                            extra: DriverCompletionHandoff(
+                                                trip.id));
                                       }
                                     }
                                   : null
                               : progression?.canAdvance == true
                                   ? () {
-                                      if (_current(journey)) unawaited(progression!.advance());
+                                      if (_current(journey)) {
+                                        unawaited(progression!.advance());
+                                      }
                                     }
                                   : null,
                           style: FilledButton.styleFrom(
                             minimumSize: const Size(0, 52),
                             backgroundColor: palette.iris,
-                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                            shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(16)),
                           ),
                           child: Text(action),
                         ),
                         if (active && !cashEnabled)
-                          Text(_t('Cash completion is unavailable in this environment.',
+                          Text(_t(
+                              'Cash completion is unavailable in this environment.',
                               'إنهاء الرحلة النقدية غير متاح في هذه البيئة.')),
                         if (!active && progression?.canCancel == true)
                           TextButton(
-                            style: TextButton.styleFrom(foregroundColor: palette.coral),
+                            style: TextButton.styleFrom(
+                                foregroundColor: palette.coral),
                             onPressed: () async {
                               setState(() => _confirmingCancellation = true);
                               try {
                                 await _cancel(journey);
                               } finally {
-                                if (mounted) setState(() => _confirmingCancellation = false);
+                                if (mounted) {
+                                  setState(
+                                      () => _confirmingCancellation = false);
+                                }
                               }
                             },
                             child: Text(_t('Cancel ride', 'إلغاء الرحلة')),
@@ -460,7 +525,8 @@ class _JourneyState extends ConsumerState<DriverTripJourneyScreen>
                       if (path == null)
                         TextButton(
                           onPressed: () => context.go('/driver/home'),
-                          child: Text(_t('Driver Home', 'الصفحة الرئيسية للسائق')),
+                          child:
+                              Text(_t('Driver Home', 'الصفحة الرئيسية للسائق')),
                         ),
                     ],
                   ),
@@ -494,22 +560,26 @@ class _JourneyState extends ConsumerState<DriverTripJourneyScreen>
     }
   }
 
-  String _terminalMessage(DriverTripLifecycleStatus? status) => switch (status) {
-        DriverTripLifecycleStatus.cancelledByRider => _t(
-            'The passenger cancelled the trip.', 'ألغى الراكب الرحلة.'),
+  String _terminalMessage(DriverTripLifecycleStatus? status) =>
+      switch (status) {
+        DriverTripLifecycleStatus.cancelledByRider =>
+          _t('The passenger cancelled the trip.', 'ألغى الراكب الرحلة.'),
         DriverTripLifecycleStatus.cancelledByDriver ||
         DriverTripLifecycleStatus.cancelledByAdmin =>
           _t('The trip was cancelled.', 'أُلغيت الرحلة.'),
         DriverTripLifecycleStatus.completed =>
           _t('This trip is no longer active.', 'هذه الرحلة لم تعد نشطة.'),
-        _ => _t('No verified assignment is available.', 'لا توجد رحلة معينة ومؤكدة.'),
+        _ => _t('No verified assignment is available.',
+            'لا توجد رحلة معينة ومؤكدة.'),
       };
 
-  Widget _placeRow(HeritageHomePalette palette, DriverJourneyPlace? place, bool active) =>
+  Widget _placeRow(HeritageHomePalette palette, DriverJourneyPlace? place,
+          bool active) =>
       ListTile(
         contentPadding: EdgeInsets.zero,
         dense: true,
-        leading: Icon(Icons.circle, size: 12, color: active ? palette.aqua : palette.coral),
+        leading: Icon(Icons.circle,
+            size: 12, color: active ? palette.aqua : palette.coral),
         title: Text(place?.label.isNotEmpty == true
             ? place!.label
             : active

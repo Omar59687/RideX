@@ -243,15 +243,65 @@ class _SignUpScreenState extends ConsumerState<SignUpScreen> {
           ],
           if (_errorText != null) ...[
             const SizedBox(height: AppSpacing.md),
-            Semantics(
-              liveRegion: true,
-              child: Text(
-                _errorText!,
-                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                      color: colors.error,
+            if (_errorText!
+                .startsWith('Account created. Please confirm your email'))
+              Semantics(
+                liveRegion: true,
+                child: Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(AppSpacing.md),
+                  decoration: BoxDecoration(
+                    color: AppColors.aqua700.withValues(alpha: 0.1),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(
+                      color: AppColors.aqua700.withValues(alpha: 0.35),
                     ),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Icon(
+                            Icons.mark_email_read_outlined,
+                            color: AppColors.aqua700,
+                            size: 20,
+                          ),
+                          const SizedBox(width: AppSpacing.xs),
+                          Expanded(
+                            child: Text(
+                              _errorText!,
+                              style: Theme.of(context)
+                                  .textTheme
+                                  .bodyMedium
+                                  ?.copyWith(color: colors.onSurface),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: AppSpacing.xs),
+                      AppButton(
+                        label: l10n.signIn,
+                        isExpanded: false,
+                        variant: AppButtonVariant.text,
+                        onPressed:
+                            _submitting ? null : () => context.go('/sign-in'),
+                      ),
+                    ],
+                  ),
+                ),
+              )
+            else
+              Semantics(
+                liveRegion: true,
+                child: Text(
+                  _errorText!,
+                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                        color: colors.error,
+                      ),
+                ),
               ),
-            ),
           ],
           const SizedBox(height: AppSpacing.xl),
           AppButton(

@@ -37,7 +37,8 @@ class _OfflineDriverDemoHome extends ConsumerStatefulWidget {
   const _OfflineDriverDemoHome();
 
   @override
-  ConsumerState<_OfflineDriverDemoHome> createState() => _DriverHomeScreenState();
+  ConsumerState<_OfflineDriverDemoHome> createState() =>
+      _DriverHomeScreenState();
 }
 
 class _DriverHomeScreenState extends ConsumerState<_OfflineDriverDemoHome> {
@@ -213,7 +214,17 @@ class _DriverHomeScreenState extends ConsumerState<_OfflineDriverDemoHome> {
                           child: AppButton(
                               label: 'Decline',
                               variant: AppButtonVariant.secondary,
-                              onPressed: online ? () {} : null)),
+                              onPressed: online
+                                  ? () {
+                                      ScaffoldMessenger.of(context)
+                                          .showSnackBar(
+                                        const SnackBar(
+                                          content:
+                                              Text('Demo request declined.'),
+                                        ),
+                                      );
+                                    }
+                                  : null)),
                       const SizedBox(width: AppSpacing.md),
                       Expanded(
                           child: AppButton(

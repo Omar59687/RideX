@@ -158,6 +158,14 @@ class _RiderProfileScreenState extends ConsumerState<RiderProfileScreen> {
                     ),
                   );
                 }
+              } else if (result is RiderFailure<AppUser>) {
+                setSheetState(() {
+                  saving = false;
+                  errorText = _profileEditFailureMessage(
+                    result.reason,
+                    isArabic: isArabic,
+                  );
+                });
               } else {
                 setSheetState(() {
                   saving = false;
@@ -168,128 +176,132 @@ class _RiderProfileScreenState extends ConsumerState<RiderProfileScreen> {
               }
             }
 
-            return Padding(
-              padding: EdgeInsets.fromLTRB(
-                20,
-                14,
-                20,
-                MediaQuery.viewInsetsOf(sheetContext).bottom + 24,
-              ),
-              child: SingleChildScrollView(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Center(
-                      child: Container(
-                        width: 40,
-                        height: 4,
-                        decoration: BoxDecoration(
-                          color: palette.line,
-                          borderRadius: BorderRadius.circular(999),
+            return SafeArea(
+              top: false,
+              child: Padding(
+                padding: EdgeInsets.fromLTRB(
+                  20,
+                  14,
+                  20,
+                  MediaQuery.viewInsetsOf(sheetContext).bottom + 24,
+                ),
+                child: SingleChildScrollView(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Center(
+                        child: Container(
+                          width: 40,
+                          height: 4,
+                          decoration: BoxDecoration(
+                            color: palette.line,
+                            borderRadius: BorderRadius.circular(999),
+                          ),
                         ),
                       ),
-                    ),
-                    const SizedBox(height: 16),
-                    Text(
-                      isArabic ? 'المعلومات الشخصية' : 'Personal information',
-                      style: TextStyle(
-                        fontSize: 20,
-                        fontWeight: FontWeight.w800,
-                        color: palette.ink,
-                      ),
-                    ),
-                    const SizedBox(height: 6),
-                    Text(
-                      isArabic
-                          ? 'يمكنك تعديل اسمك الظاهر. البريد الإلكتروني مرتبط بهوية حسابك.'
-                          : 'Update your display name. Email is bound to your authentication identity.',
-                      style: TextStyle(
-                        fontSize: 13.5,
-                        height: 1.4,
-                        color: palette.secondary,
-                      ),
-                    ),
-                    const SizedBox(height: 16),
-                    TextField(
-                      key: const ValueKey('account-edit-name-field'),
-                      controller: nameController,
-                      enabled: !saving,
-                      textCapitalization: TextCapitalization.words,
-                      decoration: InputDecoration(
-                        labelText: isArabic ? 'الاسم الكامل' : 'Full name',
-                        filled: true,
-                        fillColor: palette.bg,
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(14),
-                          borderSide: BorderSide(color: palette.line),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    TextFormField(
-                      enabled: false,
-                      initialValue: user.email,
-                      decoration: InputDecoration(
-                        labelText: isArabic
-                            ? 'البريد الإلكتروني (للقراءة فقط)'
-                            : 'Email (read-only)',
-                        filled: true,
-                        fillColor: palette.soft,
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(14),
-                          borderSide: BorderSide(color: palette.line),
-                        ),
-                      ),
-                    ),
-                    RiderAvatarEditor(
-                      key: ValueKey(user.id),
-                      owner: user.id,
-                      isArabic: isArabic,
-                      hasLegacyPhoto: user.avatarUrl != null,
-                    ),
-                    if (errorText != null) ...[
-                      const SizedBox(height: 10),
+                      const SizedBox(height: 16),
                       Text(
-                        errorText!,
-                        key: const ValueKey('account-edit-error'),
+                        isArabic ? 'المعلومات الشخصية' : 'Personal information',
                         style: TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w600,
-                          color: palette.coral,
+                          fontSize: 20,
+                          fontWeight: FontWeight.w800,
+                          color: palette.ink,
                         ),
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        isArabic
+                            ? 'يمكنك تعديل اسمك الظاهر. البريد الإلكتروني مرتبط بهوية حسابك.'
+                            : 'Update your display name. Email is bound to your authentication identity.',
+                        style: TextStyle(
+                          fontSize: 13.5,
+                          height: 1.4,
+                          color: palette.secondary,
+                        ),
+                      ),
+                      const SizedBox(height: 16),
+                      TextField(
+                        key: const ValueKey('account-edit-name-field'),
+                        controller: nameController,
+                        enabled: !saving,
+                        textCapitalization: TextCapitalization.words,
+                        decoration: InputDecoration(
+                          labelText: isArabic ? 'الاسم الكامل' : 'Full name',
+                          filled: true,
+                          fillColor: palette.bg,
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(14),
+                            borderSide: BorderSide(color: palette.line),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      TextFormField(
+                        enabled: false,
+                        initialValue: user.email,
+                        decoration: InputDecoration(
+                          labelText: isArabic
+                              ? 'البريد الإلكتروني (للقراءة فقط)'
+                              : 'Email (read-only)',
+                          filled: true,
+                          fillColor: palette.soft,
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(14),
+                            borderSide: BorderSide(color: palette.line),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      RiderAvatarEditor(
+                        key: ValueKey(user.id),
+                        owner: user.id,
+                        isArabic: isArabic,
+                        hasLegacyPhoto: user.avatarUrl != null,
+                      ),
+                      if (errorText != null) ...[
+                        const SizedBox(height: 10),
+                        Text(
+                          errorText!,
+                          key: const ValueKey('account-edit-error'),
+                          style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                            color: palette.coral,
+                          ),
+                        ),
+                      ],
+                      const SizedBox(height: 18),
+                      FilledButton(
+                        key: const ValueKey('account-edit-save-button'),
+                        onPressed: saving ? null : submit,
+                        style: FilledButton.styleFrom(
+                          minimumSize: const Size(double.infinity, 52),
+                          backgroundColor: const Color(0xFF625BF6),
+                          foregroundColor: Colors.white,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(16),
+                          ),
+                        ),
+                        child: saving
+                            ? const SizedBox(
+                                width: 20,
+                                height: 20,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  color: Colors.white,
+                                ),
+                              )
+                            : Text(
+                                isArabic ? 'حفظ التغييرات' : 'Save changes',
+                                style: const TextStyle(
+                                  fontSize: 15.5,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
                       ),
                     ],
-                    const SizedBox(height: 18),
-                    FilledButton(
-                      key: const ValueKey('account-edit-save-button'),
-                      onPressed: saving ? null : submit,
-                      style: FilledButton.styleFrom(
-                        minimumSize: const Size(double.infinity, 52),
-                        backgroundColor: const Color(0xFF625BF6),
-                        foregroundColor: Colors.white,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(16),
-                        ),
-                      ),
-                      child: saving
-                          ? const SizedBox(
-                              width: 20,
-                              height: 20,
-                              child: CircularProgressIndicator(
-                                strokeWidth: 2,
-                                color: Colors.white,
-                              ),
-                            )
-                          : Text(
-                              isArabic ? 'حفظ التغييرات' : 'Save changes',
-                              style: const TextStyle(
-                                fontSize: 15.5,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                    ),
-                  ],
+                  ),
                 ),
               ),
             );
@@ -300,6 +312,28 @@ class _RiderProfileScreenState extends ConsumerState<RiderProfileScreen> {
     await sheetRoute?.completed;
     nameController.dispose();
   }
+
+  String _profileEditFailureMessage(
+    RiderFeatureFailure reason, {
+    required bool isArabic,
+  }) =>
+      switch (reason) {
+        RiderFeatureFailure.expired => isArabic
+            ? 'انتهت صلاحية جلستك. يرجى تسجيل الدخول مرة أخرى والمحاولة.'
+            : 'Your session has expired. Please sign in again and retry.',
+        RiderFeatureFailure.unauthorized => isArabic
+            ? 'ليس لديك صلاحية لتعديل هذا الملف الشخصي.'
+            : 'You do not have permission to update this profile.',
+        RiderFeatureFailure.validation => isArabic
+            ? 'يرجى إدخال اسم صالح بين 2 و 80 حرفاً.'
+            : 'Please enter a valid name between 2 and 80 characters.',
+        RiderFeatureFailure.duplicate => isArabic
+            ? 'تم تسجيل هذا التحديث مسبقاً. يرجى المحاولة مرة أخرى.'
+            : 'This update conflicted with an existing change. Please try again.',
+        RiderFeatureFailure.unavailable => isArabic
+            ? 'خدمة الملف الشخصي غير متاحة حالياً. يرجى المحاولة لاحقاً.'
+            : 'Profile service is currently unavailable. Please try again later.',
+      };
 
   void _showBecomeDriverSheet(AppUser user) {
     final palette = HeritageHomePalette.of(context);

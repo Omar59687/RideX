@@ -85,26 +85,40 @@ class _AdminAccountScreenState extends ConsumerState<AdminAccountScreen> {
     var value = user.name;
     final chosen = await showDialog<String>(
       context: context,
-      builder: (dialog) => AlertDialog(
-        title: Text(acText(dialog, 'Edit display name', 'تعديل الاسم المعروض')),
-        content: TextFormField(
-          initialValue: value,
-          maxLength: 80,
-          onChanged: (s) => value = s,
-          decoration: InputDecoration(
-            labelText: acText(dialog, 'Display name', 'الاسم المعروض'),
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialog),
-            child: Text(acText(dialog, 'Cancel', 'إلغاء')),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(dialog, value.trim()),
-            child: Text(acText(dialog, 'Save', 'حفظ')),
-          ),
-        ],
+      builder: (dialog) => StatefulBuilder(
+        builder: (dialog, setDialogState) {
+          final isValid = value.trim().length >= 2;
+          return AlertDialog(
+            title: Text(
+                acText(dialog, 'Edit display name', 'تعديل الاسم المعروض')),
+            content: TextFormField(
+              initialValue: value,
+              maxLength: 80,
+              onChanged: (s) => setDialogState(() => value = s),
+              decoration: InputDecoration(
+                labelText: acText(dialog, 'Display name', 'الاسم المعروض'),
+                errorText: isValid
+                    ? null
+                    : acText(
+                        dialog,
+                        'Enter at least 2 characters',
+                        'أدخل حرفين على الأقل',
+                      ),
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(dialog),
+                child: Text(acText(dialog, 'Cancel', 'إلغاء')),
+              ),
+              TextButton(
+                onPressed:
+                    isValid ? () => Navigator.pop(dialog, value.trim()) : null,
+                child: Text(acText(dialog, 'Save', 'حفظ')),
+              ),
+            ],
+          );
+        },
       ),
     );
     if (!mounted ||
@@ -285,7 +299,7 @@ class _AdminAccountScreenState extends ConsumerState<AdminAccountScreen> {
                     onPressed:
                         !_busy && gateway?.isCurrent == true ? _editName : null,
                     child: Text(
-                      t('Edit profile ›', 'تعديل الملف ›'),
+                      t('Edit profile ›', 'تعديل الملف ‹'),
                       style: const TextStyle(color: Colors.white),
                     ),
                   ),
