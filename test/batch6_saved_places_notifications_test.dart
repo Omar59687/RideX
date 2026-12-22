@@ -46,6 +46,7 @@ class _FakeAuthRepository implements AuthRepository {
     required String name,
     required String email,
     required String password,
+    String? phone,
   }) async =>
       current ?? _userA;
 
@@ -240,7 +241,8 @@ void main() {
         _wrapApp(
           home: const SavedPlacesScreen(),
           overrides: [
-            authRepositoryProvider.overrideWithValue(_FakeAuthRepository(_userA)),
+            authRepositoryProvider
+                .overrideWithValue(_FakeAuthRepository(_userA)),
             savedPlacesStorageProvider.overrideWithValue(storage),
             placeRepositoryProvider.overrideWithValue(_FakePlaceRepository()),
           ],
@@ -249,8 +251,10 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Saved places'), findsOneWidget);
-      expect(find.textContaining('stored locally on this device'), findsOneWidget);
-      expect(find.byKey(const ValueKey('saved-places-add-button')), findsOneWidget);
+      expect(
+          find.textContaining('stored locally on this device'), findsOneWidget);
+      expect(find.byKey(const ValueKey('saved-places-add-button')),
+          findsOneWidget);
     });
 
     testWidgets(
@@ -268,7 +272,9 @@ void main() {
         ),
         updatedAt: DateTime.utc(2026, 12, 19),
       );
-      final storage = MemorySavedPlacesStorage({'user-a': [place]});
+      final storage = MemorySavedPlacesStorage({
+        'user-a': [place]
+      });
 
       await tester.pumpWidget(
         _wrapApp(
@@ -276,7 +282,8 @@ void main() {
           locale: const Locale('ar'),
           textScale: 2.0,
           overrides: [
-            authRepositoryProvider.overrideWithValue(_FakeAuthRepository(_userA)),
+            authRepositoryProvider
+                .overrideWithValue(_FakeAuthRepository(_userA)),
             savedPlacesStorageProvider.overrideWithValue(storage),
             placeRepositoryProvider.overrideWithValue(_FakePlaceRepository()),
           ],
@@ -295,7 +302,8 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.byType(AlertDialog), findsOneWidget);
-      await tester.tap(find.byKey(const ValueKey('saved-place-confirm-delete')));
+      await tester
+          .tap(find.byKey(const ValueKey('saved-place-confirm-delete')));
       await tester.pumpAndSettle();
 
       expect(find.text('Abdoun, Cairo St, Bldg 14'), findsNothing);
@@ -366,7 +374,8 @@ void main() {
       expect(find.byKey(const Key('p9-notification-n-2')), findsOneWidget);
 
       // Filter to Unread -> hides n-2
-      await tester.tap(find.byKey(const ValueKey('notifications-filter-unread')));
+      await tester
+          .tap(find.byKey(const ValueKey('notifications-filter-unread')));
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('p9-notification-n-1')), findsOneWidget);
       expect(find.byKey(const Key('p9-notification-n-2')), findsNothing);
@@ -374,7 +383,8 @@ void main() {
       // Tap unread notification -> marks read, opens detail dialog with View trip
       await tester.tap(find.byKey(const Key('p9-notification-n-1')));
       await tester.pumpAndSettle();
-      expect(find.byKey(const Key('p9-notification-detail-n-1')), findsOneWidget);
+      expect(
+          find.byKey(const Key('p9-notification-detail-n-1')), findsOneWidget);
       expect(controller.unreadCount, 0);
 
       await tester.tap(find.text('View trip'));

@@ -55,6 +55,7 @@ class _CapAuthRepo implements AuthRepository {
     required String name,
     required String email,
     required String password,
+    String? phone,
   }) async =>
       _captureUser;
   @override

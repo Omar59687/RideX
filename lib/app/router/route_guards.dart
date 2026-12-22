@@ -116,10 +116,23 @@ _RoutePolicy _policyForLocation(String location) {
   if (_isRiderPaymentStatusLocation(location)) return _RoutePolicy.rider;
 
   return switch (location) {
-    '/admin' || '/admin/operations' || '/admin/payments' || '/admin/trips' || '/admin/finances' => _RoutePolicy.admin,
-    '/admin/driver-admin' || '/admin/manage' || '/admin/riders' ||
-    '/admin/drivers' || '/admin/applications' || '/admin/account' ||
-    '/admin/support' || '/admin/reports' || '/admin/settings' || '/admin/audit' => _RoutePolicy.admin,
+    '/admin' ||
+    '/admin/operations' ||
+    '/admin/payments' ||
+    '/admin/trips' ||
+    '/admin/finances' =>
+      _RoutePolicy.admin,
+    '/admin/driver-admin' ||
+    '/admin/manage' ||
+    '/admin/riders' ||
+    '/admin/drivers' ||
+    '/admin/applications' ||
+    '/admin/account' ||
+    '/admin/support' ||
+    '/admin/reports' ||
+    '/admin/settings' ||
+    '/admin/audit' =>
+      _RoutePolicy.admin,
     '/driver/admin' => _RoutePolicy.driver,
     '/driver/application' => _RoutePolicy.applicationStatus,
     '/account-blocked' => _RoutePolicy.blocked,
@@ -130,8 +143,11 @@ _RoutePolicy _policyForLocation(String location) {
 
 bool _isAdminSupportDetail(String location) {
   const prefix = '/admin/support/';
-  final id = location.startsWith(prefix) ? location.substring(prefix.length) : '';
-  return RegExp(r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$').hasMatch(id);
+  final id =
+      location.startsWith(prefix) ? location.substring(prefix.length) : '';
+  return RegExp(
+          r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$')
+      .hasMatch(id);
 }
 
 bool _isTripDetailsLocation(String location) {
@@ -179,6 +195,7 @@ const _riderLocations = {
   '/rider/rating',
   '/rider/profile',
   '/rider/profile-help',
+  '/rider/become-driver',
 };
 
 const _driverLocations = {

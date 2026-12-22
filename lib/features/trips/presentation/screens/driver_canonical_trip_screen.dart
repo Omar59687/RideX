@@ -58,14 +58,17 @@ class _DriverCanonicalTripState extends ConsumerState<DriverCanonicalTripScreen>
     _runtime = runtime;
     final expectedTripId = widget.expectedTripId;
     final handoffAllowed = expectedTripId == null ||
-        runtime?.restrictToTrip(expectedTripId) == true;
+        runtime == null ||
+        runtime.restrictToTrip(expectedTripId);
     if (ModalRoute.of(context)?.isCurrent == false) {
       runtime?.invalidate(deferNotification: true);
       interaction?.invalidateInteraction(deferNotification: true);
     }
     if (expectedTripId != null) {
       final owner = enabled && handoffAllowed ? interaction : null;
-      if (owner == null) return DriverHeritageCashScreen(tripId: expectedTripId);
+      if (owner == null) {
+        return DriverHeritageCashScreen(tripId: expectedTripId);
+      }
       return ListenableBuilder(
         listenable: owner,
         builder: (context, _) => DriverHeritageCashScreen(

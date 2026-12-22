@@ -335,80 +335,6 @@ class _RiderProfileScreenState extends ConsumerState<RiderProfileScreen> {
             : 'Profile service is currently unavailable. Please try again later.',
       };
 
-  void _showBecomeDriverSheet(AppUser user) {
-    final palette = HeritageHomePalette.of(context);
-    final isArabic = Localizations.maybeLocaleOf(context)?.languageCode == 'ar';
-    showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      showDragHandle: false,
-      backgroundColor: palette.surface,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      builder: (sheetContext) => SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(20, 14, 20, 24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Center(
-                child: Container(
-                  width: 40,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: palette.line,
-                    borderRadius: BorderRadius.circular(999),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 16),
-              Text(
-                isArabic ? 'كن سائقاً مع RideX' : 'Become a RideX driver',
-                style: TextStyle(
-                  fontSize: 20,
-                  fontWeight: FontWeight.w800,
-                  color: palette.ink,
-                ),
-              ),
-              const SizedBox(height: 8),
-              Text(
-                isArabic
-                    ? 'التقديم للقيادة غير متاح حالياً. ستتمكن من التقديم بحسابك الحالي (${user.email}) مع الاحتفاظ بوصول الراكب أثناء المراجعة. تفعيل تقديم طلبات السائقين والوثائق يتم ضمن مرحلة ربط الأدوار القادمة.'
-                    : 'Driver applications are not open yet. When available, they will prefill your account (${user.email}) and preserve Rider access during review. Driver document submission and admin promotion are scheduled for the cross-role backend phase.',
-                style: TextStyle(
-                  fontSize: 14,
-                  height: 1.45,
-                  color: palette.secondary,
-                ),
-              ),
-              const SizedBox(height: 18),
-              FilledButton(
-                onPressed: () => Navigator.of(sheetContext).pop(),
-                style: FilledButton.styleFrom(
-                  minimumSize: const Size(double.infinity, 50),
-                  backgroundColor: const Color(0xFF625BF6),
-                  foregroundColor: Colors.white,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(16),
-                  ),
-                ),
-                child: Text(
-                  isArabic ? 'حسناً' : 'Got it',
-                  style: const TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     final palette = HeritageHomePalette.of(context);
@@ -518,7 +444,7 @@ class _RiderProfileScreenState extends ConsumerState<RiderProfileScreen> {
                 icon: HeritageBatch6Icon.car(size: 19, color: palette.iris),
                 title: isArabic ? 'كن سائقاً' : 'Become a driver',
                 palette: palette,
-                onTap: () => _showBecomeDriverSheet(user),
+                onTap: () => context.push('/rider/become-driver'),
               ),
               _HeritageAccountRow(
                 key: const ValueKey('profile-open-about'),

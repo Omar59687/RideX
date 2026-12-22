@@ -318,76 +318,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     );
   }
 
-  void _showBecomeDriverSheet() {
-    final palette = HeritageHomePalette.of(context);
-    final isArabic = Localizations.maybeLocaleOf(context)?.languageCode == 'ar';
-    final email = ref.read(sessionControllerProvider).user?.email;
-
-    showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      showDragHandle: false,
-      backgroundColor: palette.surface,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      builder: (sheetContext) => SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(20, 14, 20, 24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Center(
-                child: Container(
-                  width: 40,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: palette.line,
-                    borderRadius: BorderRadius.circular(999),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 16),
-              Text(
-                isArabic ? 'كن سائقاً' : 'Become a driver',
-                style: TextStyle(
-                  fontSize: 19,
-                  fontWeight: FontWeight.w800,
-                  color: palette.ink,
-                ),
-              ),
-              const SizedBox(height: 8),
-              Text(
-                isArabic
-                    ? 'التقديم للقيادة غير متاح حالياً. التقديم باستخدام حسابك الحالي${email != null ? ' ($email)' : ''} سيحتفظ بصلاحيات الراكب أثناء المراجعة. تفعيل تقديم الوثائق والموافقة الإدارية قيد الإعداد في المرحلة القادمة.'
-                    : 'Driver applications are not open yet. Applying with your account${email != null ? ' ($email)' : ''} will preserve Rider access during review. Driver document submission and admin promotion are planned for the cross-role backend phase.',
-                style: TextStyle(
-                  fontSize: 14,
-                  height: 1.45,
-                  color: palette.secondary,
-                ),
-              ),
-              const SizedBox(height: 18),
-              FilledButton(
-                onPressed: () => Navigator.of(sheetContext).pop(),
-                style: FilledButton.styleFrom(
-                  minimumSize: const Size(double.infinity, 48),
-                  backgroundColor: const Color(0xFF625BF6),
-                  foregroundColor: Colors.white,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                ),
-                child: Text(isArabic ? 'تم' : 'Done'),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
   void _showInfoDialog({required String title, required String body}) {
     final palette = HeritageHomePalette.of(context);
     final isArabic = Localizations.maybeLocaleOf(context)?.languageCode == 'ar';
@@ -585,7 +515,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               title: isArabic ? 'كن سائقاً' : 'Become a driver',
               palette: palette,
               showDivider: false,
-              onTap: _showBecomeDriverSheet,
+              onTap: () => context.push('/rider/become-driver'),
             ),
             const SizedBox(height: 22),
 

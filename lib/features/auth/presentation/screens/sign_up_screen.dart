@@ -9,6 +9,7 @@ import 'package:ridex/core/utils/validators.dart';
 import 'package:ridex/core/widgets/app_button.dart';
 import 'package:ridex/core/widgets/app_text_field.dart';
 import 'package:ridex/features/auth/presentation/widgets/auth_shell.dart';
+import 'package:ridex/features/auth/presentation/widgets/jordan_phone_field.dart';
 
 /// Approved Heritage Registration — Option B (Two-Step Rider Registration).
 /// Preserves form values between steps, enforces password confirmation and
@@ -25,6 +26,7 @@ class _SignUpScreenState extends ConsumerState<SignUpScreen> {
   final _step2Key = GlobalKey<FormState>();
   final _nameController = TextEditingController();
   final _emailController = TextEditingController();
+  final _phoneController = TextEditingController();
   final _passwordController = TextEditingController();
   final _confirmController = TextEditingController();
   int _step = 0;
@@ -35,6 +37,7 @@ class _SignUpScreenState extends ConsumerState<SignUpScreen> {
   void dispose() {
     _nameController.dispose();
     _emailController.dispose();
+    _phoneController.dispose();
     _passwordController.dispose();
     _confirmController.dispose();
     super.dispose();
@@ -87,10 +90,14 @@ class _SignUpScreenState extends ConsumerState<SignUpScreen> {
     setState(() => _errorText = null);
     if (!_step2Key.currentState!.validate()) return;
     setState(() => _submitting = true);
+    final rawPhone = _phoneController.text.trim();
+    final normalizedPhone =
+        rawPhone.isEmpty ? null : JordanPhone.normalize(rawPhone);
     final error = await ref.read(sessionControllerProvider.notifier).signUp(
           name: _nameController.text.trim(),
           email: _emailController.text.trim(),
           password: _passwordController.text,
+          phone: normalizedPhone,
         );
     if (!mounted) return;
     setState(() {
@@ -134,6 +141,7 @@ class _SignUpScreenState extends ConsumerState<SignUpScreen> {
 
   Widget _buildStep1(BuildContext context) {
     final l10n = context.l10n;
+    final isArabic = Localizations.localeOf(context).languageCode == 'ar';
     return Form(
       key: _step1Key,
       child: Column(
@@ -156,11 +164,31 @@ class _SignUpScreenState extends ConsumerState<SignUpScreen> {
             validator: emailValidator,
             keyboardType: TextInputType.emailAddress,
             textDirection: TextDirection.ltr,
-            textInputAction: TextInputAction.done,
+            textInputAction: TextInputAction.next,
             autofillHints: const [AutofillHints.email],
+          ),
+          const SizedBox(height: AppSpacing.md),
+          AppTextField(
+            controller: _phoneController,
+            label:
+                isArabic ? 'رقم الهاتف (اختياري)' : 'Phone number (optional)',
+            hint: '+962 7X XXX XXXX',
+            keyboardType: TextInputType.phone,
+            textDirection: TextDirection.ltr,
+            textInputAction: TextInputAction.done,
+            autofillHints: const [AutofillHints.telephoneNumber],
+            validator: (value) {
+              if (value == null || value.trim().isEmpty) return null;
+              if (!JordanPhone.isValid(value)) {
+                return isArabic
+                    ? 'أدخل رقم هاتف أردني صالح'
+                    : 'Enter a valid Jordan mobile number';
+              }
+              return null;
+            },
             onFieldSubmitted: (_) => _continueToStep2(),
           ),
-          const SizedBox(height: AppSpacing.xl),
+          const SizedBox(height: AppSpacing.lg),
           AppButton(
             label: l10n.continueAction,
             onPressed: _continueToStep2,

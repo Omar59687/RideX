@@ -54,6 +54,7 @@ class _FakeAuthRepo implements AuthRepository {
     required String name,
     required String email,
     required String password,
+    String? phone,
   }) async =>
       current ?? _testRider;
 

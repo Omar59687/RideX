@@ -71,15 +71,19 @@ class SupabaseAuthRepository
     required String name,
     required String email,
     required String password,
+    String? phone,
   }) async {
     final normalizedEmail = email.trim().toLowerCase();
+    final normalizedPhone = _normalizeOptionalJordanPhone(phone);
+    final metadata = <String, dynamic>{
+      'display_name': name.trim(),
+      if (normalizedPhone != null) 'phone': normalizedPhone,
+    };
     try {
       final response = await _authService.signUp(
         email: normalizedEmail,
         password: password,
-        metadata: {
-          'display_name': name.trim(),
-        },
+        metadata: metadata,
       );
       final user = response.user;
       if (user == null) {
@@ -176,5 +180,26 @@ class SupabaseAuthRepository
       return 'We could not finish setting up your account. Please try again.';
     }
     return 'Authentication is unavailable. Please try again.';
+  }
+
+  String? _normalizeOptionalJordanPhone(String? raw) {
+    if (raw == null) return null;
+    final trimmed = raw.trim();
+    if (trimmed.isEmpty) return null;
+    var digits = trimmed.replaceAll(RegExp(r'\D'), '');
+    if (digits.startsWith('00962')) {
+      digits = digits.substring(2);
+    }
+    if (digits.startsWith('0')) {
+      digits = '962${digits.substring(1)}';
+    }
+    if (digits.startsWith('7')) {
+      digits = '962$digits';
+    }
+    final normalized = digits.startsWith('962') ? '+$digits' : trimmed;
+    if (!RegExp(r'^\+9627[789]\d{7}$').hasMatch(normalized)) {
+      return null;
+    }
+    return normalized;
   }
 }

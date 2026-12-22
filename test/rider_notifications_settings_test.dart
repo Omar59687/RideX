@@ -129,7 +129,8 @@ void main() {
         isFalse);
   });
 
-  testWidgets('driver notifications stay isolated and settings use Heritage preferences',
+  testWidgets(
+      'driver notifications stay isolated and settings use Heritage preferences',
       (tester) async {
     await _setLargeTestSurface(tester);
     final app = _buildApp(
@@ -174,7 +175,8 @@ _TestApp _buildApp({
       authRepositoryProvider.overrideWith((ref) => repository),
       appearancePreferencesProvider
           .overrideWithValue(DriverAccountPreferences()),
-      if (user.isDriverApproved) locationRepositoryProvider.overrideWithValue(journeyLocation()),
+      if (user.isDriverApproved)
+        locationRepositoryProvider.overrideWithValue(journeyLocation()),
     ],
   );
   final router = GoRouter(
@@ -263,6 +265,7 @@ class _TestAuthRepository implements AuthRepository {
     required String name,
     required String email,
     required String password,
+    String? phone,
   }) async =>
       user;
 

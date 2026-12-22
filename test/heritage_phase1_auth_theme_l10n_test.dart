@@ -134,7 +134,9 @@ void main() {
       final step1Fields = find.byType(TextFormField);
       await tester.enterText(step1Fields.at(0), 'Zaid Mansour');
       await tester.enterText(step1Fields.at(1), 'zaid@example.com');
-      await tester.tap(find.widgetWithText(ElevatedButton, 'Continue'));
+      final continueBtn = find.widgetWithText(ElevatedButton, 'Continue');
+      await tester.ensureVisible(continueBtn);
+      await tester.tap(continueBtn);
       await tester.pumpAndSettle();
 
       expect(find.text('STEP 2 OF 2'), findsOneWidget);
@@ -170,6 +172,57 @@ void main() {
       expect(repo.signedUpName, 'Zaid Mansour');
       expect(repo.signedUpEmail, 'zaid@example.com');
       expect(repo.signedUpPassword, 'RideX2026!');
+      expect(repo.signedUpPhone, isNull);
+    });
+
+    testWidgets(
+        'validates optional Jordan phone on step 1 and submits normalized E.164',
+        (tester) async {
+      final repo = _FakeAuthRepo();
+      final prefs = InMemoryAppearancePreferences();
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            appearancePreferencesProvider.overrideWithValue(prefs),
+            authRepositoryProvider.overrideWith((_) => repo),
+          ],
+          child: MaterialApp(
+            supportedLocales: AppLocalizations.supportedLocales,
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            theme: AppTheme.light(),
+            home: const SignUpScreen(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final step1Fields = find.byType(TextFormField);
+      await tester.enterText(step1Fields.at(0), 'Zaid Mansour');
+      await tester.enterText(step1Fields.at(1), 'zaid@example.com');
+      await tester.enterText(step1Fields.at(2), '0761234567');
+      await tester.tap(find.widgetWithText(ElevatedButton, 'Continue'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Enter a valid Jordan mobile number'), findsOneWidget);
+      expect(find.text('STEP 1 OF 2'), findsOneWidget);
+
+      await tester.enterText(step1Fields.at(2), '0791234567');
+      final continueBtn = find.widgetWithText(ElevatedButton, 'Continue');
+      await tester.ensureVisible(continueBtn);
+      await tester.tap(continueBtn);
+      await tester.pumpAndSettle();
+      expect(find.text('STEP 2 OF 2'), findsOneWidget);
+
+      final step2Fields = find.byType(TextFormField);
+      await tester.enterText(step2Fields.at(0), 'RideX2026!');
+      await tester.enterText(step2Fields.at(1), 'RideX2026!');
+      await tester.tap(find.widgetWithText(ElevatedButton, 'Create account'));
+      await tester.pumpAndSettle();
+
+      expect(repo.signedUpName, 'Zaid Mansour');
+      expect(repo.signedUpEmail, 'zaid@example.com');
+      expect(repo.signedUpPassword, 'RideX2026!');
+      expect(repo.signedUpPhone, '+962791234567');
     });
 
     testWidgets(
@@ -427,6 +480,7 @@ class _FakeAuthRepo implements AuthRepository, PasswordRecoveryRepository {
   String? signedUpName;
   String? signedUpEmail;
   String? signedUpPassword;
+  String? signedUpPhone;
   String? resetEmail;
 
   @override
@@ -463,10 +517,12 @@ class _FakeAuthRepo implements AuthRepository, PasswordRecoveryRepository {
     required String name,
     required String email,
     required String password,
+    String? phone,
   }) async {
     signedUpName = name;
     signedUpEmail = email;
     signedUpPassword = password;
+    signedUpPhone = phone;
     if (signUpError != null) throw AuthException(signUpError!);
     return AppUser(
       id: 'new-user',

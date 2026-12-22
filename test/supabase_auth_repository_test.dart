@@ -72,6 +72,57 @@ void main() {
 
       expect(authService.lastSignUpEmail, 'zaid.mansour@example.com');
       expect(authService.lastSignUpMetadata?['display_name'], 'Zaid Mansour');
+      expect(authService.lastSignUpMetadata?.containsKey('phone'), isFalse);
+    });
+
+    test('normalizes valid Jordan phone into signUp metadata', () async {
+      final authService = _FakeAuthService(
+        signUpHandler: (email, password, metadata) async {
+          final user = makeSupaUser();
+          return supa.AuthResponse(session: makeSession(user), user: user);
+        },
+      );
+      final repo = SupabaseAuthRepository(
+        authService: authService,
+        profileService: _FakeProfileService(user: sampleUser),
+      );
+
+      for (final (input, expected) in [
+        ('0791234567', '+962791234567'),
+        ('781234567', '+962781234567'),
+        ('+962 77 123 4567', '+962771234567'),
+      ]) {
+        await repo.signUp(
+          name: 'Zaid Mansour',
+          email: 'zaid@example.com',
+          password: 'password123',
+          phone: input,
+        );
+        expect(authService.lastSignUpMetadata?['phone'], expected);
+      }
+    });
+
+    test('omits empty or invalid phone from signUp metadata', () async {
+      final authService = _FakeAuthService(
+        signUpHandler: (email, password, metadata) async {
+          final user = makeSupaUser();
+          return supa.AuthResponse(session: makeSession(user), user: user);
+        },
+      );
+      final repo = SupabaseAuthRepository(
+        authService: authService,
+        profileService: _FakeProfileService(user: sampleUser),
+      );
+
+      for (final input in [null, '', '   ', '12345', '+962761234567']) {
+        await repo.signUp(
+          name: 'Zaid Mansour',
+          email: 'zaid@example.com',
+          password: 'password123',
+          phone: input,
+        );
+        expect(authService.lastSignUpMetadata?.containsKey('phone'), isFalse);
+      }
     });
   });
 

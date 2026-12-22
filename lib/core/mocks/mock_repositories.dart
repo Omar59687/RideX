@@ -39,10 +39,12 @@ class MockAuthRepository implements AuthRepository, PasswordRecoveryRepository {
   }
 
   @override
-  Future<AppUser> signUp(
-      {required String name,
-      required String email,
-      required String password}) async {
+  Future<AppUser> signUp({
+    required String name,
+    required String email,
+    required String password,
+    String? phone,
+  }) async {
     return AppUser(
       id: 'demo-$name',
       name: name,

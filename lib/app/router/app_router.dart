@@ -40,6 +40,7 @@ import 'package:ridex/features/booking/application/rider_booking_integration_gat
 import 'package:ridex/features/booking/presentation/screens/pickup_selection_screen.dart';
 import 'package:ridex/features/booking/presentation/screens/ride_request_searching_screen.dart';
 import 'package:ridex/features/booking/presentation/screens/vehicle_type_selection_screen.dart';
+import 'package:ridex/features/driver_application/presentation/screens/become_driver_screen.dart';
 import 'package:ridex/features/driver_application/presentation/screens/driver_application_status_screen.dart';
 import 'package:ridex/features/driver_flow/presentation/screens/driver_completion_status_screen.dart';
 import 'package:ridex/features/driver_home/presentation/screens/driver_home_screen.dart';
@@ -134,24 +135,46 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         path: '/admin/operations',
         builder: (_, __) => const AdminOperationsScreen(operations: true),
       ),
-      GoRoute(path: '/admin/manage', builder: (_, __) => const AdminManageScreen()),
-      GoRoute(path: '/admin/riders', builder: (_, __) =>
-          const AdminDirectoryScreen(section: AdminDirectorySection.riders)),
-      GoRoute(path: '/admin/drivers', builder: (_, __) =>
-          const AdminDirectoryScreen(section: AdminDirectorySection.drivers)),
-      GoRoute(path: '/admin/applications', builder: (_, __) =>
-          const AdminDirectoryScreen(section: AdminDirectorySection.applications)),
-      GoRoute(path: '/admin/account', builder: (_, __) => const AdminAccountScreen()),
-      GoRoute(path: '/admin/settings', builder: (_, __) => const AdminSettingsScreen()),
-      GoRoute(path: '/admin/audit', builder: (_, __) => const AdminAuditScreen()),
-      GoRoute(path: '/admin/support', builder: (_, __) => const AdminSupportScreen()),
-      GoRoute(path: '/admin/support/:requestId', builder: (_, state) =>
-          AdminSupportDetailScreen(id: state.pathParameters['requestId']!)),
-      GoRoute(path: '/admin/reports', builder: (_, __) => const AdminReportsScreen()),
-      GoRoute(path: '/admin/trips', builder: (_, __) =>
-          const AdminTripFinanceScreen(section: AdminTripFinanceSection.trips)),
-      GoRoute(path: '/admin/finances', builder: (_, __) =>
-          const AdminTripFinanceScreen(section: AdminTripFinanceSection.finances)),
+      GoRoute(
+          path: '/admin/manage', builder: (_, __) => const AdminManageScreen()),
+      GoRoute(
+          path: '/admin/riders',
+          builder: (_, __) => const AdminDirectoryScreen(
+              section: AdminDirectorySection.riders)),
+      GoRoute(
+          path: '/admin/drivers',
+          builder: (_, __) => const AdminDirectoryScreen(
+              section: AdminDirectorySection.drivers)),
+      GoRoute(
+          path: '/admin/applications',
+          builder: (_, __) => const AdminDirectoryScreen(
+              section: AdminDirectorySection.applications)),
+      GoRoute(
+          path: '/admin/account',
+          builder: (_, __) => const AdminAccountScreen()),
+      GoRoute(
+          path: '/admin/settings',
+          builder: (_, __) => const AdminSettingsScreen()),
+      GoRoute(
+          path: '/admin/audit', builder: (_, __) => const AdminAuditScreen()),
+      GoRoute(
+          path: '/admin/support',
+          builder: (_, __) => const AdminSupportScreen()),
+      GoRoute(
+          path: '/admin/support/:requestId',
+          builder: (_, state) =>
+              AdminSupportDetailScreen(id: state.pathParameters['requestId']!)),
+      GoRoute(
+          path: '/admin/reports',
+          builder: (_, __) => const AdminReportsScreen()),
+      GoRoute(
+          path: '/admin/trips',
+          builder: (_, __) => const AdminTripFinanceScreen(
+              section: AdminTripFinanceSection.trips)),
+      GoRoute(
+          path: '/admin/finances',
+          builder: (_, __) => const AdminTripFinanceScreen(
+              section: AdminTripFinanceSection.finances)),
       GoRoute(
         path: '/admin/payments',
         builder: (_, __) => const AdminPlaceholderScreen(),
@@ -289,6 +312,10 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         ),
       ),
       GoRoute(
+        path: '/rider/become-driver',
+        builder: (_, __) => const BecomeDriverScreen(),
+      ),
+      GoRoute(
         path: '/driver/settings',
         builder: (_, __) => const DriverSettingsScreen(),
       ),
@@ -362,10 +389,10 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           path: '/driver/canonical-trip',
           name: RouteNames.driverCanonicalTrip,
           builder: (_, state) => DriverCanonicalTripScreen(
-            expectedTripId: state.extra is DriverCompletionHandoff
-                ? (state.extra! as DriverCompletionHandoff).tripId
-                : null,
-          )),
+                expectedTripId: state.extra is DriverCompletionHandoff
+                    ? (state.extra! as DriverCompletionHandoff).tripId
+                    : null,
+              )),
       GoRoute(
           path: '/driver/earnings',
           builder: (_, __) => const DriverEarningsScreen()),

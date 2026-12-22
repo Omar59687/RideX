@@ -211,6 +211,7 @@ class SessionController extends Notifier<SessionState> {
     required String name,
     required String email,
     required String password,
+    String? phone,
   }) async {
     if (_disposed || _signingOut != null) {
       return 'Authentication is unavailable.';
@@ -225,6 +226,7 @@ class SessionController extends Notifier<SessionState> {
             name: name,
             email: email,
             password: password,
+            phone: phone,
           );
       _publish(generation, SessionState.fromUser(user));
       return null;
@@ -276,11 +278,16 @@ class SessionController extends Notifier<SessionState> {
     state = const SessionState.unauthenticated();
     final closingState = state;
     return _signingOut = _finishSignOut(
-      () => !_disposed && generation == _generation &&
+      () =>
+          !_disposed &&
+          generation == _generation &&
           identical(state, closingState) &&
           identical(ref.read(authServiceProvider), auth) &&
           identical(auth?.currentSession, sdkSession),
-      () => !_disposed && generation == _generation && identical(state, closingState),
+      () =>
+          !_disposed &&
+          generation == _generation &&
+          identical(state, closingState),
     );
   }
 

@@ -18,6 +18,10 @@ class TripCompletionScreen extends ConsumerWidget {
 
   final bool isDriverView;
 
+  static final _uuidPattern = RegExp(
+    r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$',
+  );
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final trip = ref.watch(activeTripControllerProvider);
@@ -176,7 +180,14 @@ class TripCompletionScreen extends ConsumerWidget {
                 width: double.infinity,
                 height: 52,
                 child: ElevatedButton(
-                  onPressed: () => context.go('/rider/rating'),
+                  onPressed: () {
+                    final tripId = completedTrip.id.trim();
+                    if (_uuidPattern.hasMatch(tripId)) {
+                      context.go('/rider/rating/$tripId');
+                    } else {
+                      context.go('/rider/rating');
+                    }
+                  },
                   style: ElevatedButton.styleFrom(
                     backgroundColor: HeritageHomePalette.light.iris,
                     foregroundColor: Colors.white,
