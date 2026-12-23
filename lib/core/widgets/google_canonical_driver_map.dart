@@ -1,8 +1,10 @@
 import 'dart:async';
+import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
+import 'package:ridex/core/models/location_point.dart';
 import 'package:ridex/core/models/rider_trip_location.dart';
 
 /// Displays only a canonical Trip/Driver-verified location supplied by D04.
@@ -14,11 +16,21 @@ class GoogleCanonicalDriverMap extends StatefulWidget {
     required this.location,
     this.maximumAge = const Duration(seconds: 45),
     this.clock = DateTime.now,
+    this.pickupPoint,
+    this.destinationPoint,
+    this.stopPoints = const [],
+    this.routeGeometry = const [],
+    this.recenterTrigger = 0,
   });
 
   final RiderTripLocation location;
   final Duration maximumAge;
   final DateTime Function() clock;
+  final LocationPoint? pickupPoint;
+  final LocationPoint? destinationPoint;
+  final List<LocationPoint> stopPoints;
+  final List<LocationPoint> routeGeometry;
+  final int recenterTrigger;
 
   @override
   State<GoogleCanonicalDriverMap> createState() =>
@@ -135,6 +147,8 @@ class _GoogleCanonicalDriverMapState extends State<GoogleCanonicalDriverMap> {
       final previous = _controller;
       _controller = null;
       previous?.dispose();
+    } else if (oldWidget.recenterTrigger != widget.recenterTrigger) {
+      unawaited(_fitCameraToBounds());
     } else if (oldWidget.location.sequence != widget.location.sequence) {
       unawaited(_moveCamera());
     }
@@ -190,6 +204,56 @@ class _GoogleCanonicalDriverMapState extends State<GoogleCanonicalDriverMap> {
     }
   }
 
+  Future<void> _fitCameraToBounds() async {
+    final camera = _controller;
+    if (camera == null || !_fresh) return;
+    final generation = ++_cameraGeneration;
+    final points = <LocationPoint>[
+      widget.location.point,
+      if (widget.pickupPoint != null) widget.pickupPoint!,
+      if (widget.destinationPoint != null) widget.destinationPoint!,
+      ...widget.stopPoints,
+    ];
+    try {
+      if (!mounted || generation != _cameraGeneration || !_fresh) return;
+      if (points.length == 1) {
+        final point = points.first;
+        await camera.animateCamera(CameraUpdate.newLatLngZoom(
+          LatLng(point.latitude, point.longitude),
+          15,
+        ));
+        return;
+      }
+
+      var minLat = points.first.latitude;
+      var maxLat = points.first.latitude;
+      var minLng = points.first.longitude;
+      var maxLng = points.first.longitude;
+      for (final pt in points.skip(1)) {
+        minLat = math.min(minLat, pt.latitude);
+        maxLat = math.max(maxLat, pt.latitude);
+        minLng = math.min(minLng, pt.longitude);
+        maxLng = math.max(maxLng, pt.longitude);
+      }
+
+      if ((maxLat - minLat).abs() < 1e-6 && (maxLng - minLng).abs() < 1e-6) {
+        await camera.animateCamera(CameraUpdate.newLatLngZoom(
+          LatLng(minLat, minLng),
+          15,
+        ));
+        return;
+      }
+
+      final bounds = LatLngBounds(
+        southwest: LatLng(minLat, minLng),
+        northeast: LatLng(maxLat, maxLng),
+      );
+      await camera.animateCamera(CameraUpdate.newLatLngBounds(bounds, 64));
+    } on Object {
+      // A removed map or unavailable platform cannot leak location details.
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     if (!_fresh) {
@@ -201,24 +265,87 @@ class _GoogleCanonicalDriverMapState extends State<GoogleCanonicalDriverMap> {
 
     final point = widget.location.point;
     final target = LatLng(point.latitude, point.longitude);
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final routeColor =
+        isDark ? const Color(0xFF7C76FF) : const Color(0xFF625BF6);
+
+    final markers = <Marker>{
+      Marker(
+        markerId: const MarkerId('canonical-verified-driver'),
+        position: target,
+        icon: _carIcon ?? BitmapDescriptor.defaultMarker,
+        rotation: widget.location.headingDegrees ?? 0.0,
+        flat: true,
+        anchor: const Offset(0.5, 0.5),
+        zIndexInt: 10,
+        infoWindow: const InfoWindow(title: 'Verified Driver location'),
+      ),
+      if (widget.pickupPoint != null)
+        Marker(
+          markerId: const MarkerId('canonical-pickup'),
+          position: LatLng(
+            widget.pickupPoint!.latitude,
+            widget.pickupPoint!.longitude,
+          ),
+          icon: BitmapDescriptor.defaultMarkerWithHue(
+            BitmapDescriptor.hueGreen,
+          ),
+          zIndexInt: 5,
+          infoWindow: const InfoWindow(title: 'Pickup'),
+        ),
+      if (widget.destinationPoint != null)
+        Marker(
+          markerId: const MarkerId('canonical-destination'),
+          position: LatLng(
+            widget.destinationPoint!.latitude,
+            widget.destinationPoint!.longitude,
+          ),
+          icon: BitmapDescriptor.defaultMarkerWithHue(
+            BitmapDescriptor.hueViolet,
+          ),
+          zIndexInt: 6,
+          infoWindow: const InfoWindow(title: 'Destination'),
+        ),
+      for (var i = 0; i < widget.stopPoints.length; i++)
+        Marker(
+          markerId: MarkerId('canonical-stop-$i'),
+          position: LatLng(
+            widget.stopPoints[i].latitude,
+            widget.stopPoints[i].longitude,
+          ),
+          icon: BitmapDescriptor.defaultMarkerWithHue(
+            BitmapDescriptor.hueOrange,
+          ),
+          zIndexInt: 4,
+          infoWindow: InfoWindow(title: 'Stop ${i + 1}'),
+        ),
+    };
+
+    final polylines = widget.routeGeometry.length >= 2
+        ? <Polyline>{
+            Polyline(
+              polylineId: const PolylineId('canonical-live-route'),
+              points: [
+                for (final pt in widget.routeGeometry)
+                  LatLng(pt.latitude, pt.longitude),
+              ],
+              color: routeColor,
+              width: 5,
+              jointType: JointType.round,
+              startCap: Cap.roundCap,
+              endCap: Cap.roundCap,
+            ),
+          }
+        : const <Polyline>{};
+
     return SizedBox(
       height: 240,
       child: GoogleMap(
         key: ValueKey(
             'canonical-driver-map-${widget.location.tripId}-${widget.location.driverId}'),
         initialCameraPosition: CameraPosition(target: target, zoom: 15),
-        markers: {
-          Marker(
-            markerId: const MarkerId('canonical-verified-driver'),
-            position: target,
-            icon: _carIcon ?? BitmapDescriptor.defaultMarker,
-            rotation: widget.location.headingDegrees ?? 0.0,
-            flat: true,
-            anchor: const Offset(0.5, 0.5),
-            zIndexInt: 10,
-            infoWindow: const InfoWindow(title: 'Verified Driver location'),
-          ),
-        },
+        markers: markers,
+        polylines: polylines,
         onMapCreated: (controller) {
           if (!mounted || !_fresh || _controller != null) {
             controller.dispose();

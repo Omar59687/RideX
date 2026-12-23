@@ -1,15 +1,19 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:ridex/app/config/env_config.dart';
 import 'package:ridex/core/models/driver_trip_completion.dart';
+import 'package:ridex/core/models/location_point.dart';
 import 'package:ridex/core/models/rider_assigned_trip.dart';
 import 'package:ridex/core/models/rider_trip_cancellation.dart';
 import 'package:ridex/core/models/rider_trip_lifecycle_state.dart';
 import 'package:ridex/core/models/rider_trip_location.dart';
+import 'package:ridex/core/models/route_models.dart';
 import 'package:ridex/core/providers/location_providers.dart';
+import 'package:ridex/core/providers/repositories_providers.dart';
 import 'package:ridex/core/providers/rider_booking_integration_providers.dart';
 import 'package:ridex/core/providers/rider_trip_tracking_providers.dart';
 import 'package:ridex/core/providers/session_providers.dart';
@@ -60,6 +64,20 @@ class _CanonicalRiderTripScreenState
 
   bool _cancelling = false;
   bool _rechecking = false;
+
+  // Live driver route & ETA state (throttled, read-only via routeRepositoryProvider)
+  static const Duration _liveRouteThrottle = Duration(seconds: 20);
+  static const double _liveRouteMoveThresholdMeters = 100.0;
+  List<LocationPoint> _liveRouteGeometry = const [];
+  int? _liveEtaMinutes;
+  String? _liveRouteTripId;
+  String? _liveRoutePhase;
+  LocationPoint? _lastRouteDriverPoint;
+  DateTime? _lastRouteRequestedAt;
+  String? _lastRouteTripId;
+  String? _lastRoutePhase;
+  bool _routeRequestInFlight = false;
+  int _routeRequestGeneration = 0;
 
   // Persistent rating state for completed canonical trips
   int _rating = 0;
@@ -120,10 +138,115 @@ class _CanonicalRiderTripScreenState
 
   @override
   void dispose() {
+    _routeRequestGeneration++;
     _pollTimer?.cancel();
     _sheetController.dispose();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
+  }
+
+  static double _distanceMeters(LocationPoint a, LocationPoint b) {
+    const earthRadiusMeters = 6371000.0;
+    final dLat = (b.latitude - a.latitude) * math.pi / 180.0;
+    final dLng = (b.longitude - a.longitude) * math.pi / 180.0;
+    final lat1 = a.latitude * math.pi / 180.0;
+    final lat2 = b.latitude * math.pi / 180.0;
+    final sinDLat = math.sin(dLat / 2);
+    final sinDLng = math.sin(dLng / 2);
+    final h =
+        sinDLat * sinDLat + math.cos(lat1) * math.cos(lat2) * sinDLng * sinDLng;
+    final c = 2 * math.atan2(math.sqrt(h), math.sqrt(math.max(0.0, 1.0 - h)));
+    return earthRadiusMeters * c;
+  }
+
+  void _maybeRefreshLiveRoute({
+    required RiderAssignedTrip trip,
+    required LocationPoint driverPoint,
+    required DateTime nowUtc,
+  }) {
+    final isRouteable = trip.status == DriverTripLifecycleStatus.accepted ||
+        trip.status == DriverTripLifecycleStatus.driverArriving ||
+        trip.status == DriverTripLifecycleStatus.inProgress;
+    if (!isRouteable) return;
+
+    final isEnRoute = trip.status == DriverTripLifecycleStatus.inProgress;
+    final routePhase = isEnRoute ? 'en_route' : 'to_pickup';
+    final destination = isEnRoute ? trip.destination.point : trip.pickup.point;
+    final intermediatePoints = isEnRoute
+        ? trip.stops.map((s) => s.point).toList(growable: false)
+        : const <LocationPoint>[];
+
+    final tripChanged = _lastRouteTripId != trip.tripId;
+    final phaseChanged = _lastRoutePhase != routePhase;
+    if (_routeRequestInFlight && !tripChanged && !phaseChanged) return;
+
+    final elapsed = _lastRouteRequestedAt == null
+        ? null
+        : nowUtc.difference(_lastRouteRequestedAt!);
+    final movedMeters = _lastRouteDriverPoint == null
+        ? double.infinity
+        : _distanceMeters(_lastRouteDriverPoint!, driverPoint);
+    final shouldRefresh = tripChanged ||
+        phaseChanged ||
+        elapsed == null ||
+        elapsed >= _liveRouteThrottle ||
+        movedMeters > _liveRouteMoveThresholdMeters;
+    if (!shouldRefresh) return;
+
+    final request = RouteRequest(
+      origin: driverPoint,
+      destination: destination,
+      intermediatePoints: intermediatePoints,
+    );
+    if (!request.hasDistinctEndpoints) return;
+
+    _lastRouteTripId = trip.tripId;
+    _lastRoutePhase = routePhase;
+    _lastRouteDriverPoint = driverPoint;
+    _lastRouteRequestedAt = nowUtc;
+    _routeRequestInFlight = true;
+    final generation = ++_routeRequestGeneration;
+
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || generation != _routeRequestGeneration) {
+        if (generation == _routeRequestGeneration) {
+          _routeRequestInFlight = false;
+        }
+        return;
+      }
+      unawaited(_fetchLiveRoute(
+        request: request,
+        tripId: trip.tripId,
+        routePhase: routePhase,
+        generation: generation,
+      ));
+    });
+  }
+
+  Future<void> _fetchLiveRoute({
+    required RouteRequest request,
+    required String tripId,
+    required String routePhase,
+    required int generation,
+  }) async {
+    try {
+      final result =
+          await ref.read(routeRepositoryProvider).calculateRoute(request);
+      if (!mounted || generation != _routeRequestGeneration) return;
+      final etaMinutes = (result.durationSeconds / 60).ceil();
+      setState(() {
+        _liveRouteGeometry = result.geometry;
+        _liveEtaMinutes = etaMinutes > 0 ? etaMinutes : null;
+        _liveRouteTripId = tripId;
+        _liveRoutePhase = routePhase;
+      });
+    } on Object {
+      // Routing is best-effort; never fabricate coordinates or ETA.
+    } finally {
+      if (generation == _routeRequestGeneration) {
+        _routeRequestInFlight = false;
+      }
+    }
   }
 
   @override
@@ -242,24 +365,49 @@ class _CanonicalRiderTripScreenState
         : ref.watch(currentLocationControllerProvider).point;
 
     // Semantic ETA honesty:
+    // - Use live driver route ETA when available for the current trip & phase.
     // - trip.routeDurationSeconds is the booked passenger pickup->destination
-    //   estimate, NOT live driver-to-pickup arrival ETA or live remaining ETA.
-    // - Never fabricate live arrival or remaining ETAs when authoritative
-    //   driver-to-pickup routing is unavailable.
+    //   estimate used only as fallback while en route.
+    // - Never fabricate live arrival or remaining ETAs when routing is unavailable.
+    final routePhase = isEnRoute ? 'en_route' : 'to_pickup';
+    final hasCurrentLiveRoute = !isArrived &&
+        _liveRouteTripId == trip.tripId &&
+        _liveRoutePhase == routePhase;
+    final activeLiveEtaMinutes = hasCurrentLiveRoute ? _liveEtaMinutes : null;
+    final activeRouteGeometry =
+        hasCurrentLiveRoute ? _liveRouteGeometry : const <LocationPoint>[];
+
     final bookedMinutes = (trip.routeDurationSeconds / 60).ceil();
     final String etaHeaderLabel;
     final String etaBodyValue;
+    final bool hasNumericEta;
     if (isArrived) {
       etaHeaderLabel = isArabic ? 'حالة السائق' : 'Driver status';
       etaBodyValue = isArabic ? 'وصل السائق' : 'Arrived';
+      hasNumericEta = false;
     } else if (isEnRoute) {
       etaHeaderLabel = isArabic ? 'مدة الرحلة التقديرية' : 'Est. trip';
-      etaBodyValue = bookedMinutes > 0
-          ? (isArabic ? '$bookedMinutes د' : '$bookedMinutes min')
-          : (isArabic ? 'جارٍ الحساب' : 'Calculating');
+      if (activeLiveEtaMinutes != null && activeLiveEtaMinutes > 0) {
+        etaBodyValue =
+            isArabic ? '$activeLiveEtaMinutes د' : '$activeLiveEtaMinutes min';
+        hasNumericEta = true;
+      } else if (bookedMinutes > 0) {
+        etaBodyValue = isArabic ? '$bookedMinutes د' : '$bookedMinutes min';
+        hasNumericEta = true;
+      } else {
+        etaBodyValue = isArabic ? 'جارٍ الحساب' : 'Calculating';
+        hasNumericEta = false;
+      }
     } else {
       etaHeaderLabel = isArabic ? 'وقت الوصول' : 'Arrival ETA';
-      etaBodyValue = isArabic ? 'جارٍ الحساب' : 'Calculating';
+      if (activeLiveEtaMinutes != null && activeLiveEtaMinutes > 0) {
+        etaBodyValue =
+            isArabic ? '$activeLiveEtaMinutes د' : '$activeLiveEtaMinutes min';
+        hasNumericEta = true;
+      } else {
+        etaBodyValue = isArabic ? 'جارٍ الحساب' : 'Calculating';
+        hasNumericEta = false;
+      }
     }
 
     final sheetTitle = switch (trip.status) {
@@ -347,6 +495,14 @@ class _CanonicalRiderTripScreenState
                           trip.riderId.toLowerCase() ==
                               session.user?.id.toLowerCase();
 
+                      if (locationValid) {
+                        _maybeRefreshLiveRoute(
+                          trip: trip,
+                          driverPoint: location.point,
+                          nowUtc: nowUtc,
+                        );
+                      }
+
                       if (locationValid &&
                           (EnvConfig.hasMapsConfig || _isAutomatedWidgetTest)) {
                         return GoogleCanonicalDriverMap(
@@ -356,6 +512,13 @@ class _CanonicalRiderTripScreenState
                           location: location,
                           maximumAge: widget.locationMaximumAge,
                           clock: widget.clock,
+                          pickupPoint: trip.pickup.point,
+                          destinationPoint: trip.destination.point,
+                          stopPoints: trip.stops
+                              .map((s) => s.point)
+                              .toList(growable: false),
+                          routeGeometry: activeRouteGeometry,
+                          recenterTrigger: _recenterTrigger,
                         );
                       }
 
@@ -368,6 +531,9 @@ class _CanonicalRiderTripScreenState
                               stopPoints: trip.stops
                                   .map((s) => s.point)
                                   .toList(growable: false),
+                              routeGeometry: activeRouteGeometry.length >= 2
+                                  ? activeRouteGeometry
+                                  : null,
                               pickupPoint: trip.pickup.point,
                               destinationPoint: trip.destination.point,
                               driverPoint:
@@ -433,7 +599,7 @@ class _CanonicalRiderTripScreenState
                       Text(
                         etaBodyValue,
                         style: TextStyle(
-                          fontSize: isEnRoute && bookedMinutes > 0 ? 25 : 18,
+                          fontSize: hasNumericEta ? 25 : 18,
                           fontWeight: FontWeight.w800,
                           height: 1.1,
                           letterSpacing: isArabic ? 0 : -0.4,
