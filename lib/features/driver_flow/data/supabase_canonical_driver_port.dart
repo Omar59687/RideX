@@ -37,7 +37,8 @@ abstract interface class DriverHomePort
 /// Normal-user SDK adapter. Reuses application provenance, approved
 /// backend identity and AuthService's single-client/epoch binding. Never creates
 /// an SDK client, signs in, handles credentials or calls service-only matching.
-final class SupabaseCanonicalDriverPort implements DriverHomePort, DriverTripJourneyPort {
+final class SupabaseCanonicalDriverPort
+    implements DriverHomePort, DriverTripJourneyPort {
   SupabaseCanonicalDriverPort._(
       this._access, this._binding, this._clientIdentity,
       {required bool ownsBinding, DriverOfferCommandJournal? offerJournal})
@@ -372,12 +373,54 @@ final class SupabaseCanonicalDriverPort implements DriverHomePort, DriverTripJou
         ),
       );
     }
+
+    String? nonEmpty(Object? value) {
+      if (value is! String) return null;
+      final trimmed = value.trim();
+      return trimmed.isEmpty ? null : trimmed;
+    }
+
+    String? passengerName;
+    String? passengerPhone;
+    String? passengerEmail;
+    try {
+      final contact = await client.rpc(
+        'driver_active_trip_rider_contact',
+        params: {'target_trip_id': trip.id},
+      );
+      _check(owner, session);
+      final Map<Object?, Object?>? record = switch (contact) {
+        final Map<Object?, Object?> map => map,
+        final List<Object?> list when list.isNotEmpty && list.first is Map =>
+          list.first as Map<Object?, Object?>,
+        _ => null,
+      };
+      if (record != null) {
+        passengerName = nonEmpty(record['display_name']) ??
+            nonEmpty(record['full_name']) ??
+            nonEmpty(record['name']) ??
+            nonEmpty(record['passenger_name']) ??
+            nonEmpty(record['rider_name']);
+        passengerPhone = nonEmpty(record['phone']) ??
+            nonEmpty(record['phone_number']) ??
+            nonEmpty(record['passenger_phone']) ??
+            nonEmpty(record['rider_phone']);
+        passengerEmail = nonEmpty(record['email']) ??
+            nonEmpty(record['passenger_email']) ??
+            nonEmpty(record['rider_email']);
+      }
+    } on Object {
+      // Degrade gracefully when the rider contact RPC is unavailable.
+    }
     final arrival = row['driver_arrived_at'];
     return DriverJourneyDetails(
       pickup: place(row['pickup']),
       destination: place(row['destination']),
       arrivedAt: arrival is String ? DateTime.tryParse(arrival)?.toUtc() : null,
       stops: [for (final stop in stops) place(stop['location'], stop['label'])],
+      passengerName: passengerName,
+      passengerPhone: passengerPhone,
+      passengerEmail: passengerEmail,
     );
   }
 

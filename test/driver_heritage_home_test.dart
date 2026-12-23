@@ -319,7 +319,8 @@ void main() {
           accept ? '/driver/arrival' : '/driver/home',
         );
         if (accept) {
-          expect(find.text('Navigate to pickup'), findsOneWidget);
+          expect(find.text('Trip accepted · Ready to head to pickup'),
+              findsOneWidget);
           expect(find.text('Head to pickup'), findsOneWidget);
         } else {
           expect(find.text('You’re online'), findsOneWidget);

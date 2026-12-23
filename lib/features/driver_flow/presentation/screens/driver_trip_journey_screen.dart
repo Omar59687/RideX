@@ -1,10 +1,14 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:google_maps_flutter/google_maps_flutter.dart';
+import 'package:ridex/app/config/env_config.dart';
 import 'package:ridex/core/models/driver_location.dart';
 import 'package:ridex/core/models/current_location_state.dart';
+import 'package:ridex/core/models/location_point.dart';
 import 'package:ridex/core/providers/location_providers.dart';
 import 'package:ridex/core/models/driver_trip_completion.dart';
 import 'package:ridex/core/models/route_models.dart';
@@ -35,6 +39,7 @@ class _JourneyState extends ConsumerState<DriverTripJourneyScreen>
   bool _foreground = true;
   bool _collapsed = false;
   int _recenter = 0;
+  GoogleMapController? _mapController;
   DriverTripJourney? _routeOwner;
   (String, int)? _routeTrip;
   DateTime? _routingAt;
@@ -73,6 +78,8 @@ class _JourneyState extends ConsumerState<DriverTripJourneyScreen>
   @override
   void dispose() {
     _clock.cancel();
+    _mapController?.dispose();
+    _mapController = null;
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
@@ -272,9 +279,23 @@ class _JourneyState extends ConsumerState<DriverTripJourneyScreen>
         ? _t('Waiting for passenger', 'بانتظار الراكب')
         : active
             ? _t('Trip in progress', 'الرحلة جارية')
-            : path != null
-                ? _t('Navigate to pickup', 'التوجه لنقطة الانطلاق')
-                : _t('Assigned trip', 'الرحلة المعينة');
+            : status == DriverTripLifecycleStatus.accepted
+                ? _t('Trip accepted · Ready to head to pickup',
+                    'تم قبول الرحلة · جاهز للتوجه للراكب')
+                : status == DriverTripLifecycleStatus.driverArriving
+                    ? _t('Heading to pickup', 'في الطريق لنقطة الانطلاق')
+                    : path != null
+                        ? _t('Navigate to pickup', 'التوجه لنقطة الانطلاق')
+                        : _t('Assigned trip', 'الرحلة المعينة');
+    final useGoogleMap = EnvConfig.googleMapsEnabled;
+    final targetPoint =
+        active ? details?.destination.point : details?.pickup.point;
+    final passengerName = _nonEmpty(details?.passengerName);
+    final passengerPhone = _nonEmpty(details?.passengerPhone);
+    final passengerEmail = _nonEmpty(details?.passengerEmail);
+    final hasAnyPassengerInfo = passengerName != null ||
+        passengerPhone != null ||
+        passengerEmail != null;
     final metrics = route == null
         ? null
         : _t(
@@ -291,22 +312,34 @@ class _JourneyState extends ConsumerState<DriverTripJourneyScreen>
               child: Stack(
                 fit: StackFit.expand,
                 children: [
-                  HeritageTripMap(
-                    isEnRoute: active,
-                    showSchematicLabels: false,
-                    animateDriverPosition: false,
-                    pickupPoint: active ? null : details?.pickup.point,
-                    destinationPoint:
-                        active ? details?.destination.point : null,
-                    stopPoints: active && details != null
-                        ? [for (final stop in details.stops) stop.point]
-                        : const [],
-                    routeGeometry: route?.geometry,
-                    driverPoint: fix?.point,
-                    driverHeadingDegrees: fix?.headingDegrees,
-                    bottomSheetFraction: 0,
-                    recenterTrigger: _recenter,
-                  ),
+                  if (useGoogleMap)
+                    _buildGoogleMap(
+                      palette: palette,
+                      active: active,
+                      details: details,
+                      fix: fix,
+                      targetPoint: targetPoint,
+                      route: route,
+                      myLocationEnabled:
+                          gps.permission == LocationPermissionStatus.granted,
+                    )
+                  else
+                    HeritageTripMap(
+                      isEnRoute: active,
+                      showSchematicLabels: false,
+                      animateDriverPosition: false,
+                      pickupPoint: active ? null : details?.pickup.point,
+                      destinationPoint:
+                          active ? details?.destination.point : null,
+                      stopPoints: active && details != null
+                          ? [for (final stop in details.stops) stop.point]
+                          : const [],
+                      routeGeometry: route?.geometry,
+                      driverPoint: fix?.point,
+                      driverHeadingDegrees: fix?.headingDegrees,
+                      bottomSheetFraction: 0,
+                      recenterTrigger: _recenter,
+                    ),
                   PositionedDirectional(
                     top: 12,
                     start: 14,
@@ -346,24 +379,25 @@ class _JourneyState extends ConsumerState<DriverTripJourneyScreen>
                       ),
                     ),
                   ),
-                  PositionedDirectional(
-                    start: 14,
-                    bottom: 14,
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        color: palette.surface,
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 8, vertical: 4),
-                        child: Text(_t('Schematic map', 'خريطة توضيحية'),
-                            style: TextStyle(
-                                color: palette.secondary, fontSize: 12)),
+                  if (!useGoogleMap)
+                    PositionedDirectional(
+                      start: 14,
+                      bottom: 14,
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: palette.surface,
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 8, vertical: 4),
+                          child: Text(_t('Schematic map', 'خريطة توضيحية'),
+                              style: TextStyle(
+                                  color: palette.secondary, fontSize: 12)),
+                        ),
                       ),
                     ),
-                  ),
-                  if (fix != null)
+                  if (fix != null || (useGoogleMap && targetPoint != null))
                     PositionedDirectional(
                       end: 14,
                       bottom: 12,
@@ -372,7 +406,17 @@ class _JourneyState extends ConsumerState<DriverTripJourneyScreen>
                         shape: const CircleBorder(),
                         child: IconButton(
                           tooltip: _t('Recenter', 'توسيط الخريطة'),
-                          onPressed: () => setState(() => _recenter++),
+                          onPressed: () {
+                            if (useGoogleMap) {
+                              unawaited(_recenterGoogleMap(
+                                fix?.point,
+                                targetPoint,
+                                active ? details?.stops : null,
+                              ));
+                            } else {
+                              setState(() => _recenter++);
+                            }
+                          },
                           icon: const Icon(Icons.my_location,
                               color: Colors.white),
                         ),
@@ -426,6 +470,7 @@ class _JourneyState extends ConsumerState<DriverTripJourneyScreen>
                           Divider(color: palette.line),
                         ],
                         Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             CircleAvatar(
                               backgroundColor: palette.chipBg,
@@ -434,9 +479,42 @@ class _JourneyState extends ConsumerState<DriverTripJourneyScreen>
                             ),
                             const SizedBox(width: 12),
                             Expanded(
-                                child: Text(details?.passengerName ??
-                                    _t('Passenger details unavailable',
-                                        'بيانات الراكب غير متاحة'))),
+                              child: hasAnyPassengerInfo
+                                  ? Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        if (passengerName != null)
+                                          Text(
+                                            passengerName,
+                                            style: const TextStyle(
+                                              fontWeight: FontWeight.w700,
+                                            ),
+                                          ),
+                                        if (passengerPhone != null)
+                                          _contactRow(
+                                            palette,
+                                            passengerPhone,
+                                            tooltip: _t(
+                                                'Copy phone', 'نسخ رقم الهاتف'),
+                                            copiedMessage: _t('Phone copied',
+                                                'تم نسخ رقم الهاتف'),
+                                          ),
+                                        if (passengerEmail != null)
+                                          _contactRow(
+                                            palette,
+                                            passengerEmail,
+                                            tooltip: _t('Copy email',
+                                                'نسخ البريد الإلكتروني'),
+                                            copiedMessage: _t('Email copied',
+                                                'تم نسخ البريد الإلكتروني'),
+                                          ),
+                                      ],
+                                    )
+                                  : Text(_t('Passenger details unavailable',
+                                      'بيانات الراكب غير متاحة')),
+                            ),
                             if (active)
                               Text(_t('Cash ride', 'رحلة نقدية'),
                                   style: TextStyle(
@@ -617,4 +695,202 @@ class _JourneyState extends ConsumerState<DriverTripJourneyScreen>
                 ? _t('Destination unavailable', 'الوجهة غير متاحة')
                 : _t('Pickup unavailable', 'نقطة الانطلاق غير متاحة')),
       );
+
+  static String? _nonEmpty(String? value) {
+    final trimmed = value?.trim();
+    return trimmed == null || trimmed.isEmpty ? null : trimmed;
+  }
+
+  Widget _contactRow(
+    HeritageHomePalette palette,
+    String value, {
+    required String tooltip,
+    required String copiedMessage,
+  }) =>
+      Row(
+        children: [
+          Expanded(
+            child: Text(
+              value,
+              textDirection: TextDirection.ltr,
+              style: TextStyle(color: palette.secondary, fontSize: 13),
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+          IconButton(
+            visualDensity: VisualDensity.compact,
+            constraints: const BoxConstraints.tightFor(width: 32, height: 32),
+            padding: EdgeInsets.zero,
+            tooltip: tooltip,
+            onPressed: () => unawaited(_copyContact(value, copiedMessage)),
+            icon: Icon(Icons.copy_rounded, size: 16, color: palette.iris),
+          ),
+        ],
+      );
+
+  Future<void> _copyContact(String value, String message) async {
+    await Clipboard.setData(ClipboardData(text: value));
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  Widget _buildGoogleMap({
+    required HeritageHomePalette palette,
+    required bool active,
+    required DriverJourneyDetails? details,
+    required SavedDriverLocation? fix,
+    required LocationPoint? targetPoint,
+    required RouteResult? route,
+    required bool myLocationEnabled,
+  }) {
+    final driverPoint = fix?.point;
+    final markers = <Marker>{
+      if (driverPoint != null)
+        Marker(
+          markerId: const MarkerId('driver'),
+          position: LatLng(driverPoint.latitude, driverPoint.longitude),
+          icon: BitmapDescriptor.defaultMarkerWithHue(
+            BitmapDescriptor.hueViolet,
+          ),
+          rotation: fix?.headingDegrees ?? 0.0,
+          flat: true,
+          anchor: const Offset(0.5, 0.5),
+          zIndexInt: 10,
+          infoWindow: InfoWindow(title: _t('Your location', 'موقعك')),
+        ),
+      if (targetPoint != null)
+        Marker(
+          markerId: MarkerId(active ? 'destination' : 'pickup'),
+          position: LatLng(targetPoint.latitude, targetPoint.longitude),
+          icon: BitmapDescriptor.defaultMarkerWithHue(
+            active ? BitmapDescriptor.hueCyan : BitmapDescriptor.hueRose,
+          ),
+          infoWindow: InfoWindow(
+            title: active
+                ? (details?.destination.label.isNotEmpty == true
+                    ? details!.destination.label
+                    : _t('Destination', 'الوجهة'))
+                : (details?.pickup.label.isNotEmpty == true
+                    ? details!.pickup.label
+                    : _t('Pickup', 'نقطة الانطلاق')),
+          ),
+        ),
+      if (active && details != null)
+        for (var i = 0; i < details.stops.length; i++)
+          Marker(
+            markerId: MarkerId('stop-$i'),
+            position: LatLng(
+              details.stops[i].point.latitude,
+              details.stops[i].point.longitude,
+            ),
+            icon: BitmapDescriptor.defaultMarkerWithHue(
+              BitmapDescriptor.hueOrange,
+            ),
+            infoWindow: InfoWindow(
+              title: details.stops[i].label.isNotEmpty
+                  ? details.stops[i].label
+                  : _t('Intermediate stop', 'محطة وسيطة'),
+            ),
+          ),
+    };
+    final polylines = <Polyline>{
+      if (route != null && route.geometry.length >= 2)
+        Polyline(
+          polylineId: const PolylineId('journey-route'),
+          points: [
+            for (final point in route.geometry)
+              LatLng(point.latitude, point.longitude),
+          ],
+          color: palette.iris,
+          width: 5,
+        ),
+    };
+    final initial = driverPoint ??
+        targetPoint ??
+        LocationPoint(latitude: 31.9539, longitude: 35.9106);
+
+    return GoogleMap(
+      key: const ValueKey('driver-journey-google-map'),
+      initialCameraPosition: CameraPosition(
+        target: LatLng(initial.latitude, initial.longitude),
+        zoom: driverPoint != null || targetPoint != null ? 14.5 : 12,
+      ),
+      markers: markers,
+      polylines: polylines,
+      myLocationEnabled: myLocationEnabled,
+      myLocationButtonEnabled: false,
+      compassEnabled: false,
+      mapToolbarEnabled: false,
+      zoomControlsEnabled: false,
+      onMapCreated: (controller) {
+        if (!mounted) {
+          controller.dispose();
+          return;
+        }
+        _mapController?.dispose();
+        _mapController = controller;
+        unawaited(_recenterGoogleMap(
+          driverPoint,
+          targetPoint,
+          active ? details?.stops : null,
+        ));
+      },
+    );
+  }
+
+  Future<void> _recenterGoogleMap(
+    LocationPoint? driverPoint,
+    LocationPoint? targetPoint,
+    List<DriverJourneyPlace>? stops,
+  ) async {
+    final controller = _mapController;
+    if (controller == null) return;
+    final points = <LocationPoint>[
+      if (driverPoint != null) driverPoint,
+      if (targetPoint != null) targetPoint,
+      if (stops != null)
+        for (final stop in stops) stop.point,
+    ];
+    if (points.isEmpty) return;
+    try {
+      if (points.length == 1) {
+        await controller.animateCamera(
+          CameraUpdate.newLatLngZoom(
+            LatLng(points.first.latitude, points.first.longitude),
+            15,
+          ),
+        );
+        return;
+      }
+      var minLat = points.first.latitude;
+      var maxLat = points.first.latitude;
+      var minLng = points.first.longitude;
+      var maxLng = points.first.longitude;
+      for (final point in points.skip(1)) {
+        if (point.latitude < minLat) minLat = point.latitude;
+        if (point.latitude > maxLat) maxLat = point.latitude;
+        if (point.longitude < minLng) minLng = point.longitude;
+        if (point.longitude > maxLng) maxLng = point.longitude;
+      }
+      if (minLat == maxLat && minLng == maxLng) {
+        await controller.animateCamera(
+          CameraUpdate.newLatLngZoom(LatLng(minLat, minLng), 15),
+        );
+        return;
+      }
+      await controller.animateCamera(
+        CameraUpdate.newLatLngBounds(
+          LatLngBounds(
+            southwest: LatLng(minLat, minLng),
+            northeast: LatLng(maxLat, maxLng),
+          ),
+          64,
+        ),
+      );
+    } on Object {
+      // Ignore camera errors if the map is disposed or unavailable.
+    }
+  }
 }

@@ -106,7 +106,7 @@ final class DriverHomeRuntime extends ChangeNotifier {
       enabled: true,
       offerActionsEnabled: true,
     )..addListener(_presentationChanged);
-    _poll = Timer.periodic(const Duration(seconds: 5), (_) {
+    _poll = Timer.periodic(const Duration(seconds: 2), (_) {
       unawaited(refresh());
     });
     unawaited(refresh());

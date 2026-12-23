@@ -16,12 +16,16 @@ final class DriverJourneyDetails {
     required List<DriverJourneyPlace> stops,
     this.arrivedAt,
     this.passengerName,
+    this.passengerPhone,
+    this.passengerEmail,
   }) : stops = List.unmodifiable(stops);
 
   final DriverJourneyPlace pickup, destination;
   final List<DriverJourneyPlace> stops;
   final DateTime? arrivedAt;
   final String? passengerName;
+  final String? passengerPhone;
+  final String? passengerEmail;
 }
 
 /// Scoped to the same normal-user port as canonical assignment restoration.

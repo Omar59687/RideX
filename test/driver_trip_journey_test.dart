@@ -45,7 +45,8 @@ Future<void> _withJourney(
     driverJourneyRouteReaderProvider.overrideWithValue((_) async => null),
     driverCashRuntimeEnabledProvider.overrideWithValue(cashEnabled),
     locationRepositoryProvider.overrideWithValue(journeyLocation()),
-    driverTrackingControllerProvider.overrideWith(() => JourneyTracking(tracking)),
+    driverTrackingControllerProvider
+        .overrideWith(() => JourneyTracking(tracking)),
   ]);
   final router = container.read(appRouterProvider);
   try {
@@ -90,9 +91,20 @@ void main() {
       final port = JourneyPort()..assign(status);
       await _withJourney(tester, port, (container) async {
         expect(find.byType(DriverTripJourneyScreen), findsOneWidget);
-        expect(container.read(appRouterProvider).routeInformationProvider.value.uri.path,
+        expect(
+            container
+                .read(appRouterProvider)
+                .routeInformationProvider
+                .value
+                .uri
+                .path,
             driverJourneyPath(status));
-        expect(container.read(driverTripJourneyProvider(true))?.progression.trip?.id,
+        expect(
+            container
+                .read(driverTripJourneyProvider(true))
+                ?.progression
+                .trip
+                ?.id,
             fixture.tripId);
         expect(port.transitions, isEmpty);
       }, path: '/driver/home');
@@ -100,7 +112,8 @@ void main() {
   }
 
   testWidgets('foreign assignment never renders or dispatches', (tester) async {
-    final port = JourneyPort()..assign(DriverTripLifecycleStatus.driverArriving);
+    final port = JourneyPort()
+      ..assign(DriverTripLifecycleStatus.driverArriving);
     port.trip!['driver_id'] = fixture.otherId;
     await _withJourney(tester, port, (_) async {
       expect(find.text('Rainbow Street'), findsNothing);
@@ -109,23 +122,45 @@ void main() {
     });
   });
 
-  testWidgets('arrival and start follow backend status and version', (tester) async {
-    final port = JourneyPort()..assign(DriverTripLifecycleStatus.driverArriving);
+  testWidgets('accepted and driverArriving show distinct pickup feedback',
+      (tester) async {
+    final port = JourneyPort()..assign(DriverTripLifecycleStatus.accepted);
+    await _withJourney(tester, port, (_) async {
+      expect(
+          find.text('Trip accepted · Ready to head to pickup'), findsOneWidget);
+      expect(find.text('Head to pickup'), findsOneWidget);
+      await _act(tester);
+      expect(find.text('Heading to pickup'), findsOneWidget);
+      expect(find.text('I’ve arrived'), findsOneWidget);
+      expect(
+          port.transitions.single.$3, DriverTripLifecycleStatus.driverArriving);
+    });
+  });
+
+  testWidgets('arrival and start follow backend status and version',
+      (tester) async {
+    final port = JourneyPort()
+      ..assign(DriverTripLifecycleStatus.driverArriving);
     await _withJourney(tester, port, (container) async {
       final journey = container.read(driverTripJourneyProvider(true))!;
       await journey.progression.advance();
       await _frames(tester);
       expect(find.text('Waiting for passenger'), findsOneWidget);
-      expect(port.transitions.single.$3, DriverTripLifecycleStatus.driverArrived);
+      expect(
+          port.transitions.single.$3, DriverTripLifecycleStatus.driverArrived);
       await _act(tester);
       expect(port.transitions.map((entry) => entry.$2), [1, 2]);
       expect(port.transitions.last.$3, DriverTripLifecycleStatus.inProgress);
       expect(find.text('Abdali Mall'), findsOneWidget);
       expect(find.text('First Circle'), findsOneWidget);
       expect(find.text('Cash ride'), findsOneWidget);
-      expect(tester.widget<FilledButton>(find.byKey(_action)).onPressed, isNull);
+      expect(
+          tester.widget<FilledButton>(find.byKey(_action)).onPressed, isNull);
       expect(find.textContaining('Receipt verified'), findsNothing);
-      await container.read(driverTripJourneyProvider(true))!.progression.advance();
+      await container
+          .read(driverTripJourneyProvider(true))!
+          .progression
+          .advance();
       expect(port.transitions, hasLength(2));
     });
   });
@@ -134,28 +169,39 @@ void main() {
     DriverTripLifecycleStatus.driverArriving,
     DriverTripLifecycleStatus.driverArrived,
   ]) {
-    testWidgets('ambiguous command from ${status.name} is never replayed', (tester) async {
+    testWidgets('ambiguous command from ${status.name} is never replayed',
+        (tester) async {
       final port = JourneyPort()
         ..assign(status)
-        ..beforeTransition = () async { throw StateError('Lost RPC response'); };
+        ..beforeTransition = () async {
+          throw StateError('Lost RPC response');
+        };
       await _withJourney(tester, port, (container) async {
-        final progress = container.read(driverTripJourneyProvider(true))!.progression;
+        final progress =
+            container.read(driverTripJourneyProvider(true))!.progression;
         await Future.wait([progress.advance(), progress.advance()]);
         await _frames(tester);
         expect(port.transitions, hasLength(1));
-        expect(find.text('Trip status could not be confirmed.'), findsOneWidget);
-        expect(tester.widget<FilledButton>(find.byKey(_action)).onPressed, isNull);
+        expect(
+            find.text('Trip status could not be confirmed.'), findsOneWidget);
+        expect(
+            tester.widget<FilledButton>(find.byKey(_action)).onPressed, isNull);
         await progress.advance();
         expect(port.transitions, hasLength(1));
       });
     });
   }
 
-  testWidgets('Rider cancellation clears owned journey actions and details', (tester) async {
-    final port = JourneyPort()..assign(DriverTripLifecycleStatus.driverArriving);
+  testWidgets('Rider cancellation clears owned journey actions and details',
+      (tester) async {
+    final port = JourneyPort()
+      ..assign(DriverTripLifecycleStatus.driverArriving);
     await _withJourney(tester, port, (container) async {
       port.trip = {...port.trip!, 'status': 'cancelledByRider', 'version': 2};
-      await container.read(driverTripJourneyProvider(true))!.progression.refresh();
+      await container
+          .read(driverTripJourneyProvider(true))!
+          .progression
+          .refresh();
       await _frames(tester);
       expect(find.text('The passenger cancelled the trip.'), findsOneWidget);
       expect(find.byKey(_action), findsNothing);
@@ -164,7 +210,8 @@ void main() {
   });
 
   testWidgets('assignment loss removes the pickup controls', (tester) async {
-    final port = JourneyPort()..assign(DriverTripLifecycleStatus.driverArriving);
+    final port = JourneyPort()
+      ..assign(DriverTripLifecycleStatus.driverArriving);
     await _withJourney(tester, port, (container) async {
       port.availability = {
         ...port.availability!,
@@ -173,7 +220,10 @@ void main() {
         'active_trip_id': null,
         'version': 5,
       };
-      await container.read(driverTripJourneyProvider(true))!.progression.refresh();
+      await container
+          .read(driverTripJourneyProvider(true))!
+          .progression
+          .refresh();
       await _frames(tester);
       expect(find.byKey(_action), findsNothing);
       expect(find.text('Rainbow Street'), findsNothing);
@@ -198,31 +248,38 @@ void main() {
       await _frames(tester);
       expect(port.transitions.single.$1, fixture.tripId);
       expect(port.transitions.single.$2, 1);
-      expect(port.transitions.single.$3, DriverTripLifecycleStatus.cancelledByDriver);
+      expect(port.transitions.single.$3,
+          DriverTripLifecycleStatus.cancelledByDriver);
       expect(find.text('The trip was cancelled.'), findsOneWidget);
     });
   });
 
   testWidgets('a newer trip version blocks stale arrival before RPC',
       (tester) async {
-    final port = JourneyPort()..assign(DriverTripLifecycleStatus.driverArriving);
+    final port = JourneyPort()
+      ..assign(DriverTripLifecycleStatus.driverArriving);
     await _withJourney(tester, port, (container) async {
       port.trip = {...port.trip!, 'version': 2};
-      await container.read(driverTripJourneyProvider(true))!.progression.advance();
+      await container
+          .read(driverTripJourneyProvider(true))!
+          .progression
+          .advance();
       await _frames(tester);
       expect(port.transitions, isEmpty);
       expect(find.text('Trip status could not be confirmed.'), findsOneWidget);
     });
   });
 
-  testWidgets('late transition response cannot publish to replacement session', (tester) async {
+  testWidgets('late transition response cannot publish to replacement session',
+      (tester) async {
     final hold = Completer<void>();
     final session = JourneySession();
     final port = JourneyPort()
       ..assign(DriverTripLifecycleStatus.driverArriving)
       ..beforeTransition = () => hold.future;
     await _withJourney(tester, port, (container) async {
-      final progress = container.read(driverTripJourneyProvider(true))!.progression;
+      final progress =
+          container.read(driverTripJourneyProvider(true))!.progression;
       final pending = progress.advance();
       try {
         await _frames(tester);
@@ -240,7 +297,8 @@ void main() {
     }, session: session);
   });
 
-  testWidgets('active trip hands off to existing gated route without a write', (tester) async {
+  testWidgets('active trip hands off to existing gated route without a write',
+      (tester) async {
     final port = JourneyPort()..assign(DriverTripLifecycleStatus.inProgress);
     await _withJourney(tester, port, (_) async {
       await _act(tester);
@@ -258,9 +316,11 @@ void main() {
         'foreign' => journeyGps(tripId: fixture.bookingId),
         _ => journeyGps(),
       };
-      await _withJourney(tester,
-          JourneyPort()..assign(DriverTripLifecycleStatus.inProgress), (_) async {
-        final map = tester.widget<HeritageTripMap>(find.byType(HeritageTripMap));
+      await _withJourney(
+          tester, JourneyPort()..assign(DriverTripLifecycleStatus.inProgress),
+          (_) async {
+        final map =
+            tester.widget<HeritageTripMap>(find.byType(HeritageTripMap));
         expect(map.driverPoint, kind == 'fresh' ? isNotNull : isNull);
         expect(map.routeGeometry, isNull);
       }, tracking: tracking, path: '/driver/trip');
@@ -269,14 +329,18 @@ void main() {
 
   for (final locale in [const Locale('en'), const Locale('ar')]) {
     for (final brightness in Brightness.values) {
-      testWidgets('waiting journey in ${locale.languageCode} ${brightness.name}',
+      testWidgets(
+          'waiting journey in ${locale.languageCode} ${brightness.name}',
           (tester) async {
         await _withJourney(tester,
-            JourneyPort()..assign(DriverTripLifecycleStatus.driverArrived), (_) async {
+            JourneyPort()..assign(DriverTripLifecycleStatus.driverArrived),
+            (_) async {
           final ar = locale.languageCode == 'ar';
-          final heading = find.text(ar ? 'بانتظار الراكب' : 'Waiting for passenger');
+          final heading =
+              find.text(ar ? 'بانتظار الراكب' : 'Waiting for passenger');
           expect(heading, findsOneWidget);
-          expect(Directionality.of(tester.element(heading)), ar ? TextDirection.rtl : TextDirection.ltr);
+          expect(Directionality.of(tester.element(heading)),
+              ar ? TextDirection.rtl : TextDirection.ltr);
           expect(Theme.of(tester.element(heading)).brightness, brightness);
         }, brightness: brightness, locale: locale);
       });
