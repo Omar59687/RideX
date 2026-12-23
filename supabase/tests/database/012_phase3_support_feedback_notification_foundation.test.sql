@@ -12,7 +12,6 @@ values
   ('00000000-0000-0000-0000-000000000000', 'c1000000-0000-0000-0000-000000000020', 'authenticated', 'authenticated', 'support-admin@example.com', '', now(), '{"provider":"email","providers":["email"]}', '{"display_name":"Support Admin"}', now(), now(), '', '', '', ''),
   ('00000000-0000-0000-0000-000000000000', 'c1000000-0000-0000-0000-000000000021', 'authenticated', 'authenticated', 'support-other-admin@example.com', '', now(), '{"provider":"email","providers":["email"]}', '{"display_name":"Other Admin"}', now(), now(), '', '', '', ''),
   ('00000000-0000-0000-0000-000000000000', 'c1000000-0000-0000-0000-000000000030', 'authenticated', 'authenticated', 'support-blocked@example.com', '', now(), '{"provider":"email","providers":["email"]}', '{"display_name":"Blocked Rider"}', now(), now(), '', '', '', '');
-create table auth.sessions(id uuid primary key, user_id uuid not null, not_after timestamptz);
 insert into auth.sessions(id,user_id) values
  ('c1000000-0000-0000-0000-000000000101','c1000000-0000-0000-0000-000000000001'),
  ('c1000000-0000-0000-0000-000000000102','c1000000-0000-0000-0000-000000000002'),

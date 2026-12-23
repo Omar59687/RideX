@@ -56,9 +56,11 @@ final class DriverTripHistoryTrip {
     required this.destination,
     this.paymentMethod,
     this.lockedFareFils,
-    this.currentFareFils,
+    int? currentFareFils,
+    int? cashFareFils,
     List<DriverTripHistoryStop> stops = const [],
-  }) : stops = List.unmodifiable(stops) {
+  })  : currentFareFils = currentFareFils ?? cashFareFils,
+        stops = List.unmodifiable(stops) {
     if (!isCanonicalTripId(tripId) ||
         !isCanonicalTripId(driverId) ||
         version < 1 ||
@@ -66,7 +68,7 @@ final class DriverTripHistoryTrip {
         !updatedAt.isUtc ||
         createdAt.isAfter(updatedAt) ||
         (lockedFareFils != null && lockedFareFils! < 0) ||
-        (currentFareFils != null && currentFareFils! < 0) ||
+        (currentFareFils != null && currentFareFils < 0) ||
         (currentFareFils != null && lockedFareFils == null)) {
       throw const DriverTripHistoryException(
         DriverTripHistoryFailure.invalidResponse,
@@ -94,6 +96,7 @@ final class DriverTripHistoryTrip {
   final PaymentMethod? paymentMethod;
   final int? lockedFareFils;
   final int? currentFareFils;
+  int? get cashFareFils => currentFareFils ?? lockedFareFils;
   final List<DriverTripHistoryStop> stops;
 }
 

@@ -65,6 +65,32 @@ void main() {
       role: RideRole.admin,
     );
 
+    test('legacy Rider preview paths remain closed in every backend mode', () {
+      final session = SessionState.fromUser(rider);
+      for (final entry in {
+        '/rider/searching': '/rider/home',
+        '/rider/trip': '/rider/home',
+        '/rider/completed': '/rider/home',
+        '/rider/rating': '/rider/home',
+      }.entries) {
+        expect(redirectForLocation(entry.key, session, backendConfigured: true),
+            entry.value);
+        expect(
+            redirectForLocation(entry.key, session, backendConfigured: false),
+            entry.value);
+      }
+      expect(redirectForLocation('/notifications', session), isNull);
+      for (final path in [
+        '/rider/rating/11111111-1111-4111-8111-111111111111',
+        '/rider/canonical-trip',
+        '/history',
+        '/rider/profile-help',
+      ]) {
+        expect(redirectForLocation(path, session, backendConfigured: true),
+            isNull);
+      }
+    });
+
     for (final location in ['/rider/cash-searching', '/rider/canonical-trip']) {
       test('$location remains Rider-only with integration default off', () {
         expect(redirectForLocation(location, SessionState.fromUser(rider)),

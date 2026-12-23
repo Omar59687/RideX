@@ -27,6 +27,7 @@ class UnavailableAuthRepository implements AuthRepository {
     required String name,
     required String email,
     required String password,
+    String? phone,
   }) =>
       Future.error(const AuthException(_message));
 

@@ -18,19 +18,23 @@ class MockBottomNavBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final items = [
-      _NavItem(
-          'Home',
-          Icons.home_rounded,
-          currentIndex == 0,
-          () => context.go(profilePath.contains('/driver')
-              ? '/driver/home'
-              : '/rider/home')),
-      _NavItem('History', Icons.receipt_long_rounded, currentIndex == 1,
-          () => context.push('/history')),
-      _NavItem('Profile', Icons.person_rounded, currentIndex == 2,
-          () => context.push(profilePath)),
-      _NavItem('Settings', Icons.tune_rounded, currentIndex == 3,
-          () => context.push('/settings')),
+      _NavItem('Home', Icons.home_rounded, currentIndex == 0, () {
+        if (currentIndex == 0) return;
+        context.go(
+            profilePath.contains('/driver') ? '/driver/home' : '/rider/home');
+      }),
+      _NavItem('History', Icons.receipt_long_rounded, currentIndex == 1, () {
+        if (currentIndex == 1) return;
+        context.go('/history');
+      }),
+      _NavItem('Profile', Icons.person_rounded, currentIndex == 2, () {
+        if (currentIndex == 2) return;
+        context.go(profilePath);
+      }),
+      _NavItem('Settings', Icons.tune_rounded, currentIndex == 3, () {
+        if (currentIndex == 3) return;
+        context.go('/settings');
+      }),
     ];
 
     return SafeArea(

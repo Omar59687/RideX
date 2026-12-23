@@ -5,6 +5,7 @@ import 'package:ridex/core/providers/session_providers.dart';
 
 enum _RoutePolicy {
   public,
+  passwordRecovery,
   rider,
   driver,
   admin,
@@ -15,12 +16,33 @@ enum _RoutePolicy {
   unknown,
 }
 
-String? redirectForSession(GoRouterState state, SessionState session) {
-  return redirectForLocation(state.matchedLocation, session);
+String? redirectForSession(
+  GoRouterState state,
+  SessionState session, {
+  bool hasVerifiedRecoveryAuthority = false,
+}) {
+  return redirectForLocation(
+    state.matchedLocation,
+    session,
+    hasVerifiedRecoveryAuthority: hasVerifiedRecoveryAuthority,
+  );
 }
 
-String? redirectForLocation(String location, SessionState session) {
+String? redirectForLocation(
+  String location,
+  SessionState session, {
+  bool? backendConfigured,
+  bool hasVerifiedRecoveryAuthority = false,
+}) {
   final policy = _policyForLocation(location);
+
+  if (policy == _RoutePolicy.passwordRecovery) {
+    if (hasVerifiedRecoveryAuthority) return null;
+    if (session.status == SessionStatus.authenticated && session.role != null) {
+      return locationForRole(session.role!);
+    }
+    return '/sign-in';
+  }
 
   if (session.status == SessionStatus.loading) {
     // Keep public auth forms mounted during a submission so errors can render.
@@ -52,6 +74,7 @@ String? redirectForLocation(String location, SessionState session) {
 
   return switch (policy) {
     _RoutePolicy.public ||
+    _RoutePolicy.passwordRecovery ||
     _RoutePolicy.applicationStatus ||
     _RoutePolicy.blocked ||
     _RoutePolicy.profileError ||
@@ -65,6 +88,7 @@ String? redirectForLocation(String location, SessionState session) {
 }
 
 _RoutePolicy _policyForLocation(String location) {
+  if (location == '/reset-password') return _RoutePolicy.passwordRecovery;
   if (_publicLocations.contains(location)) return _RoutePolicy.public;
   if (_riderLocations.contains(location)) return _RoutePolicy.rider;
   if (_driverLocations.contains(location)) return _RoutePolicy.driver;
@@ -76,10 +100,25 @@ _RoutePolicy _policyForLocation(String location) {
   if (_sharedLocations.contains(location) || _isTripDetailsLocation(location)) {
     return _RoutePolicy.shared;
   }
+  if (_isAdminSupportDetail(location)) return _RoutePolicy.admin;
   if (_isRiderPaymentStatusLocation(location)) return _RoutePolicy.rider;
 
   return switch (location) {
-    '/admin' => _RoutePolicy.admin,
+    '/admin' ||
+    '/admin/operations' ||
+    '/admin/manage' ||
+    '/admin/riders' ||
+    '/admin/drivers' ||
+    '/admin/applications' ||
+    '/admin/account' ||
+    '/admin/settings' ||
+    '/admin/audit' ||
+    '/admin/support' ||
+    '/admin/reports' ||
+    '/admin/trips' ||
+    '/admin/finances' ||
+    '/admin/payments' =>
+      _RoutePolicy.admin,
     '/admin/driver-admin' => _RoutePolicy.admin,
     '/driver/admin' => _RoutePolicy.driver,
     '/driver/application' => _RoutePolicy.applicationStatus,
@@ -87,6 +126,15 @@ _RoutePolicy _policyForLocation(String location) {
     '/profile-error' => _RoutePolicy.profileError,
     _ => _RoutePolicy.unknown,
   };
+}
+
+bool _isAdminSupportDetail(String location) {
+  const prefix = '/admin/support/';
+  final id =
+      location.startsWith(prefix) ? location.substring(prefix.length) : '';
+  return RegExp(
+    r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$',
+  ).hasMatch(id);
 }
 
 bool _isTripDetailsLocation(String location) {
@@ -109,6 +157,7 @@ bool _isP9RatingSubmissionLocation(String location) {
 const _publicLocations = {
   '/',
   '/onboarding',
+  '/welcome',
   '/sign-in',
   '/sign-up',
   '/forgot-password',
@@ -129,14 +178,21 @@ const _riderLocations = {
   '/rider/profile',
   '/rider/profile-help',
   '/rider/driver-application',
+  '/rider/become-driver',
+  '/rider/saved-places',
 };
 
 const _driverLocations = {
   '/driver/home',
+  '/driver/arrival',
+  '/driver/trip',
   '/driver/profile',
   '/driver/request',
   '/driver/canonical-trip',
   '/driver/completed',
+  '/driver/settings',
+  '/driver/support',
+  '/driver/earnings',
 };
 
 const _riderP9Locations = {
@@ -152,6 +208,7 @@ const _driverP9Locations = {
 const _sharedLocations = {
   '/history',
   '/settings',
+  '/notifications',
 };
 
 String locationForRole(RideRole role) {

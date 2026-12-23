@@ -1,3 +1,5 @@
+import 'package:ridex/core/providers/rider_notification_preferences.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -7,17 +9,19 @@ import 'package:ridex/app/theme/appearance_theme_mode_provider.dart';
 import 'package:ridex/core/mocks/mock_data.dart';
 import 'package:ridex/core/models/app_user.dart';
 import 'package:ridex/core/providers/repositories_providers.dart';
+import 'package:ridex/core/providers/location_providers.dart';
 import 'package:ridex/core/providers/session_providers.dart';
 import 'package:ridex/core/repositories/auth_repository.dart';
 import 'package:ridex/core/widgets/mock_bottom_nav_bar.dart';
 import 'package:ridex/core/widgets/ride_x_bottom_navigation.dart';
-import 'package:ridex/core/widgets/settings_row.dart';
 import 'package:ridex/features/notifications/presentation/screens/notifications_screen.dart';
 import 'package:ridex/features/settings/presentation/screens/settings_screen.dart';
 
-import 'helpers/in_memory_appearance_preferences.dart';
+import 'helpers/driver_account_fixture.dart';
+import 'helpers/driver_journey_fixture.dart';
 
 void main() {
+  setUp(() => SharedPreferences.setMockInitialValues({}));
   testWidgets('rider notifications expose unread state and mark all read',
       (tester) async {
     final app = _buildApp(
@@ -29,9 +33,9 @@ void main() {
     await tester.pumpWidget(app.widget);
     await tester.pumpAndSettle();
 
-    expect(find.text('1 new update'), findsOneWidget);
-    expect(find.byType(RideXBottomNavigation), findsOneWidget);
-    expect(find.text('Tap to mark as read'), findsOneWidget);
+    expect(find.text('Notifications'), findsOneWidget);
+    expect(find.text('1 unread notification'), findsOneWidget);
+    expect(find.byType(RideXBottomNavigation), findsNothing);
 
     await tester.tap(find.byKey(const Key('notifications-mark-all-read')));
     await tester.pump();
@@ -42,8 +46,7 @@ void main() {
           .every((notification) => notification.isRead),
       isTrue,
     );
-    expect(find.text('You are all caught up'), findsOneWidget);
-    expect(find.text('Tap to mark as read'), findsNothing);
+    expect(find.text('All caught up'), findsOneWidget);
   });
 
   testWidgets('tapping an unread notification marks that item read',
@@ -69,7 +72,7 @@ void main() {
     );
   });
 
-  testWidgets('rider settings distinguish stored notifications from delivery',
+  testWidgets('rider settings persist the Home badge preference',
       (tester) async {
     await _setLargeTestSurface(tester);
     final app = _buildApp(
@@ -82,22 +85,18 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byKey(const Key('rider-settings-content')), findsOneWidget);
-    expect(find.text('Unavailable'), findsNWidgets(3));
-    expect(find.text('Stored in-app notifications'), findsOneWidget);
-    expect(find.textContaining('Push, SMS and email delivery are unavailable.'),
-        findsOneWidget);
-    expect(
-      tester
-          .widgetList<SettingsRow>(find.byType(SettingsRow))
-          .where((row) => !row.enabled),
-      hasLength(3),
-    );
+    expect(find.byKey(const Key('settings-notifications-row')), findsOneWidget);
 
-    expect(find.byKey(const Key('settings-email')), findsNothing);
-    expect(find.byKey(const Key('settings-push')), findsNothing);
+    await tester.tap(find.byKey(const Key('settings-notifications-row')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('settings-notification-badge')));
+    await tester.pumpAndSettle();
+
+    expect(app.container.read(riderNotificationBadgeProvider).valueOrNull,
+        isFalse);
   });
 
-  testWidgets('settings sign out uses session controller and opens sign in',
+  testWidgets('settings notification preferences persist across toggles',
       (tester) async {
     await _setLargeTestSurface(tester);
     final authRepository = _TestAuthRepository(MockData.demoRider);
@@ -111,20 +110,27 @@ void main() {
     await tester.pumpWidget(app.widget);
     await tester.pumpAndSettle();
 
-    await tester.drag(
-      find.byKey(const Key('rider-settings-content')),
-      const Offset(0, -1000),
-    );
+    await tester.tap(find.byKey(const Key('settings-notifications-row')));
     await tester.pumpAndSettle();
-    final signOutButton = find.byKey(const Key('settings-sign-out'));
-    await tester.tap(signOutButton);
+    await tester.tap(find.byKey(const Key('settings-notification-badge')));
     await tester.pumpAndSettle();
+    expect(app.container.read(riderNotificationBadgeProvider).valueOrNull,
+        isFalse);
 
+    await app.container.read(sessionControllerProvider.notifier).signOut();
     expect(authRepository.didSignOut, isTrue);
-    expect(find.text('Sign in route'), findsOneWidget);
+    await tester.pumpAndSettle();
+    expect(
+        app.container.read(riderNotificationBadgeProvider).valueOrNull, isNull);
+    final preferences = await SharedPreferences.getInstance();
+    expect(
+        preferences
+            .getBool('rider.notifications.badge.v1.${MockData.demoRider.id}'),
+        isFalse);
   });
 
-  testWidgets('driver settings use canonical navigation and no demo identity',
+  testWidgets(
+      'driver notifications stay isolated and settings use Heritage preferences',
       (tester) async {
     await _setLargeTestSurface(tester);
     final app = _buildApp(
@@ -145,14 +151,10 @@ void main() {
 
     expect(find.byKey(const Key('driver-settings-content')), findsOneWidget);
     expect(find.byKey(const Key('rider-settings-content')), findsNothing);
-    expect(
-        find.textContaining('Push delivery is unavailable.'), findsOneWidget);
-    expect(find.byType(RideXBottomNavigation), findsOneWidget);
-    expect(find.text('Ahmed Yaser'), findsNothing);
-    expect(find.text('Cash payment · Demo account'), findsNothing);
-
-    await tester.tap(find.text('Appearance'));
-    await tester.pumpAndSettle();
+    expect(find.text('Unread inbox badge'), findsOneWidget);
+    expect(find.text('Notifications'), findsOneWidget);
+    expect(find.byType(MockBottomNavBar), findsNothing);
+    expect(find.text('Appearance'), findsOneWidget);
     await tester.tap(find.text('Dark'));
     await tester.pumpAndSettle();
     expect(
@@ -172,7 +174,9 @@ _TestApp _buildApp({
     overrides: [
       authRepositoryProvider.overrideWith((ref) => repository),
       appearancePreferencesProvider
-          .overrideWithValue(InMemoryAppearancePreferences()),
+          .overrideWithValue(DriverAccountPreferences()),
+      if (user.isDriverApproved)
+        locationRepositoryProvider.overrideWithValue(journeyLocation()),
     ],
   );
   final router = GoRouter(
@@ -261,6 +265,7 @@ class _TestAuthRepository implements AuthRepository {
     required String name,
     required String email,
     required String password,
+    String? phone,
   }) async =>
       user;
 

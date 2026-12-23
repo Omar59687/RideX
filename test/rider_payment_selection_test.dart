@@ -324,7 +324,7 @@ void main() {
     await pumpVehicleScreen(tester, container);
 
     expect(find.text('Cash'), findsOneWidget);
-    expect(find.text('Selected'), findsOneWidget);
+    expect(find.byIcon(Icons.check_circle_rounded), findsOneWidget);
     expect(find.text('Card'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
   });
@@ -334,6 +334,8 @@ void main() {
 
     await pumpVehicleScreen(tester, container);
 
+    await _scrollVehicleOptionsIntoView(tester);
+    await tester.ensureVisible(find.text('Cash'));
     await tester.tap(find.text('Cash'));
     await tester.pumpAndSettle();
 
@@ -341,7 +343,7 @@ void main() {
       container.read(riderPaymentSelectionProvider),
       PaymentMethod.cash,
     );
-    expect(find.text('Selected'), findsOneWidget);
+    expect(find.byIcon(Icons.check_circle_rounded), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
   });
 
@@ -350,11 +352,7 @@ void main() {
     final container = createContainer();
 
     await pumpVehicleScreen(tester, container);
-    await tester.scrollUntilVisible(
-      find.text('Card'),
-      300,
-      scrollable: find.byType(Scrollable).first,
-    );
+    await _scrollVehicleOptionsIntoView(tester);
 
     await tester.tap(find.text('Card'));
     await tester.pumpAndSettle();
@@ -365,7 +363,7 @@ void main() {
     );
     // No Coming Soon dialog gates the selection any more.
     expect(find.text('Coming soon'), findsNothing);
-    expect(find.text('Selected'), findsOneWidget);
+    expect(find.byIcon(Icons.check_circle_rounded), findsOneWidget);
     final semantics = tester.widget<Semantics>(
       find.byKey(const ValueKey('card-payment-option')),
     );
@@ -384,11 +382,7 @@ void main() {
     final container = createContainer();
 
     await pumpVehicleScreen(tester, container);
-    await tester.scrollUntilVisible(
-      find.text('Card'),
-      300,
-      scrollable: find.byType(Scrollable).first,
-    );
+    await _scrollVehicleOptionsIntoView(tester);
     await tester.tap(find.text('Card'));
     await tester.pumpAndSettle();
     expect(
@@ -396,6 +390,7 @@ void main() {
       PaymentMethod.card,
     );
 
+    await tester.ensureVisible(find.text('Cash'));
     await tester.tap(find.text('Cash'));
     await tester.pumpAndSettle();
 
@@ -407,7 +402,7 @@ void main() {
       find.byKey(const ValueKey('cash-payment-option')),
     );
     expect(cash.properties.selected, isTrue);
-    expect(find.text('Selected'), findsOneWidget);
+    expect(find.byIcon(Icons.check_circle_rounded), findsOneWidget);
     expect(
       find.textContaining('Real card payment processing is not available'),
       findsNothing,
@@ -425,11 +420,7 @@ void main() {
     await pumpVehicleScreen(tester, container);
     // The vehicle screen itself never touches the fare repository.
     expect(recording.paymentMethods, isEmpty);
-    await tester.scrollUntilVisible(
-      find.text('Card'),
-      300,
-      scrollable: find.byType(Scrollable).first,
-    );
+    await _scrollVehicleOptionsIntoView(tester);
 
     await tester.tap(find.text('Card'));
     await tester.pumpAndSettle();
@@ -529,7 +520,7 @@ void main() {
       300,
       scrollable: find.byType(Scrollable).first,
     );
-    expect(find.text('Selected'), findsOneWidget);
+    expect(find.byIcon(Icons.check_circle_rounded), findsOneWidget);
 
     // Same ProviderContainer navigates to the fare step: selection
     // survives normal Rider booking navigation (no reset, still Cash).
@@ -830,4 +821,12 @@ void main() {
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox());
   });
+}
+
+Future<void> _scrollVehicleOptionsIntoView(WidgetTester tester) async {
+  await tester.drag(
+    find.byKey(const ValueKey('vehicle-selection-scroll')),
+    const Offset(0, -260),
+  );
+  await tester.pumpAndSettle();
 }

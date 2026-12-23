@@ -145,6 +145,8 @@ void main() {
     await tester.pumpWidget(_testPickupApp(notFound));
     await tester.pump();
     await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('pickup-open-search')));
+    await tester.pumpAndSettle();
 
     expect(
       find.text('Current location not found. Search or select manually.'),
@@ -166,6 +168,8 @@ void main() {
     await tester.pumpWidget(_testPickupApp(lastKnown));
     await tester.pump();
     await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('pickup-open-search')));
+    await tester.pumpAndSettle();
 
     expect(find.text('Use last known location'), findsOneWidget);
   });

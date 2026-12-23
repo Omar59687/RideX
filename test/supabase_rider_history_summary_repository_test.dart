@@ -144,8 +144,13 @@ void main() {
     expect(page.rows.last.paymentMethod, isNull);
     expect(page.nextCursor?.tripId, _trip2);
     expect(
-      backend.requests.map((request) => request.$1),
-      ['GET', 'POST', 'GET'],
+      backend.requests.map((request) => (request.$1, request.$2.path)),
+      [
+        ('GET', '/rest/v1/users'),
+        ('POST', '/rest/v1/rpc/user_trip_history_v1'),
+        ('GET', '/rest/v1/users'),
+        ('GET', '/rest/v1/trips'),
+      ],
     );
   });
 

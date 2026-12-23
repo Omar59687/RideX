@@ -20,7 +20,7 @@ void main() {
 
     expect(find.text('No saved places yet'), findsOneWidget);
     expect(find.text('Home'), findsNothing);
-    await tester.tap(find.text('View all'));
+    await tester.tap(find.text('See all'));
     expect(opened, isTrue);
   });
 

@@ -1,4 +1,4 @@
-﻿begin;
+begin;
 create extension if not exists pgtap with schema extensions;
 select no_plan();
 select ok(not has_table_privilege('authenticated','private.p8_webhook_admission','select'),'Rider cannot read global limiter');

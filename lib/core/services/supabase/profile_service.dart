@@ -12,7 +12,8 @@ class ProfileService {
   Future<AppUser> fetchAppUser(String userId) async {
     final userRow = await _client
         .from('users')
-        .select('id, role, display_name, email, photo_url, is_blocked')
+        .select(
+            'id, role, display_name, email, photo_url, is_blocked, created_at')
         .eq('id', userId)
         .maybeSingle();
 
@@ -55,6 +56,7 @@ class ProfileService {
       isBlocked: userRow['is_blocked'] as bool? ?? false,
       driverApprovalStatus: approvalStatus,
       avatarUrl: userRow['photo_url'] as String?,
+      createdAt: DateTime.tryParse(userRow['created_at'] as String? ?? ''),
     );
   }
 }

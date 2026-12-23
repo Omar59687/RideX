@@ -119,6 +119,10 @@ def tap(container: str, db: str, path: Path) -> int:
         if content.count(original) != 1:
             raise RuntimeError("Unexpected dblink transport in existing Cash regression")
         content = content.replace(original, "host=/tmp port=5432 dbname=%s user=%s application_name=%s")
+    else:
+        # Real local Supabase runs resolve `db` through Docker Compose. The
+        # network-none disposable harness uses PostgreSQL's private Unix socket.
+        content = content.replace("host=db port=5432", "host=/tmp port=5432")
     result = sql(container, db, "set search_path=public,extensions;\n" + content)
     lines = result.stdout.splitlines()
     failed = [line for line in lines if re.match(r"^(not ok|Bail out!)", line)]

@@ -88,6 +88,10 @@ class _CanonicalRideSearchingScreenState
     final interval = widget.assignmentPollInterval;
     if (interval != null && interval >= const Duration(seconds: 2)) {
       _assignmentPoll = Timer.periodic(interval, (timer) {
+        if (_controller.state.phase == RiderSearchPhase.timedOut) {
+          timer.cancel();
+          return;
+        }
         if (!_foreground ||
             !mounted ||
             ModalRoute.of(context)?.isCurrent != true ||

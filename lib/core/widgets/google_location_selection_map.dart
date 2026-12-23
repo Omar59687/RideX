@@ -80,6 +80,7 @@ class _GoogleLocationSelectionMapState
         zoom: initialPoint == null ? 8 : 16,
       ),
       markers: _markers,
+      circles: _circles,
       polylines: buildRoutePolylines(
         geometry: widget.routeGeometry,
         routeColor: context.rideXTheme.routeLive,
@@ -113,28 +114,41 @@ class _GoogleLocationSelectionMapState
     );
   }
 
+  Set<Circle> get _circles {
+    final current = widget.currentLocation;
+    if (current == null) return const {};
+    final center = _latLng(current);
+    return {
+      Circle(
+        circleId: const CircleId('current-location-halo'),
+        center: center,
+        radius: 36,
+        fillColor: const Color(0x292563EB),
+        strokeWidth: 0,
+        zIndex: 1,
+      ),
+      Circle(
+        circleId: const CircleId('current-location-dot'),
+        center: center,
+        radius: 9,
+        fillColor: const Color(0xFF2563EB),
+        strokeColor: Colors.white,
+        strokeWidth: 3,
+        zIndex: 2,
+      ),
+    };
+  }
+
   Set<Marker> get _markers {
     final markers = <Marker>{};
     final pickup = widget.pickup;
     final destination = widget.destination;
-    final current = widget.currentLocation;
-    if (current != null && !_sameCoordinates(current, pickup?.point)) {
-      markers.add(
-        Marker(
-          markerId: const MarkerId('current-location'),
-          position: _latLng(current),
-          icon:
-              BitmapDescriptor.defaultMarkerWithHue(BitmapDescriptor.hueAzure),
-          infoWindow: const InfoWindow(title: 'Current location'),
-        ),
-      );
-    }
     if (pickup != null) {
       markers.add(_endpointMarker(
         id: 'pickup',
         location: pickup,
         active: widget.activeEndpoint == LocationEndpoint.pickup,
-        hue: BitmapDescriptor.hueOrange,
+        hue: BitmapDescriptor.hueRose,
       ));
     }
     if (destination != null) {
@@ -142,7 +156,7 @@ class _GoogleLocationSelectionMapState
         id: 'destination',
         location: destination,
         active: widget.activeEndpoint == LocationEndpoint.destination,
-        hue: BitmapDescriptor.hueBlue,
+        hue: BitmapDescriptor.hueViolet,
       ));
     }
     return markers;
@@ -206,11 +220,6 @@ class _GoogleLocationSelectionMapState
 
   static LatLng _latLng(LocationPoint point) =>
       LatLng(point.latitude, point.longitude);
-
-  static bool _sameCoordinates(LocationPoint point, LocationPoint? other) =>
-      other != null &&
-      point.latitude == other.latitude &&
-      point.longitude == other.longitude;
 }
 
 Set<Polyline> buildRoutePolylines({

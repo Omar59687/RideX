@@ -9,6 +9,7 @@ import 'package:ridex/core/models/driver_trip_completion.dart';
 import 'package:ridex/core/models/location_point.dart';
 import 'package:ridex/core/repositories/driver_eligibility_repository.dart';
 import 'package:ridex/features/driver_flow/domain/driver_flow_contract.dart';
+import 'canonical_driver_offer_discovery_port.dart';
 
 /// Borrowed, authenticated access. IDs locate rows; they never grant access.
 /// Implementations must use the same normal-user client for eligibility, reads
@@ -25,6 +26,29 @@ abstract interface class CanonicalDriverPort
   Future<Object?> declineOffer(String offerId, int version, String key);
   Future<Object?> reachTripStop(
       String tripId, int sequence, int version, String key);
+}
+
+abstract interface class DriverHomePort
+    implements CanonicalDriverPort, CanonicalDriverOfferDiscoveryPort {
+  Future<DriverOfferDetails?> readOfferDetails(CanonicalDriverOffer offer);
+  Future<void> setAvailability(DriverFlowAvailability expected, bool online);
+  Future<void> dispose();
+}
+
+final class DriverOfferDetails {
+  const DriverOfferDetails({
+    required this.pickup,
+    required this.destination,
+    required this.pickupPoint,
+    required this.destinationPoint,
+    required this.fareFils,
+  });
+
+  final String pickup;
+  final String destination;
+  final LocationPoint pickupPoint;
+  final LocationPoint destinationPoint;
+  final int fareFils;
 }
 
 final class CanonicalTripStop {
@@ -76,9 +100,19 @@ void recordOfferTiming(OfferTiming event, DateTime instant) {
 }
 
 final class OfferContext {
-  OfferContext._(this.pickup, this.destination, this.stops, this.fare);
+  OfferContext._(
+    this.pickup,
+    this.destination,
+    this.stops,
+    this.fare,
+    this.pickupPoint,
+    this.destinationPoint,
+    this.fareFils,
+  );
   final String? pickup, destination, fare;
   final List<String> stops;
+  final LocationPoint? pickupPoint, destinationPoint;
+  final int? fareFils;
 
   static OfferContext? fromBooking(
       CanonicalDriverOffer offer, Map<String, Object?>? row) {
@@ -97,6 +131,25 @@ final class OfferContext {
       return value.trim();
     }
 
+    LocationPoint? point(Object? value) {
+      if (value is! Map ||
+          value['latitude'] is! num ||
+          value['longitude'] is! num) {
+        return null;
+      }
+      final latitude = (value['latitude'] as num).toDouble();
+      final longitude = (value['longitude'] as num).toDouble();
+      if (!latitude.isFinite ||
+          !longitude.isFinite ||
+          latitude < -90 ||
+          latitude > 90 ||
+          longitude < -180 ||
+          longitude > 180) {
+        return null;
+      }
+      return LocationPoint(latitude: latitude, longitude: longitude);
+    }
+
     final ordered = <int, String>{};
     final stops = row['booking_stops'];
     if (stops is List && stops.length <= 3) {
@@ -110,12 +163,14 @@ final class OfferContext {
     }
     final quote = row['quote'];
     String? fare;
+    int? fareFils;
     if (quote is Map &&
         quote['id'] == offer.quoteId &&
         quote['booking_request_id'] == offer.bookingId &&
         quote['currency'] == 'JOD') {
       final fils = quote['fixed_fare_fils'];
       if (fils is int && fils >= 0) {
+        fareFils = fils;
         fare = '${(fils / 1000).toStringAsFixed(3)} JOD';
       }
     }
@@ -125,7 +180,10 @@ final class OfferContext {
         List.unmodifiable([
           for (final index in ordered.keys.toList()..sort()) ordered[index]!
         ]),
-        fare);
+        fare,
+        point(row['pickup']),
+        point(row['destination']),
+        fareFils);
   }
 }
 
@@ -139,6 +197,7 @@ final class CanonicalDriverOffer {
         vehicleId = _id(row['vehicle_id']),
         version = _version(row['version']),
         status = _text(row['status']),
+        offeredAt = row['offered_at'] == null ? null : _date(row['offered_at']),
         expiresAt = _date(row['expires_at']) {
     if (!{'offered', 'accepted', 'declined', 'expired', 'cancelled'}
         .contains(status)) {
@@ -147,6 +206,7 @@ final class CanonicalDriverOffer {
   }
   final String id, driverId, bookingId, quoteId, vehicleId, status;
   final int version;
+  final DateTime? offeredAt;
   final DateTime expiresAt;
   final bool? _serverLive;
   OfferContext? _context;

@@ -3,9 +3,6 @@ begin;
 create extension if not exists pgtap with schema extensions;
 
 select plan(55);
-
-create table auth.sessions(id uuid primary key, user_id uuid not null, not_after timestamptz);
-
 insert into auth.users (
   instance_id, id, aud, role, email, encrypted_password, email_confirmed_at,
   raw_app_meta_data, raw_user_meta_data, created_at, updated_at,

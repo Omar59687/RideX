@@ -156,11 +156,22 @@ class _GoogleCanonicalDriverMapState extends State<GoogleCanonicalDriverMap> {
   @override
   Widget build(BuildContext context) {
     if (!widget.configured) {
-      return const SizedBox(
+      return SizedBox(
         height: 240,
         child: Center(
-          child: Text(
-              'Google Maps is unavailable. Trip locations remain listed below.'),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Text(
+                'Google Maps is unavailable. Trip locations remain listed below.',
+              ),
+              if (!_fresh)
+                const Text(
+                  'Driver location unavailable.',
+                  key: ValueKey('canonical-driver-location-unavailable'),
+                ),
+            ],
+          ),
         ),
       );
     }
@@ -235,7 +246,17 @@ class _GoogleCanonicalDriverMapState extends State<GoogleCanonicalDriverMap> {
               left: 8,
               top: 8,
               child: Chip(
+                  key: ValueKey('canonical-driver-location-unavailable'),
                   label: Text('Waiting for a fresh verified Driver location')),
+            ),
+          if (widget.location == null)
+            const Positioned(
+              left: 8,
+              top: 8,
+              child: Chip(
+                key: ValueKey('canonical-driver-location-unavailable'),
+                label: Text('Driver location unavailable.'),
+              ),
             ),
         ],
       ),

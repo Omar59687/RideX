@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:ridex/features/rider_home/presentation/screens/rider_home_screen.dart';
 import 'helpers/test_app.dart';
 
 void main() {
@@ -10,6 +11,9 @@ void main() {
 
     await tester.tap(find.text('Skip'));
     await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Sign in'));
+    await tester.tap(find.text('Sign in'));
+    await tester.pumpAndSettle();
 
     expect(find.text('Continue as Demo Rider'), findsOneWidget);
     expect(find.text('Driver'), findsNothing);
@@ -19,7 +23,6 @@ void main() {
     await tester.tap(demo);
     await tester.pumpAndSettle();
 
-    expect(find.text('Restoring your ride'), findsOneWidget);
-    expect(find.text('Good morning, Ahmed'), findsNothing);
+    expect(find.byType(RiderHomeScreen), findsOneWidget);
   });
 }

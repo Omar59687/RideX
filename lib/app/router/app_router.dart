@@ -7,12 +7,16 @@ import 'package:ridex/app/theme/app_motion.dart';
 import 'package:ridex/core/providers/diagnostics_providers.dart';
 import 'package:ridex/core/services/diagnostics/app_error_reporter.dart';
 import 'package:ridex/core/providers/session_providers.dart';
+import 'package:ridex/core/services/supabase/password_recovery_service.dart';
 import 'package:ridex/features/auth/presentation/screens/forgot_password_screen.dart';
 import 'package:ridex/features/auth/presentation/screens/account_blocked_screen.dart';
+import 'package:ridex/features/auth/presentation/screens/admin_placeholder_screen.dart';
 import 'package:ridex/features/auth/presentation/screens/profile_error_screen.dart';
 import 'package:ridex/features/auth/presentation/screens/sign_in_screen.dart';
 import 'package:ridex/features/auth/presentation/screens/sign_up_screen.dart';
+import 'package:ridex/features/auth/presentation/screens/reset_password_screen.dart';
 import 'package:ridex/features/auth/presentation/screens/verify_otp_screen.dart';
+import 'package:ridex/features/auth/presentation/screens/welcome_screen.dart';
 import 'package:ridex/features/booking/presentation/screens/destination_selection_screen.dart';
 import 'package:ridex/features/booking/presentation/screens/fare_estimate_screen.dart';
 import 'package:ridex/features/booking/presentation/screens/payment_method_screen.dart';
@@ -22,9 +26,9 @@ import 'package:ridex/features/booking/application/rider_booking_integration_gat
 import 'package:ridex/features/booking/presentation/screens/pickup_selection_screen.dart';
 import 'package:ridex/features/booking/presentation/screens/vehicle_type_selection_screen.dart';
 import 'package:ridex/features/driver_application/presentation/screens/driver_application_status_screen.dart';
-import 'package:ridex/features/driver_application/presentation/screens/driver_application_submit_screen.dart';
-import 'package:ridex/features/driver_flow/presentation/screens/driver_completion_status_screen.dart';
-import 'package:ridex/features/driver_home/presentation/screens/driver_home_screen.dart';
+import 'package:ridex/features/driver_application/presentation/screens/become_driver_screen.dart';
+import 'package:ridex/features/driver_finance/driver_heritage_cash_screen.dart';
+import 'package:ridex/features/driver_home/presentation/screens/driver_heritage_home_screen.dart';
 import 'package:ridex/features/history/presentation/screens/rider_history_runtime_screens.dart';
 import 'package:ridex/features/history/presentation/screens/rider_canonical_trip_detail_screen.dart';
 import 'package:ridex/features/onboarding/presentation/screens/onboarding_screen.dart';
@@ -37,17 +41,36 @@ import 'package:ridex/features/splash/presentation/screens/splash_screen.dart';
 import 'package:ridex/features/trips/presentation/screens/driver_canonical_trip_screen.dart';
 import 'package:ridex/features/driver_flow/presentation/screens/driver_canonical_offer_request_screen.dart';
 import 'package:ridex/features/trips/presentation/screens/canonical_rider_trip_screen.dart';
+import 'package:ridex/features/driver_flow/presentation/screens/driver_trip_journey_screen.dart';
 import 'package:ridex/features/p9_backend/p9_rider_profile_help_route.dart';
 import 'package:ridex/features/p9_backend/p9_driver_admin_route.dart';
 import 'package:ridex/features/p9_backend/p9_engagement_routes.dart';
 import 'package:ridex/core/models/ride_role.dart';
+import 'package:ridex/features/admin_console/admin_account_screen.dart';
+import 'package:ridex/features/admin_console/admin_audit_screen.dart';
+import 'package:ridex/features/admin_console/admin_reports_screen.dart';
+import 'package:ridex/features/admin_console/admin_support_screen.dart';
+import 'package:ridex/features/admin_directory/admin_directory_screen.dart';
+import 'package:ridex/features/admin_directory/admin_heritage_shell.dart';
+import 'package:ridex/features/admin_operations/admin_operations_screen.dart';
+import 'package:ridex/features/admin_trip_finance/admin_trip_finance_screen.dart';
+import 'package:ridex/features/driver_account/driver_settings_screen.dart';
+import 'package:ridex/features/driver_account/driver_support_screen.dart';
+import 'package:ridex/features/driver_finance/driver_earnings_screen.dart';
+import 'package:ridex/features/notifications/presentation/screens/notifications_screen.dart';
+import 'package:ridex/features/rider_home/presentation/screens/saved_places_screen.dart';
 
 final appRouterProvider = Provider<GoRouter>((ref) {
   return GoRouter(
     initialLocation: '/',
     refreshListenable: RouterRefresh(ref),
-    redirect: (context, state) =>
-        redirectForSession(state, ref.read(sessionControllerProvider)),
+    redirect: (context, state) => redirectForSession(
+      state,
+      ref.read(sessionControllerProvider),
+      hasVerifiedRecoveryAuthority: ref
+          .read(passwordRecoveryAuthorityProvider.notifier)
+          .hasValidAuthorityFor(ref.read(sessionControllerProvider)),
+    ),
     routes: [
       GoRoute(
           path: '/',
@@ -57,6 +80,10 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           path: '/onboarding',
           name: RouteNames.onboarding,
           builder: (_, __) => const OnboardingScreen()),
+      GoRoute(
+          path: '/welcome',
+          name: RouteNames.welcome,
+          builder: (_, __) => const WelcomeScreen()),
       GoRoute(
           path: '/sign-in',
           name: RouteNames.signIn,
@@ -69,6 +96,10 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           path: '/forgot-password',
           name: RouteNames.forgotPassword,
           builder: (_, __) => const ForgotPasswordScreen()),
+      GoRoute(
+        path: '/reset-password',
+        builder: (_, __) => const ResetPasswordScreen(),
+      ),
       GoRoute(
         path: '/verify-otp',
         name: RouteNames.verifyOtp,
@@ -87,8 +118,60 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(
           path: '/admin',
           name: RouteNames.admin,
-          builder: (_, __) =>
-              const P9DriverAdminRoute(requiredRole: RideRole.admin)),
+          builder: (_, __) => const AdminOperationsScreen()),
+      GoRoute(
+        path: '/admin/operations',
+        builder: (_, __) => const AdminOperationsScreen(operations: true),
+      ),
+      GoRoute(
+          path: '/admin/manage', builder: (_, __) => const AdminManageScreen()),
+      GoRoute(
+        path: '/admin/riders',
+        builder: (_, __) =>
+            const AdminDirectoryScreen(section: AdminDirectorySection.riders),
+      ),
+      GoRoute(
+        path: '/admin/drivers',
+        builder: (_, __) =>
+            const AdminDirectoryScreen(section: AdminDirectorySection.drivers),
+      ),
+      GoRoute(
+        path: '/admin/applications',
+        builder: (_, __) => const AdminDirectoryScreen(
+            section: AdminDirectorySection.applications),
+      ),
+      GoRoute(
+          path: '/admin/account',
+          builder: (_, __) => const AdminAccountScreen()),
+      GoRoute(
+          path: '/admin/settings',
+          builder: (_, __) => const AdminSettingsScreen()),
+      GoRoute(
+          path: '/admin/audit', builder: (_, __) => const AdminAuditScreen()),
+      GoRoute(
+          path: '/admin/support',
+          builder: (_, __) => const AdminSupportScreen()),
+      GoRoute(
+        path: '/admin/support/:requestId',
+        builder: (_, state) =>
+            AdminSupportDetailScreen(id: state.pathParameters['requestId']!),
+      ),
+      GoRoute(
+          path: '/admin/reports',
+          builder: (_, __) => const AdminReportsScreen()),
+      GoRoute(
+        path: '/admin/trips',
+        builder: (_, __) => const AdminTripFinanceScreen(
+            section: AdminTripFinanceSection.trips),
+      ),
+      GoRoute(
+        path: '/admin/finances',
+        builder: (_, __) => const AdminTripFinanceScreen(
+            section: AdminTripFinanceSection.finances),
+      ),
+      GoRoute(
+          path: '/admin/payments',
+          builder: (_, __) => const AdminPlaceholderScreen()),
       GoRoute(
         path: '/admin/driver-admin',
         name: RouteNames.adminDriverAdminWorkspace,
@@ -132,6 +215,11 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           path: '/rider/home',
           name: RouteNames.riderHome,
           builder: (_, __) => const RiderHomeScreen()),
+      GoRoute(
+        path: '/rider/saved-places',
+        name: RouteNames.riderSavedPlaces,
+        builder: (_, __) => const SavedPlacesScreen(),
+      ),
       GoRoute(
           path: '/rider/canonical-payment',
           name: RouteNames.riderCanonicalPayment,
@@ -201,6 +289,14 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         builder: (_, __) => const P9RiderProfileHelpRoute(),
       ),
       GoRoute(
+        path: '/rider/become-driver',
+        builder: (_, __) => const BecomeDriverScreen(),
+      ),
+      GoRoute(
+        path: '/notifications',
+        builder: (_, __) => const NotificationsScreen(),
+      ),
+      GoRoute(
           path: '/driver/profile',
           name: RouteNames.driverProfile,
           builder: (_, __) => const DriverProfileScreen()),
@@ -222,7 +318,30 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(
           path: '/driver/home',
           name: RouteNames.driverHome,
-          builder: (_, __) => const DriverHomeScreen()),
+          builder: (_, __) => const DriverHeritageHomeScreen()),
+      GoRoute(
+        path: '/driver/arrival',
+        builder: (_, __) => const DriverTripJourneyScreen(),
+      ),
+      GoRoute(
+        path: '/driver/trip',
+        builder: (_, __) => const DriverTripJourneyScreen(),
+      ),
+      GoRoute(
+        path: '/driver/settings',
+        builder: (_, __) => const DriverSettingsScreen(),
+      ),
+      GoRoute(
+        path: '/driver/support',
+        builder: (_, state) => DriverSupportScreen(
+          tripId: state.uri.queryParameters['trip'],
+          paymentTopic: state.uri.queryParameters['topic'] == 'payment',
+        ),
+      ),
+      GoRoute(
+        path: '/driver/earnings',
+        builder: (_, __) => const DriverEarningsScreen(),
+      ),
       GoRoute(
         path: '/driver/admin',
         name: RouteNames.driverAdminWorkspace,
@@ -231,7 +350,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       ),
       GoRoute(
           path: '/rider/driver-application',
-          builder: (_, __) => const DriverApplicationSubmitScreen()),
+          builder: (_, __) => const BecomeDriverScreen()),
       GoRoute(
           path: '/driver/application',
           name: RouteNames.driverApplication,
@@ -239,6 +358,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(
           path: '/driver/request',
           name: RouteNames.driverTripRequest,
+          redirect: (_, __) => '/driver/home',
           builder: (_, __) => const DriverCanonicalOfferRequestScreen()),
       GoRoute(
           path: '/driver/canonical-trip',
@@ -246,7 +366,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           builder: (_, __) => const DriverCanonicalTripScreen()),
       GoRoute(
           path: '/driver/completed',
-          builder: (_, state) => DriverCompletionStatusScreen(
+          builder: (_, state) => DriverHeritageCashScreen(
                 tripId: state.uri.queryParameters['trip'] ?? '',
               )),
     ],

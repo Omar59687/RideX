@@ -13,26 +13,36 @@ class RiderReceiptPanel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
+    final isArabic = Localizations.maybeLocaleOf(context)?.languageCode == 'ar';
     final receipt = switch (state) {
       RiderReceiptVerified(:final receipt) => receipt,
       _ => null,
     };
     final message = switch (state) {
-      RiderReceiptUnavailable() => 'Receipt verification is unavailable.',
-      RiderReceiptLoading() => 'Checking canonical receipt evidence.',
-      RiderReceiptUnknown() =>
-        'Receipt outcome is unknown. Recheck verified evidence.',
-      RiderReceiptNotIssued() =>
-        'No receipt was returned by the canonical receipt read.',
-      RiderReceiptReadError() => 'Receipt could not be verified.',
-      RiderReceiptVerified() => 'Verified receipt is available.',
+      RiderReceiptUnavailable() => isArabic
+          ? 'التحقق من الإيصال غير متاح.'
+          : 'Receipt verification is unavailable.',
+      RiderReceiptLoading() => isArabic
+          ? 'جارٍ التحقق من سجل الإيصال المعتمد.'
+          : 'Checking canonical receipt evidence.',
+      RiderReceiptUnknown() => isArabic
+          ? 'حالة الإيصال غير معروفة. أعد التحقق من السجل المعتمد.'
+          : 'Receipt outcome is unknown. Recheck verified evidence.',
+      RiderReceiptNotIssued() => isArabic
+          ? 'لم يصدر إيصال في سجل الدفع المعتمد.'
+          : 'No receipt was returned by the canonical receipt read.',
+      RiderReceiptReadError() =>
+        isArabic ? 'تعذر التحقق من الإيصال.' : 'Receipt could not be verified.',
+      RiderReceiptVerified() => isArabic
+          ? 'يتوفر إيصال معتمد لهذه الرحلة.'
+          : 'Verified receipt is available.',
     };
     final canRecheck = onRecheck != null &&
         (state is RiderReceiptReadError || state is RiderReceiptUnknown);
 
     return Semantics(
       liveRegion: true,
-      label: 'Receipt status. $message',
+      label: isArabic ? 'حالة الإيصال. $message' : 'Receipt status. $message',
       child: Card(
         child: Padding(
           padding: const EdgeInsets.all(16),
@@ -44,10 +54,10 @@ class RiderReceiptPanel extends StatelessWidget {
                 children: [
                   Icon(Icons.receipt_long_outlined, color: colors.primary),
                   const SizedBox(width: 12),
-                  const Expanded(
+                  Expanded(
                     child: Text(
-                      'Receipt',
-                      style: TextStyle(fontWeight: FontWeight.bold),
+                      isArabic ? 'الإيصال' : 'Receipt',
+                      style: const TextStyle(fontWeight: FontWeight.bold),
                     ),
                   ),
                 ],
@@ -61,7 +71,9 @@ class RiderReceiptPanel extends StatelessWidget {
               if (receipt != null) ...[
                 const SizedBox(height: 8),
                 Text(
-                  'Receipt: ${receipt.receiptNumber}',
+                  isArabic
+                      ? 'رقم الإيصال: ${receipt.receiptNumber}'
+                      : 'Receipt: ${receipt.receiptNumber}',
                   key: const ValueKey('rider-verified-receipt-number'),
                 ),
               ],
@@ -70,7 +82,9 @@ class RiderReceiptPanel extends StatelessWidget {
                 TextButton(
                   key: const ValueKey('rider-receipt-recheck'),
                   onPressed: onRecheck,
-                  child: const Text('Recheck receipt'),
+                  child: Text(
+                    isArabic ? 'إعادة التحقق من الإيصال' : 'Recheck receipt',
+                  ),
                 ),
               ],
             ],

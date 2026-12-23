@@ -201,7 +201,7 @@ void main() {
     final read = Completer<DriverFlowSnapshot>();
     fake.nextRead = read.future;
     await mount(tester, fake);
-    expect(find.text('Loading availability?'), findsOneWidget);
+    expect(find.text('Loading availability…'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
     read.complete(availabilitySnapshot(revision: 9, version: 9));
     await tester.pump();

@@ -164,7 +164,6 @@ values
   ('00000000-0000-0000-0000-000000000000', 'd1000000-0000-0000-0000-000000000011', 'authenticated', 'authenticated', 'hardening-driver@example.com', '', now(), '{"provider":"email","providers":["email"]}', '{"display_name":"Hardening Driver"}', now(), now(), '', '', '', ''),
   ('00000000-0000-0000-0000-000000000000', 'd1000000-0000-0000-0000-000000000020', 'authenticated', 'authenticated', 'hardening-admin@example.com', '', now(), '{"provider":"email","providers":["email"]}', '{"display_name":"Hardening Admin"}', now(), now(), '', '', '', ''),
   ('00000000-0000-0000-0000-000000000000', 'd1000000-0000-0000-0000-000000000030', 'authenticated', 'authenticated', 'hardening-blocked@example.com', '', now(), '{"provider":"email","providers":["email"]}', '{"display_name":"Hardening Blocked"}', now(), now(), '', '', '', '');
-create table auth.sessions(id uuid primary key,user_id uuid not null,not_after timestamptz);
 insert into auth.sessions(id,user_id) values
  ('d1000000-0000-0000-0000-000000000101','d1000000-0000-0000-0000-000000000001'),
  ('d1000000-0000-0000-0000-000000000102','d1000000-0000-0000-0000-000000000002'),

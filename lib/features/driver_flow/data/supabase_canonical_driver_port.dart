@@ -1,15 +1,18 @@
 import 'package:ridex/core/models/driver_authority.dart';
+import 'package:ridex/core/models/driver_availability.dart';
 import 'package:ridex/core/models/driver_trip_completion.dart';
 import 'package:ridex/core/services/supabase/auth_service.dart';
 import 'package:ridex/core/services/supabase/supabase_initialization_provenance.dart';
 import 'canonical_driver_repository.dart';
 import 'canonical_driver_offer_discovery_port.dart';
+import 'driver_trip_journey_port.dart';
+import '../domain/driver_flow_contract.dart';
 
 /// Unmounted normal-user SDK adapter. Reuses application provenance, approved
 /// backend identity and AuthService's single-client/epoch binding. Never creates
 /// an SDK client, signs in, handles credentials or calls service-only matching.
 final class SupabaseCanonicalDriverPort
-    implements CanonicalDriverPort, CanonicalDriverOfferDiscoveryPort {
+    implements DriverHomePort, DriverTripJourneyPort {
   SupabaseCanonicalDriverPort._(
       this._access, this._binding, this._clientIdentity,
       {required bool ownsBinding})
@@ -58,6 +61,7 @@ final class SupabaseCanonicalDriverPort
   Object? get sessionIdentity =>
       _disposed ? null : _access.client?.auth.currentSession;
 
+  @override
   Future<void> dispose() async {
     _disposed = true;
     if (_ownsBinding) await _binding.dispose();
@@ -162,6 +166,83 @@ final class SupabaseCanonicalDriverPort
   Future<Map<String, Object?>?> readTripForBooking(String bookingId) =>
       _read('trips', _tripColumns, 'booking_request_id', bookingId);
 
+  @override
+  Future<DriverOfferDetails?> readOfferDetails(
+      CanonicalDriverOffer offer) async {
+    if (offer.driverId != currentOwner.driverId) return null;
+    final booking = await readBooking(offer.bookingId);
+    final context = OfferContext.fromBooking(offer, booking);
+    if (context?.pickup == null ||
+        context?.destination == null ||
+        context?.pickupPoint == null ||
+        context?.destinationPoint == null ||
+        context?.fareFils == null) {
+      return null;
+    }
+    return DriverOfferDetails(
+      pickup: context!.pickup!,
+      destination: context.destination!,
+      pickupPoint: context.pickupPoint!,
+      destinationPoint: context.destinationPoint!,
+      fareFils: context.fareFils!,
+    );
+  }
+
+  @override
+  Future<void> setAvailability(
+    DriverFlowAvailability expected,
+    bool online,
+  ) async {
+    final owner = currentOwner;
+    final session = sessionIdentity;
+    _check(owner, session);
+    if (expected.state == DriverAvailabilityState.reserved ||
+        expected.state == DriverAvailabilityState.onTrip ||
+        (online && expected.vehicleId == null)) {
+      throw StateError('Availability cannot be changed in this state.');
+    }
+    try {
+      await _access.client!.rpc('driver_set_availability', params: {
+        'requested_state': online ? 'available' : 'offline',
+        'requested_vehicle_id': online ? expected.vehicleId : null,
+        'expected_version': expected.version,
+      }).timeout(const Duration(seconds: 12));
+      _check(owner, session);
+    } on Object {
+      _check(owner, session);
+      throw StateError('Availability update is unconfirmed.');
+    }
+  }
+
+  @override
+  Future<DriverJourneyDetails?> readJourney(CanonicalDriverTrip trip) async {
+    if (trip.driverId != currentOwner.driverId) return null;
+    final row = await readTrip(trip.id);
+    if (row == null || row['version'] != trip.version) return null;
+    return DriverJourneyDetails(
+      pickup:
+          DriverJourneyPlace(trip.pickupLabel ?? 'Pickup', trip.pickupPoint),
+      destination: DriverJourneyPlace(
+        trip.destinationLabel ?? 'Destination',
+        trip.destinationPoint,
+      ),
+      stops: trip.stops
+          .map((stop) => DriverJourneyPlace(
+                stop.label ?? 'Stop ${stop.sequence}',
+                stop.point,
+              ))
+          .toList(growable: false),
+    );
+  }
+
+  @override
+  Future<Map<String, Object?>?> readJourneyVehicle(String vehicleId) async {
+    if (vehicleId.isEmpty || vehicleId.length > 128) return null;
+    final row = await _read(
+        'vehicles', 'id,make,model,color,vehicle_type_code', 'id', vehicleId);
+    return row == null ? null : Map<String, Object?>.from(row);
+  }
+
   Future<Map<String, Object?>?> _read(
     String table,
     String columns, [
@@ -212,6 +293,7 @@ final class SupabaseCanonicalDriverPort
 
   /// Only intermediate Cash Trip actions are exposed here. Completion keeps
   /// using the separate coordinator and its durable command journal.
+  @override
   Future<void> advanceCashTrip(CanonicalDriverTrip trip,
       DriverTripLifecycleStatus next, String key) async {
     if (trip.driverId != currentOwner.driverId ||

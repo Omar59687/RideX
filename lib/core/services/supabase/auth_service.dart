@@ -106,6 +106,13 @@ class AuthService {
         ));
   }
 
+  Future<void> resetPasswordForEmail(String email) {
+    if (_epochs.isDisposed || _client.isDisposingOrDisposed) {
+      throw const AuthException('Password recovery is unavailable.');
+    }
+    return _client.auth.resetPasswordForEmail(email.trim());
+  }
+
   Future<AuthResponse> _authenticate(
       Future<AuthResponse> Function() run) async {
     final ticket = _epochs.beginAuthentication();

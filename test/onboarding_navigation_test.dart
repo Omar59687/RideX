@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ridex/app/theme/app_theme.dart';
+import 'package:ridex/features/auth/presentation/screens/welcome_screen.dart';
+import 'package:ridex/features/onboarding/data/onboarding_preferences.dart';
 import 'package:ridex/features/onboarding/presentation/screens/onboarding_screen.dart';
 
 import 'helpers/test_app.dart';
@@ -40,9 +43,12 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('onboarding Continue opens the shared sign-in flow',
+  testWidgets('onboarding Continue opens Welcome and persists completion',
       (tester) async {
-    await tester.pumpWidget(buildTestApp());
+    final prefs = InMemoryOnboardingPreferences();
+    await tester.pumpWidget(buildTestApp(overrides: [
+      onboardingPreferencesProvider.overrideWithValue(prefs),
+    ]));
     await tester.pump(const Duration(milliseconds: 950));
     await tester.pumpAndSettle();
 
@@ -52,33 +58,58 @@ void main() {
 
     await tester.tap(find.text('Next'));
     await tester.pumpAndSettle();
-    expect(find.text('Built for reliable rides'), findsOneWidget);
+    expect(find.text('Built for reliable demos'), findsOneWidget);
 
     await tester.tap(find.text('Continue'));
     await tester.pumpAndSettle();
-    expect(find.text('Welcome back'), findsOneWidget);
+    expect(find.byType(WelcomeScreen), findsOneWidget);
+    expect(await prefs.isCompleted(), isTrue);
   });
 
-  testWidgets('onboarding Skip opens the shared sign-in flow', (tester) async {
-    await tester.pumpWidget(buildTestApp());
+  testWidgets('onboarding Skip opens Welcome and persists completion',
+      (tester) async {
+    final prefs = InMemoryOnboardingPreferences();
+    await tester.pumpWidget(buildTestApp(overrides: [
+      onboardingPreferencesProvider.overrideWithValue(prefs),
+    ]));
     await tester.pump(const Duration(milliseconds: 950));
     await tester.pumpAndSettle();
 
     await tester.tap(find.text('Skip'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Welcome back'), findsOneWidget);
+    expect(find.byType(WelcomeScreen), findsOneWidget);
+    expect(await prefs.isCompleted(), isTrue);
+  });
+
+  testWidgets('returning unauthenticated user skips onboarding to Welcome',
+      (tester) async {
+    final prefs = InMemoryOnboardingPreferences(initialCompleted: true);
+    await tester.pumpWidget(buildTestApp(overrides: [
+      onboardingPreferencesProvider.overrideWithValue(prefs),
+    ]));
+    await tester.pump(const Duration(milliseconds: 950));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(WelcomeScreen), findsOneWidget);
+    expect(find.byType(OnboardingScreen), findsNothing);
   });
 }
 
 Widget _onboardingAtHeight(double height) {
-  return MaterialApp(
-    theme: AppTheme.light(),
-    home: Center(
-      child: SizedBox(
-        width: 800,
-        height: height,
-        child: const OnboardingScreen(),
+  return ProviderScope(
+    overrides: [
+      onboardingPreferencesProvider
+          .overrideWithValue(InMemoryOnboardingPreferences()),
+    ],
+    child: MaterialApp(
+      theme: AppTheme.light(),
+      home: Center(
+        child: SizedBox(
+          width: 800,
+          height: height,
+          child: const OnboardingScreen(),
+        ),
       ),
     ),
   );

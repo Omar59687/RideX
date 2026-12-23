@@ -1,4 +1,5 @@
 import 'package:ridex/core/models/driver_trip_completion.dart';
+import 'package:ridex/core/models/fare_quote.dart';
 import 'package:ridex/core/models/payment_method.dart';
 import 'package:ridex/core/models/ride_role.dart';
 import 'package:ridex/core/models/session_status.dart';
@@ -86,7 +87,61 @@ final class SupabaseRiderHistorySummaryRepository
             tripId: rows.last.tripId,
           )
         : null;
-    return RiderHistorySummaryPage(rows: rows, nextCursor: next);
+    final enriched = await _enrichPageFromParticipantTrips(rows);
+    return RiderHistorySummaryPage(rows: enriched, nextCursor: next);
+  }
+
+  /// Best-effort participant-RLS enrichment for list rows using existing
+  /// `trips_participant_select` RLS so real addresses and fares appear on
+  /// Activity without modifying `user_trip_history_v1` or fabricating data.
+  Future<List<RiderHistorySummary>> _enrichPageFromParticipantTrips(
+    List<RiderHistorySummary> rows,
+  ) async {
+    if (rows.isEmpty || !_authorized) return rows;
+    try {
+      final tripIds = rows.map((r) => r.tripId).toList(growable: false);
+      final dynamic tripRows = await client
+          .from('trips')
+          .select(
+            'id,rider_id,pickup,destination,current_fare_fils,currency,completed_at,terminated_at',
+          )
+          .inFilter('id', tripIds)
+          .eq('rider_id', riderId)
+          .timeout(_timeout);
+      if (!_authorized || tripRows is! List) return rows;
+      final byId = <String, Map<String, Object?>>{};
+      for (final raw in tripRows) {
+        if (raw is! Map) continue;
+        final map = Map<String, Object?>.from(raw);
+        final id = map['id'];
+        if (id is String && map['rider_id'] == riderId) {
+          byId[id] = map;
+        }
+      }
+      if (byId.isEmpty) return rows;
+      return rows.map((row) {
+        final extra = byId[row.tripId];
+        if (extra == null) return row;
+        return RiderHistorySummary(
+          tripId: row.tripId,
+          version: row.version,
+          status: row.status,
+          createdAt: row.createdAt,
+          paymentId: row.paymentId,
+          paymentVersion: row.paymentVersion,
+          paymentMethod: row.paymentMethod,
+          pickupLabel: _locationLabel(extra['pickup']) ?? row.pickupLabel,
+          destinationLabel:
+              _locationLabel(extra['destination']) ?? row.destinationLabel,
+          fareFils: _nonNegativeIntOrNull(extra['current_fare_fils']),
+          currency: _nonEmptyStringOrNull(extra['currency']),
+          completedAt: _optionalTimestamp(extra['completed_at']) ??
+              _optionalTimestamp(extra['terminated_at']),
+        );
+      }).toList(growable: false);
+    } on Object {
+      return rows;
+    }
   }
 
   @override
@@ -98,7 +153,10 @@ final class SupabaseRiderHistorySummaryRepository
     final row = await client
         .from('trips')
         .select(
-            'id,rider_id,version,status,created_at,payment_method,pickup,destination')
+          'id,rider_id,version,status,created_at,payment_method,pickup,destination,'
+          'route_distance_meters,route_duration_seconds,current_fare_fils,currency,'
+          'completed_at,terminated_at,fare_quote_id',
+        )
         .eq('id', tripId)
         .eq('rider_id', riderId)
         .maybeSingle()
@@ -109,6 +167,18 @@ final class SupabaseRiderHistorySummaryRepository
     if (row['id'] != tripId || row['rider_id'] != riderId) {
       throw const FormatException('Trip ownership mismatch.');
     }
+
+    // Participant-RLS read of ordered intermediate stops (`public.trip_stops`).
+    final stopLabels = await _readTripStopLabels(tripId);
+
+    // Participant-RLS read of locked quote (`public.fare_quotes`) for vehicle
+    // category and authoritative itemized fare breakdown.
+    final fareQuoteId = row['fare_quote_id'];
+    final quoteMeta = fareQuoteId is String && isCanonicalTripId(fareQuoteId)
+        ? await _readQuoteMetadata(fareQuoteId)
+        : null;
+    if (!_authorized) throw const RiderHistorySummarySessionChanged();
+
     return RiderHistorySummary(
       tripId: tripId,
       version: _positiveInt(row['version']),
@@ -119,7 +189,70 @@ final class SupabaseRiderHistorySummaryRepository
       paymentMethod: _method(row['payment_method']),
       pickupLabel: _locationLabel(row['pickup']),
       destinationLabel: _locationLabel(row['destination']),
+      fareFils: _nonNegativeIntOrNull(row['current_fare_fils']),
+      currency: _nonEmptyStringOrNull(row['currency']),
+      routeDistanceMeters: _nonNegativeIntOrNull(row['route_distance_meters']),
+      routeDurationSeconds:
+          _nonNegativeIntOrNull(row['route_duration_seconds']),
+      completedAt: _optionalTimestamp(row['completed_at']) ??
+          _optionalTimestamp(row['terminated_at']),
+      vehicleTypeCode: quoteMeta?.vehicleTypeCode,
+      stopLabels: stopLabels,
+      fareBreakdown: quoteMeta?.breakdown,
     );
+  }
+
+  Future<List<String>> _readTripStopLabels(String tripId) async {
+    try {
+      final dynamic rows = await client
+          .from('trip_stops')
+          .select('sequence,label,location')
+          .eq('trip_id', tripId)
+          .order('sequence', ascending: true)
+          .timeout(_timeout);
+      if (!_authorized || rows is! List) return const [];
+      final labels = <String>[];
+      for (final raw in rows) {
+        if (raw is! Map) continue;
+        final label = _nonEmptyStringOrNull(raw['label']) ??
+            _locationLabel(raw['location']);
+        if (label != null) labels.add(label);
+      }
+      return labels;
+    } on Object {
+      return const [];
+    }
+  }
+
+  Future<({String? vehicleTypeCode, FareBreakdown? breakdown})?>
+      _readQuoteMetadata(String fareQuoteId) async {
+    try {
+      final row = await client
+          .from('fare_quotes')
+          .select('id,rider_id,vehicle_type_code,breakdown')
+          .eq('id', fareQuoteId)
+          .eq('rider_id', riderId)
+          .maybeSingle()
+          .timeout(_timeout);
+      if (!_authorized || row == null || row['rider_id'] != riderId) {
+        return null;
+      }
+      final vehicleTypeCode = _nonEmptyStringOrNull(row['vehicle_type_code']);
+      FareBreakdown? breakdown;
+      final rawBreakdown = row['breakdown'];
+      if (rawBreakdown is Map) {
+        try {
+          breakdown = FareBreakdown.fromJson(
+            rawBreakdown.map((k, v) => MapEntry(k.toString(), v)),
+          );
+        } on Object {
+          breakdown = null;
+        }
+      }
+      return (vehicleTypeCode: vehicleTypeCode, breakdown: breakdown);
+    } on Object {
+      return null;
+    }
   }
 
   Future<void> _verifyProfile() async {
@@ -204,6 +337,24 @@ DateTime _timestamp(Object? value) {
     throw const FormatException('Invalid history time.');
   }
   return parsed;
+}
+
+DateTime? _optionalTimestamp(Object? value) {
+  if (value is! String) return null;
+  final parsed = DateTime.tryParse(value);
+  return parsed?.toUtc();
+}
+
+int? _nonNegativeIntOrNull(Object? value) {
+  if (value is! int || value < 0 || value > 2147483647) return null;
+  return value;
+}
+
+String? _nonEmptyStringOrNull(Object? value) {
+  if (value is! String) return null;
+  final trimmed = value.trim();
+  if (trimmed.isEmpty || trimmed.length > 200) return null;
+  return trimmed;
 }
 
 DriverTripLifecycleStatus _status(Object? value) {

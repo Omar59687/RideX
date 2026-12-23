@@ -5,6 +5,7 @@ import 'package:ridex/core/models/session_status.dart';
 import 'package:ridex/core/models/payment_method.dart';
 import 'package:ridex/core/providers/session_providers.dart';
 import 'package:ridex/features/history/data/driver_trip_history_contract.dart';
+import 'package:ridex/features/history/data/driver_cash_records.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 /// Read-only Driver history adapter using the existing participant RLS
@@ -12,7 +13,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 /// Only Trip fare snapshots and payment method are exposed. Payments, receipts
 /// and Rider data remain outside this Driver history contract.
 final class SupabaseDriverTripHistoryRepository
-    implements DriverTripHistoryReader {
+    implements DriverTripHistoryReader, DriverCashRecordsReader {
   SupabaseDriverTripHistoryRepository({
     required this.client,
     required this.driverId,
@@ -21,7 +22,7 @@ final class SupabaseDriverTripHistoryRepository
   }) : _sdkSession = client.auth.currentSession;
 
   static const _tripColumns =
-      'id,driver_id,version,status,created_at,updated_at,pickup,destination,payment_method,original_fare_fils,current_fare_fils';
+      'id,driver_id,version,status,created_at,updated_at,completed_at,pickup,destination,payment_method,original_fare_fils,current_fare_fils';
   static const _maxPageSize = 50;
   static const _timeout = Duration(seconds: 15);
 
@@ -247,6 +248,97 @@ final class SupabaseDriverTripHistoryRepository
       if (!_authorized) _fail(DriverTripHistoryFailure.staleSession);
       _fail(DriverTripHistoryFailure.unavailable);
     }
+  }
+
+  @override
+  Future<DriverCashReceipt?> readCashReceipt(String tripId) async {
+    if (!isCanonicalTripId(tripId)) {
+      _fail(DriverTripHistoryFailure.invalidResponse);
+    }
+    await _verifyProfile();
+    DriverTripHistoryTrip? trip;
+    try {
+      trip = await readExactTrip(tripId);
+    } on DriverTripHistoryException catch (error) {
+      if (error.failure == DriverTripHistoryFailure.unauthorized) return null;
+      rethrow;
+    }
+    if (trip == null ||
+        trip.status != DriverTripLifecycleStatus.completed ||
+        trip.paymentMethod != PaymentMethod.cash) {
+      return null;
+    }
+    final rows = await _read(() => client.rpc(
+          'user_trip_receipt_summary',
+          params: {'target_trip_id': tripId},
+        ));
+    if (rows is! List || rows.length != 1 || rows.single is! Map) {
+      _fail(DriverTripHistoryFailure.invalidResponse);
+    }
+    final row = Map<String, dynamic>.from(rows.single as Map);
+    final amount = row['amount_paid_fils'];
+    final issuedAt = _timestamp(row['issued_at']);
+    final number = row['receipt_number'];
+    if (row['trip_id'] != tripId ||
+        row['payment_method'] != 'cash' ||
+        row['currency'] != 'JOD' ||
+        amount is! int ||
+        amount < 0 ||
+        number is! String ||
+        number.isEmpty ||
+        number.length > 64) {
+      _fail(DriverTripHistoryFailure.invalidResponse);
+    }
+    return DriverCashReceipt(
+      tripId: tripId,
+      number: number,
+      amountFils: amount,
+      issuedAt: issuedAt,
+    );
+  }
+
+  @override
+  Future<List<DriverCompletedCashTrip>> readCompletedCashPage(
+    DriverEarningsWindow window, {
+    String? afterTripId,
+  }) async {
+    if (afterTripId != null && !isCanonicalTripId(afterTripId)) {
+      _fail(DriverTripHistoryFailure.invalidResponse);
+    }
+    await _verifyProfile();
+    return _read(() async {
+      dynamic query = client
+          .from('trips')
+          .select(_tripColumns)
+          .eq('driver_id', driverId)
+          .eq('status', 'completed')
+          .eq('payment_method', 'cash')
+          .gte('completed_at', window.start.toIso8601String())
+          .lte('completed_at', window.asOf.toIso8601String());
+      if (afterTripId != null) query = query.gt('id', afterTripId);
+      final rows = await query
+          .order('id', ascending: true)
+          .limit(driverCashPageSize + 1);
+      if (rows is! List || rows.length > driverCashPageSize + 1) {
+        _fail(DriverTripHistoryFailure.invalidResponse);
+      }
+      final result = <DriverCompletedCashTrip>[];
+      for (final value in rows) {
+        if (value is! Map) _fail(DriverTripHistoryFailure.invalidResponse);
+        final trip = _parseTrip(value);
+        final completedAt = _timestamp(value['completed_at']);
+        if (trip.status != DriverTripLifecycleStatus.completed ||
+            trip.paymentMethod != PaymentMethod.cash ||
+            completedAt.isBefore(window.start) ||
+            completedAt.isAfter(window.asOf) ||
+            trip.driverId != driverId ||
+            (afterTripId != null && trip.tripId.compareTo(afterTripId) <= 0)) {
+          _fail(DriverTripHistoryFailure.invalidResponse);
+        }
+        result.add(DriverCompletedCashTrip(trip, completedAt));
+      }
+      return result;
+    });
   }
 
   DriverTripHistoryTrip _parseTrip(Object? value) {

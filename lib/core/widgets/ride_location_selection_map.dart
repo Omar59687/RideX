@@ -16,6 +16,9 @@ class RideLocationSelectionMap extends ConsumerWidget {
     required this.onPointSelected,
     this.routeGeometry = const [],
     this.height = 280,
+    this.borderRadius = 20,
+    this.fallbackBuilder,
+    this.showUnavailableBanner = true,
   });
 
   final LocationEndpoint activeEndpoint;
@@ -25,6 +28,9 @@ class RideLocationSelectionMap extends ConsumerWidget {
   final List<LocationPoint> routeGeometry;
   final ValueChanged<LocationPoint> onPointSelected;
   final double height;
+  final double borderRadius;
+  final WidgetBuilder? fallbackBuilder;
+  final bool showUnavailableBanner;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -34,7 +40,7 @@ class RideLocationSelectionMap extends ConsumerWidget {
     return SizedBox(
       height: height,
       child: ClipRRect(
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(borderRadius),
         child: mapAvailable
             ? ref.watch(locationSelectionMapBuilderProvider)(
                 context,
@@ -48,24 +54,44 @@ class RideLocationSelectionMap extends ConsumerWidget {
             : Stack(
                 fit: StackFit.expand,
                 children: [
-                  const MapPlaceholder(
-                    semanticLabel: 'Map unavailable for manual pin selection',
-                  ),
-                  ColoredBox(
-                    color: Theme.of(context)
-                        .colorScheme
-                        .surface
-                        .withValues(alpha: .9),
-                    child: const Center(
-                      child: Padding(
-                        padding: EdgeInsets.all(24),
-                        child: Text(
-                          'Map selection is unavailable. Search still works.',
-                          textAlign: TextAlign.center,
+                  if (fallbackBuilder != null)
+                    fallbackBuilder!(context)
+                  else
+                    const MapPlaceholder(
+                      semanticLabel: 'Map unavailable for manual pin selection',
+                    ),
+                  if (showUnavailableBanner)
+                    PositionedDirectional(
+                      start: 12,
+                      bottom: 12,
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: Theme.of(context)
+                              .colorScheme
+                              .surface
+                              .withValues(alpha: .94),
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(
+                            color: Theme.of(context).colorScheme.outline,
+                          ),
+                        ),
+                        child: const Padding(
+                          padding:
+                              EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(Icons.info_outline_rounded, size: 14),
+                              SizedBox(width: 6),
+                              Text(
+                                'Map unavailable · Search still works',
+                                style: TextStyle(fontSize: 11),
+                              ),
+                            ],
+                          ),
                         ),
                       ),
                     ),
-                  ),
                 ],
               ),
       ),

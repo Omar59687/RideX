@@ -16,7 +16,6 @@ values
   ('00000000-0000-0000-0000-000000000000', 'f9000000-0000-0000-0000-000000000002', 'authenticated', 'authenticated', 'driver-019@example.com', '', now(), '{}', '{"display_name":"Driver"}', now(), now(), '', '', '', ''),
   ('00000000-0000-0000-0000-000000000000', 'f9000000-0000-0000-0000-000000000003', 'authenticated', 'authenticated', 'admin-019@example.com', '', now(), '{}', '{"display_name":"Admin"}', now(), now(), '', '', '', ''),
   ('00000000-0000-0000-0000-000000000000', 'f9000000-0000-0000-0000-000000000004', 'authenticated', 'authenticated', 'blocked-019@example.com', '', now(), '{}', '{"display_name":"Blocked"}', now(), now(), '', '', '', '');
-create table auth.sessions(id uuid primary key, user_id uuid not null, not_after timestamptz);
 insert into auth.sessions(id,user_id) values
  ('f9000000-0000-0000-0000-000000000101','f9000000-0000-0000-0000-000000000001'),
  ('f9000000-0000-0000-0000-000000000102','f9000000-0000-0000-0000-000000000002'),

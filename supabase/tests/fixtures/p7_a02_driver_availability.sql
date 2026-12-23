@@ -1,4 +1,4 @@
--- Synthetic actors only. Run in a fresh disposable local database.
+﻿-- Synthetic actors only. Run in a fresh disposable local database.
 insert into auth.users (instance_id,id,aud,role,email,encrypted_password,email_confirmed_at,
  raw_app_meta_data,raw_user_meta_data,created_at,updated_at,
  confirmation_token,email_change,email_change_token_new,recovery_token)
@@ -9,9 +9,6 @@ select '00000000-0000-0000-0000-000000000000',
  now(),now(),'','','','' from generate_series(1,7) n;
 -- The later P9 Admin wrappers require a live Auth session as well as JWT
 -- identity. Give each synthetic actor a deterministic disposable session.
-create table if not exists auth.sessions(
- id uuid primary key, user_id uuid not null, not_after timestamptz
-);
 insert into auth.sessions(id,user_id)
 select id,id from auth.users where id::text like 'a7020000-%';
 update public.users set role='driver' where id in (

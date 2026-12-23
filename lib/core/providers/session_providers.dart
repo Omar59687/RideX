@@ -14,6 +14,7 @@ import 'package:ridex/core/models/pending_fare_lock.dart';
 import 'package:ridex/core/models/fare_lock_recovery.dart';
 import 'package:ridex/core/models/fare_quote.dart';
 import 'package:ridex/core/models/payment_method.dart';
+import 'package:ridex/core/repositories/auth_repository.dart';
 import 'package:ridex/core/repositories/fare_repository.dart';
 import 'package:ridex/core/models/ride_role.dart';
 import 'package:ridex/core/models/session_status.dart';
@@ -210,6 +211,7 @@ class SessionController extends Notifier<SessionState> {
     required String name,
     required String email,
     required String password,
+    String? phone,
   }) async {
     if (_disposed || _signingOut != null) {
       return 'Authentication is unavailable.';
@@ -224,6 +226,7 @@ class SessionController extends Notifier<SessionState> {
             name: name,
             email: email,
             password: password,
+            phone: phone,
           );
       _publish(generation, SessionState.fromUser(user));
       return null;
@@ -245,28 +248,64 @@ class SessionController extends Notifier<SessionState> {
     }
   }
 
+  Future<String?> requestPasswordReset({required String email}) async {
+    if (_disposed) return 'Password recovery is unavailable.';
+    final repository = ref.read(authRepositoryProvider);
+    if (repository is! PasswordRecoveryRepository) {
+      return 'Password recovery is not supported in this configuration.';
+    }
+    try {
+      await (repository as PasswordRecoveryRepository)
+          .resetPasswordForEmail(email: email.trim());
+      return null;
+    } on AuthException catch (error) {
+      return error.message;
+    } catch (_) {
+      return 'Unable to send a password reset link right now.';
+    }
+  }
+
   Future<void> signOut() {
     if (_disposed) return Future<void>.value();
-    ref.read(authServiceProvider)?.revokeSession();
-    _generation++;
+    final pending = _signingOut;
+    if (pending != null) return pending;
+    final auth = ref.read(authServiceProvider);
+    final sdkSession = auth?.currentSession;
+    auth?.revokeSession();
+    final generation = ++_generation;
     _loggedOut = true;
     _authenticating = false;
     state = const SessionState.unauthenticated();
-    return _signingOut ??= _finishSignOut();
+    final closingState = state;
+    return _signingOut = _finishSignOut(
+      () =>
+          !_disposed &&
+          generation == _generation &&
+          identical(state, closingState) &&
+          identical(ref.read(authServiceProvider), auth) &&
+          identical(auth?.currentSession, sdkSession),
+      () =>
+          !_disposed &&
+          generation == _generation &&
+          identical(state, closingState),
+    );
   }
 
-  Future<void> _finishSignOut() async {
+  Future<void> _finishSignOut(
+    bool Function() ownsTransportBeforeLogout,
+    bool Function() ownsAppState,
+  ) async {
     final tracking = ref.read(driverTrackingControllerProvider.notifier);
     final repository = ref.read(authRepositoryProvider);
     try {
       try {
         await tracking.stopForSignOut();
       } finally {
-        await repository.signOut();
+        if (ownsTransportBeforeLogout()) await repository.signOut();
       }
     } finally {
       _signingOut = null;
-      if (!_disposed) _clearSessionState();
+      if (ownsAppState()) _clearSessionState();
     }
   }
 
@@ -280,7 +319,6 @@ class SessionController extends Notifier<SessionState> {
     ref.read(pendingFareLockControllerProvider.notifier).clearMemory();
     ref.invalidate(activeTripControllerProvider);
     ref.invalidate(notificationsControllerProvider);
-    ref.invalidate(notificationPreferencesProvider);
     ref.invalidate(driverOnlineProvider);
     state = const SessionState.unauthenticated();
   }
@@ -1350,26 +1388,6 @@ class NotificationsController extends Notifier<List<AppNotification>> {
   }
 }
 
-class NotificationPreferences {
-  const NotificationPreferences({
-    this.push = true,
-    this.sms = true,
-    this.email = false,
-  });
-
-  final bool push;
-  final bool sms;
-  final bool email;
-
-  NotificationPreferences copyWith({bool? push, bool? sms, bool? email}) {
-    return NotificationPreferences(
-      push: push ?? this.push,
-      sms: sms ?? this.sms,
-      email: email ?? this.email,
-    );
-  }
-}
-
 final sessionControllerProvider =
     NotifierProvider<SessionController, SessionState>(SessionController.new);
 final bookingControllerProvider =
@@ -1400,9 +1418,6 @@ final activeTripControllerProvider =
 final notificationsControllerProvider =
     NotifierProvider<NotificationsController, List<AppNotification>>(
   NotificationsController.new,
-);
-final notificationPreferencesProvider = StateProvider<NotificationPreferences>(
-  (ref) => const NotificationPreferences(),
 );
 final driverOnlineProvider = StateProvider<bool>((ref) => true);
 

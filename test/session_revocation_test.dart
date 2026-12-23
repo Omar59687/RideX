@@ -40,6 +40,10 @@ class _Tracking extends DriverTrackingController {
   }
 }
 
+class _ReplaceableSessionController extends SessionController {
+  void replaceWith(AppUser user) => state = SessionState.fromUser(user);
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   late ProviderContainer container;
@@ -53,6 +57,7 @@ void main() {
     tracking = _Tracking();
     container = ProviderContainer(overrides: [
       authServiceProvider.overrideWithValue(null),
+      sessionControllerProvider.overrideWith(_ReplaceableSessionController.new),
       authRepositoryProvider.overrideWithValue(auth),
       driverTrackingControllerProvider.overrideWith(() => tracking),
     ]);
@@ -129,6 +134,17 @@ void main() {
     });
   }
 
+  test('stale logout cleanup cannot clear a replacement session', () async {
+    final replaceable = controller as _ReplaceableSessionController;
+    replaceable.replaceWith(MockData.demoDriver);
+    final logout = controller.signOut();
+    replaceable.replaceWith(MockData.demoRider);
+    tracking.gate.complete();
+    await logout;
+    expect(auth.logouts, 0);
+    expect(container.read(sessionControllerProvider).user, MockData.demoRider);
+  });
+
   test('stream errors revoke pending restoration and expose no raw detail',
       () async {
     final gate = Completer<AppUser?>();
@@ -168,6 +184,7 @@ void main() {
     auth.restore = () async => MockData.demoRider;
     container = ProviderContainer(overrides: [
       authServiceProvider.overrideWithValue(null),
+      sessionControllerProvider.overrideWith(_ReplaceableSessionController.new),
       authRepositoryProvider.overrideWithValue(auth),
     ]);
     await container.read(sessionControllerProvider.notifier).refreshSession();

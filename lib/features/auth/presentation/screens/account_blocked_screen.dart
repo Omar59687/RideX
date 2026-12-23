@@ -13,6 +13,7 @@ class AccountBlockedScreen extends ConsumerWidget {
     final colors = Theme.of(context).colorScheme;
     return AuthShell(
       showBack: false,
+      useCard: true,
       title: 'Account blocked',
       subtitle: 'This account cannot access RideX right now.',
       child: Column(

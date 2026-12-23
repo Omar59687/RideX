@@ -121,7 +121,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.textContaining('Exact saved pickup'), findsOneWidget);
-    expect(find.textContaining('Trip fare: 4.350 JOD'), findsOneWidget);
+    expect(find.textContaining('Trip fare: 4.35 JOD'), findsOneWidget);
     expect(find.textContaining('Cash'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('driver-history-$_trip')));
     await tester.pumpAndSettle();
@@ -132,8 +132,8 @@ void main() {
     expect(find.text('Exact saved stop'), findsOneWidget);
     expect(find.text('31.96, 35.94'), findsOneWidget);
     expect(find.text('Payment method: Cash'), findsOneWidget);
-    expect(find.text('Locked Trip fare: 4.200 JOD'), findsOneWidget);
-    expect(find.text('Final Trip fare: 4.350 JOD'), findsOneWidget);
+    expect(find.text('Locked Trip fare: 4.20 JOD'), findsOneWidget);
+    expect(find.text('Final Trip fare: 4.35 JOD'), findsOneWidget);
     expect(find.text('Trip fare is not a Driver payout.'), findsOneWidget);
     expect(
         find.text(

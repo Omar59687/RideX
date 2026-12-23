@@ -210,6 +210,7 @@ final profileRepositoryProvider = Provider<ProfileRepository>((ref) {
 });
 
 final currentProfileProvider = FutureProvider.autoDispose<AppUser>((ref) {
+  ref.watch(sessionControllerProvider.select((session) => session.user?.id));
   return ref.watch(profileRepositoryProvider).getCurrentProfile();
 });
 

@@ -1,4 +1,4 @@
-﻿\ir fixtures/r06_card_context.sql
+\ir fixtures/r06_card_context.sql
 select no_plan();
 set search_path=public,extensions;
 select set_config('request.jwt.claims','{"role":"service_role"}',true);

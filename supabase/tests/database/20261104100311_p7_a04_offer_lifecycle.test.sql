@@ -13,7 +13,7 @@ $$;
 create temp table saved_offers as select (pg_temp.make_offer(1,1)).*;
 select is((select count(*) from public.driver_match_offers),1::bigint,'one canonical offer created');
 select is((select state::text from public.driver_availability where driver_id='a7020000-0000-0000-0000-000000000001'),'reserved','offer atomically reserves Driver');
-select is((select expires_at-offered_at from saved_offers),interval '15 seconds','offer lifetime stays fifteen seconds');
+select is((select expires_at-offered_at from saved_offers),interval '45 seconds','offer lifetime stays forty-five seconds');
 select is((pg_temp.make_offer(1,1)).id,(select id from saved_offers),'lost-response retry returns same ID');
 select is((select count(*) from public.audit_records where action='matching.offer_created'),1::bigint,'retry writes no duplicate audit');
 select throws_ok($$select pg_temp.make_offer(1,1,5000)$$,'23505',null,'creation retry cannot alter radius');

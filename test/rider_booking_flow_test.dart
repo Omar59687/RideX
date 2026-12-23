@@ -20,7 +20,7 @@ void main() {
     await tester.ensureVisible(find.text('Where to?'));
     await tester.tap(find.text('Where to?'));
     await tester.pumpAndSettle();
-    expect(find.text('Choose destination'), findsOneWidget);
+    expect(find.text('Plan your ride'), findsOneWidget);
     expect(await tester.binding.handlePopRoute(), isTrue);
     await tester.pumpAndSettle();
     expect(find.byType(RiderHomeScreen), findsOneWidget);
@@ -35,8 +35,8 @@ void main() {
     await tester.pumpAndSettle();
     await _continueAsDemo(tester);
 
-    expect(find.text('Restoring your ride'), findsOneWidget);
-    expect(find.text('Where to?'), findsNothing);
+    expect(find.byType(RiderHomeScreen), findsOneWidget);
+    expect(find.text('Where to?'), findsOneWidget);
     expect(find.text('Demo: Driver found'), findsNothing);
     expect(find.text('Driver found'), findsNothing);
     expect(

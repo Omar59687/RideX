@@ -46,12 +46,13 @@ void main() {
   test('legacy Phase 8 engagement paths retain their existing route policy',
       () {
     final rider = SessionState.fromUser(_user('rider', RideRole.rider));
-    expect(redirectForLocation('/notifications', rider), '/rider/home');
+    // Heritage exposes a shared notifications route to the signed-in role.
+    expect(redirectForLocation('/notifications', rider), isNull);
     expect(redirectForLocation('/rider/searching', rider), '/rider/home');
     expect(redirectForLocation('/rider/trip', rider), '/rider/home');
     final driver = SessionState.fromUser(_user('driver', RideRole.driver));
-    expect(redirectForLocation('/driver/arrival', driver), '/driver/home');
-    expect(redirectForLocation('/driver/trip', driver), '/driver/home');
+    expect(redirectForLocation('/driver/arrival', driver), isNull);
+    expect(redirectForLocation('/driver/trip', driver), isNull);
     expect(redirectForLocation('/rider/rating', rider), '/rider/home');
   });
 

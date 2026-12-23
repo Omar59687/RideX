@@ -11,6 +11,7 @@ import 'package:ridex/core/models/ride_role.dart';
 import 'package:ridex/core/models/session_status.dart';
 import 'package:ridex/core/providers/session_providers.dart';
 import 'package:ridex/core/widgets/app_button.dart';
+import 'package:ridex/features/rider_home/presentation/widgets/heritage_home_tokens.dart';
 
 /// Immutable handoff from the fare screen. Only a persisted, locked fare is
 /// allowed to back this review surface; illustrative demo amounts are never
@@ -191,15 +192,34 @@ class _PaymentMethodScreenState extends ConsumerState<PaymentMethodScreen> {
         authorized && payment == PaymentMethod.cash && !_navigating;
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
+    final palette = HeritageHomePalette.of(context);
+    final isArabic = Localizations.maybeLocaleOf(context)?.languageCode == 'ar';
 
     return Scaffold(
+      backgroundColor: palette.bg,
       appBar: AppBar(
+        backgroundColor: palette.bg,
+        surfaceTintColor: Colors.transparent,
+        elevation: 0,
         leading: IconButton(
-          tooltip: 'Back to booking',
-          onPressed: () => context.pop(),
-          icon: const Icon(Icons.arrow_back),
+          tooltip: isArabic ? 'العودة إلى الحجز' : 'Back to booking',
+          onPressed: () {
+            if (context.canPop()) {
+              context.pop();
+            } else {
+              context.go('/rider/home');
+            }
+          },
+          icon: Icon(Icons.arrow_back, color: palette.ink),
         ),
-        title: const Text('Payment Method'),
+        title: Text(
+          isArabic ? 'طريقة الدفع' : 'Payment Method',
+          style: TextStyle(
+            fontSize: 20,
+            fontWeight: FontWeight.w800,
+            color: palette.ink,
+          ),
+        ),
       ),
       bottomNavigationBar: SafeArea(
         top: false,
@@ -211,40 +231,62 @@ class _PaymentMethodScreenState extends ConsumerState<PaymentMethodScreen> {
             AppSpacing.md,
           ),
           decoration: BoxDecoration(
-            color: theme.scaffoldBackgroundColor,
-            border: Border(top: BorderSide(color: colors.outlineVariant)),
+            color: palette.surface,
+            border: Border(top: BorderSide(color: palette.line)),
           ),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
               AppButton(
                 label: _loading || _navigating
-                    ? 'Verifying payment method'
+                    ? (isArabic
+                        ? 'جارٍ التحقق من طريقة الدفع'
+                        : 'Verifying payment method')
                     : payment == null
-                        ? 'Payment method unavailable'
+                        ? (isArabic
+                            ? 'طريقة الدفع غير متاحة'
+                            : 'Payment method unavailable')
                         : payment == PaymentMethod.card
-                            ? 'Cannot switch to Cash'
-                            : 'Continue with Cash',
+                            ? (isArabic
+                                ? 'لا يمكن التبديل إلى الدفع نقداً'
+                                : 'Cannot switch to Cash')
+                            : (isArabic
+                                ? 'المتابعة بالدفع نقداً'
+                                : 'Continue with Cash'),
                 semanticLabel: _loading || _navigating
-                    ? 'Verifying the locked booking payment method'
+                    ? (isArabic
+                        ? 'جارٍ التحقق من طريقة الدفع المثبّتة للحجز'
+                        : 'Verifying the locked booking payment method')
                     : payment == null
-                        ? 'Payment method unavailable; continuation disabled'
+                        ? (isArabic
+                            ? 'طريقة الدفع غير متاحة؛ المتابعة معطّلة'
+                            : 'Payment method unavailable; continuation disabled')
                         : payment == PaymentMethod.card
-                            ? 'Cannot switch to Cash; the payment method '
-                                'was locked with this fare as Card '
-                                'and Card confirmation is unavailable'
-                            : 'Continue with Cash',
+                            ? (isArabic
+                                ? 'لا يمكن التبديل إلى نقداً؛ تم تثبيت الدفع بالبطاقة لهذه الأجرة وتأكيد البطاقة غير متاح حالياً'
+                                : 'Cannot switch to Cash; the payment method '
+                                    'was locked with this fare as Card '
+                                    'and Card confirmation is unavailable')
+                            : (isArabic
+                                ? 'المتابعة بالدفع نقداً'
+                                : 'Continue with Cash'),
                 onPressed: canContinue ? _continueWithCanonicalCash : null,
               ),
               const SizedBox(height: AppSpacing.xs),
               Text(
                 payment == PaymentMethod.card
-                    ? 'This fare was locked with Card. A locked payment method '
-                        'cannot be changed, so this booking cannot continue '
-                        'as Cash. Card confirmation is not available yet.'
+                    ? (isArabic
+                        ? 'تم تثبيت هذه الأجرة بالبطاقة. لا يمكن تغيير طريقة الدفع المثبّتة، وتأكيد البطاقة غير متاح بعد.'
+                        : 'This fare was locked with Card. A locked payment method '
+                            'cannot be changed, so this booking cannot continue '
+                            'as Cash. Card confirmation is not available yet.')
                     : payment == null
-                        ? 'Verifying the payment method saved on this booking.'
-                        : 'You will not be charged now.',
+                        ? (isArabic
+                            ? 'جارٍ التحقق من طريقة الدفع المحفوظة لهذا الحجز.'
+                            : 'Verifying the payment method saved on this booking.')
+                        : (isArabic
+                            ? 'لن يتم تحصيل أي مبلغ الآن.'
+                            : 'You will not be charged now.'),
                 textAlign: TextAlign.center,
                 style: theme.textTheme.bodySmall?.copyWith(
                   color: colors.onSurfaceVariant,
@@ -270,7 +312,9 @@ class _PaymentMethodScreenState extends ConsumerState<PaymentMethodScreen> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Text(
-                    'Payment method locked with this fare',
+                    isArabic
+                        ? 'طريقة الدفع المثبّتة مع هذه الأجرة'
+                        : 'Payment method locked with this fare',
                     style: theme.textTheme.bodyLarge?.copyWith(
                       color: colors.onSurfaceVariant,
                     ),
@@ -278,18 +322,25 @@ class _PaymentMethodScreenState extends ConsumerState<PaymentMethodScreen> {
                   const SizedBox(height: AppSpacing.md),
                   _MethodCard(
                     selected: payment == PaymentMethod.cash,
+                    isArabic: isArabic,
                     icon: Icons.payments_outlined,
-                    title: 'Cash',
-                    subtitle: 'Pay your driver after the trip',
+                    title: isArabic ? 'نقداً' : 'Cash',
+                    subtitle: isArabic
+                        ? 'ادفع للسائق بعد انتهاء الرحلة'
+                        : 'Pay your driver after the trip',
                     onTap: null,
                   ),
                   const SizedBox(height: AppSpacing.sm),
                   _MethodCard(
                     selected: payment == PaymentMethod.card,
+                    isArabic: isArabic,
                     icon: Icons.credit_card_outlined,
-                    title: 'Card',
-                    subtitle: 'Pay securely with your card',
-                    availability: 'Currently unavailable',
+                    title: isArabic ? 'بطاقة' : 'Card',
+                    subtitle: isArabic
+                        ? 'ادفع بأمان باستخدام بطاقتك'
+                        : 'Pay securely with your card',
+                    availability:
+                        isArabic ? 'غير متاح حالياً' : 'Currently unavailable',
                     onTap: null,
                   ),
                   Container(
@@ -313,10 +364,14 @@ class _PaymentMethodScreenState extends ConsumerState<PaymentMethodScreen> {
                         Expanded(
                           child: Text(
                             payment == PaymentMethod.cash
-                                ? 'Pay your driver when your trip is completed.'
-                                : 'Payment method is locked with this fare and '
-                                    'cannot be changed to Cash. No card details '
-                                    'are collected.',
+                                ? (isArabic
+                                    ? 'ادفع للسائق عند اكتمال رحلتك.'
+                                    : 'Pay your driver when your trip is completed.')
+                                : (isArabic
+                                    ? 'طريقة الدفع مثبّتة مع هذه الأجرة ولا يمكن تغييرها إلى نقداً. لا يتم جمع أي بيانات بطاقة.'
+                                    : 'Payment method is locked with this fare and '
+                                        'cannot be changed to Cash. No card details '
+                                        'are collected.'),
                             style: theme.textTheme.bodyMedium?.copyWith(
                               color: colors.onSurfaceVariant,
                             ),
@@ -336,18 +391,23 @@ class _PaymentMethodScreenState extends ConsumerState<PaymentMethodScreen> {
                             children: [
                               Expanded(
                                 child: Text(
-                                  'Fare summary',
+                                  isArabic ? 'ملخص الأجرة' : 'Fare summary',
                                   style: theme.textTheme.titleMedium,
                                 ),
                               ),
                               if (authorized)
-                                _LockedChip(color: colors.primary),
+                                _LockedChip(
+                                  color: colors.primary,
+                                  isArabic: isArabic,
+                                ),
                             ],
                           ),
                           const SizedBox(height: AppSpacing.md),
                           if (authorized) ...[
                             _FareRow(
-                              label: 'Locked ride fare',
+                              label: isArabic
+                                  ? 'الأجرة المثبّتة للرحلة'
+                                  : 'Locked ride fare',
                               value: formatFareFils(quote.fixedFareFils),
                             ),
                             const Divider(height: AppSpacing.xl),
@@ -355,7 +415,7 @@ class _PaymentMethodScreenState extends ConsumerState<PaymentMethodScreen> {
                               children: [
                                 Expanded(
                                   child: Text(
-                                    'Total',
+                                    isArabic ? 'الإجمالي' : 'Total',
                                     style: theme.textTheme.titleMedium,
                                   ),
                                 ),
@@ -369,8 +429,12 @@ class _PaymentMethodScreenState extends ConsumerState<PaymentMethodScreen> {
                           ] else
                             Text(
                               _loading
-                                  ? 'Verifying the locked booking and payment method…'
-                                  : 'A verified locked booking and payment method are required before continuing.',
+                                  ? (isArabic
+                                      ? 'جارٍ التحقق من الحجز المثبّت وطريقة الدفع…'
+                                      : 'Verifying the locked booking and payment method…')
+                                  : (isArabic
+                                      ? 'يتطلب المتابعة حجزاً مثبّتاً وطريقة دفع موثّقة.'
+                                      : 'A verified locked booking and payment method are required before continuing.'),
                               style: theme.textTheme.bodyMedium?.copyWith(
                                 color: colors.onSurfaceVariant,
                               ),
@@ -382,8 +446,10 @@ class _PaymentMethodScreenState extends ConsumerState<PaymentMethodScreen> {
                   if (!authorized) ...[
                     const SizedBox(height: AppSpacing.sm),
                     Text(
-                      'Fare, payment method, or Rider session is unavailable. '
-                      'Return to booking and verify again.',
+                      isArabic
+                          ? 'الأجرة أو طريقة الدفع أو جلسة الراكب غير متاحة. عُد إلى الحجز وتحقق مجدداً.'
+                          : 'Fare, payment method, or Rider session is unavailable. '
+                              'Return to booking and verify again.',
                       style: theme.textTheme.bodySmall?.copyWith(
                         color: colors.error,
                       ),
@@ -402,6 +468,7 @@ class _PaymentMethodScreenState extends ConsumerState<PaymentMethodScreen> {
 class _MethodCard extends StatelessWidget {
   const _MethodCard({
     required this.selected,
+    required this.isArabic,
     required this.icon,
     required this.title,
     required this.subtitle,
@@ -410,6 +477,7 @@ class _MethodCard extends StatelessWidget {
   });
 
   final bool selected;
+  final bool isArabic;
   final IconData icon;
   final String title;
   final String subtitle;
@@ -480,7 +548,7 @@ class _MethodCard extends StatelessWidget {
                             ),
                             if (selected)
                               Text(
-                                'Selected',
+                                isArabic ? 'مختارة' : 'Selected',
                                 style: theme.textTheme.labelSmall?.copyWith(
                                   color: colors.primary,
                                 ),
@@ -509,7 +577,9 @@ class _MethodCard extends StatelessWidget {
                         ? Icons.check_circle
                         : Icons.radio_button_unchecked,
                     color: selected ? colors.primary : colors.outline,
-                    semanticLabel: selected ? 'Selected' : 'Not selected',
+                    semanticLabel: selected
+                        ? (isArabic ? 'مختارة' : 'Selected')
+                        : (isArabic ? 'غير محددة' : 'Not selected'),
                   ),
                 ],
               ),
@@ -544,8 +614,9 @@ class _FareRow extends StatelessWidget {
 }
 
 class _LockedChip extends StatelessWidget {
-  const _LockedChip({required this.color});
+  const _LockedChip({required this.color, this.isArabic = false});
   final Color color;
+  final bool isArabic;
 
   @override
   Widget build(BuildContext context) => Container(
@@ -558,7 +629,7 @@ class _LockedChip extends StatelessWidget {
           borderRadius: BorderRadius.circular(6),
         ),
         child: Text(
-          'Locked',
+          isArabic ? 'مثبّتة' : 'Locked',
           style: Theme.of(context).textTheme.labelSmall?.copyWith(color: color),
         ),
       );

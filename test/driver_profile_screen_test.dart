@@ -64,7 +64,7 @@ void main() {
     expect(find.text('Approved'), findsOneWidget);
     expect(find.text('Toyota Camry · 652-UKW'), findsNothing);
     expect(find.text('4.9 · 25 recommended'), findsNothing);
-    expect(find.textContaining('Profile editing unavailable'), findsOneWidget);
+    expect(find.text('Driver profile could not be verified.'), findsOneWidget);
 
     await tester.tap(find.text('Vehicle and application'));
     await tester.pumpAndSettle();

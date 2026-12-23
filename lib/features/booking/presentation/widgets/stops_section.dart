@@ -462,22 +462,38 @@ class _StopCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return Card(
+    final scheme = theme.colorScheme;
+    return Container(
       margin: const EdgeInsets.only(bottom: AppSpacing.sm),
+      decoration: BoxDecoration(
+        color: scheme.surfaceContainerLow,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: scheme.outline),
+      ),
       child: Padding(
-        padding: const EdgeInsets.all(AppSpacing.md),
+        padding: const EdgeInsets.all(AppSpacing.sm),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
+              crossAxisAlignment: CrossAxisAlignment.center,
               children: [
-                CircleAvatar(
-                  radius: 14,
+                Container(
+                  width: 28,
+                  height: 28,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: scheme.primaryContainer,
+                    shape: BoxShape.circle,
+                    border: Border.all(color: scheme.primary, width: 1.4),
+                  ),
                   child: Text(
                     '${index + 1}',
-                    style: theme.textTheme.labelLarge,
+                    style: theme.textTheme.labelMedium?.copyWith(
+                      color: scheme.primary,
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
                 ),
                 const SizedBox(width: AppSpacing.sm),
@@ -486,9 +502,19 @@ class _StopCard extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Text(stop.label, style: theme.textTheme.titleSmall),
-                      const SizedBox(height: AppSpacing.xxs),
-                      Text(stop.address, style: theme.textTheme.bodySmall),
+                      Text(
+                        stop.label,
+                        style: theme.textTheme.titleSmall?.copyWith(
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        stop.address,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: scheme.onSurfaceVariant,
+                        ),
+                      ),
                     ],
                   ),
                 ),
@@ -496,7 +522,11 @@ class _StopCard extends StatelessWidget {
                   key: ValueKey('stop-remove-$index'),
                   tooltip: 'Remove stop ${stop.label}',
                   onPressed: onRemove,
-                  icon: const Icon(Icons.delete_outline_rounded),
+                  icon: Icon(
+                    Icons.close_rounded,
+                    size: 18,
+                    color: scheme.error,
+                  ),
                 ),
               ],
             ),
@@ -514,7 +544,7 @@ class _StopCard extends StatelessWidget {
                       onPressed: onMoveUp,
                       icon: const Icon(
                         Icons.arrow_upward_rounded,
-                        size: 18,
+                        size: 16,
                       ),
                       label: const Text('Move up'),
                     ),
@@ -524,7 +554,7 @@ class _StopCard extends StatelessWidget {
                       onPressed: onMoveDown,
                       icon: const Icon(
                         Icons.arrow_downward_rounded,
-                        size: 18,
+                        size: 16,
                       ),
                       label: const Text('Move down'),
                     ),

@@ -5,16 +5,24 @@ class AppTextStyles {
   const AppTextStyles._();
 
   static const fontFamily = 'Plus Jakarta Sans';
+  static const arabicFontFamily = 'IBM Plex Sans Arabic';
   static const fontFamilyFallback = <String>[
+    'IBM Plex Sans Arabic',
     'Avenir Next',
     'Segoe UI',
     'sans-serif',
   ];
 
+  static String fontFamilyFor(Locale? locale) =>
+      locale?.languageCode == 'ar' ? arabicFontFamily : fontFamily;
+
   static TextTheme textTheme({
     Color textPrimary = AppColors.textPrimary,
     Color textSecondary = AppColors.textSecondary,
+    Locale? locale,
   }) {
+    final isArabic = locale?.languageCode == 'ar';
+    final family = fontFamilyFor(locale);
     TextStyle style({
       required double size,
       required FontWeight weight,
@@ -23,13 +31,13 @@ class AppTextStyles {
       double? letterSpacing,
     }) {
       return TextStyle(
-        fontFamily: fontFamily,
+        fontFamily: family,
         fontFamilyFallback: fontFamilyFallback,
         fontSize: size,
         fontWeight: weight,
         color: color,
         height: height,
-        letterSpacing: letterSpacing,
+        letterSpacing: isArabic ? 0 : letterSpacing,
       );
     }
 

@@ -12,6 +12,11 @@ abstract class AuthRepository {
     required String name,
     required String email,
     required String password,
+    String? phone,
   });
   Future<void> signOut();
+}
+
+abstract interface class PasswordRecoveryRepository {
+  Future<void> resetPasswordForEmail({required String email});
 }

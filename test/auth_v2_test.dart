@@ -5,6 +5,7 @@ import 'package:ridex/app/theme/app_theme.dart';
 import 'package:ridex/core/mocks/mock_repositories.dart';
 import 'package:ridex/core/models/app_user.dart';
 import 'package:ridex/core/providers/repositories_providers.dart';
+import 'package:ridex/features/rider_home/presentation/screens/rider_home_screen.dart';
 import 'package:ridex/features/auth/presentation/screens/sign_in_screen.dart';
 import 'package:ridex/features/auth/presentation/screens/sign_up_screen.dart';
 import 'package:ridex/features/auth/presentation/screens/verify_otp_screen.dart';
@@ -131,6 +132,9 @@ void main() {
     await tester.ensureVisible(find.text('Skip'));
     await tester.tap(find.text('Skip'));
     await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Sign in'));
+    await tester.tap(find.text('Sign in'));
+    await tester.pumpAndSettle();
     await tester.ensureVisible(find.text('Phone'));
     await tester.tap(find.text('Phone'));
     await tester.pumpAndSettle();
@@ -147,8 +151,7 @@ void main() {
     await tester.tap(find.text('Verify and continue'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Restoring your ride'), findsOneWidget);
-    expect(find.text('Good morning, Ahmed'), findsNothing);
+    expect(find.byType(RiderHomeScreen), findsOneWidget);
   });
 }
 

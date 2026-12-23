@@ -3,6 +3,7 @@ import 'dart:math';
 import 'package:flutter/foundation.dart';
 import 'package:ridex/core/models/driver_trip_completion.dart';
 import '../data/canonical_driver_repository.dart';
+import '../domain/driver_trip_transition_policy.dart';
 
 /// A route-owned view of the assigned Cash trip and its intermediate commands.
 /// Each action revalidates the displayed version before sending. An uncertain
@@ -11,21 +12,24 @@ final class CanonicalDriverProgression extends ChangeNotifier {
   CanonicalDriverProgression({
     required this.repository,
     required this.driverId,
-    required this.vehicleId,
+    this.vehicleId,
     required this.isCurrent,
     required this.dispatch,
-    required this.readVehicle,
+    this.readVehicle,
+    this.readAssignedVehicle,
   });
 
   final CanonicalDriverRepository repository;
-  final String driverId, vehicleId;
+  final String driverId;
+  final String? vehicleId;
   final bool Function() isCurrent;
   final Future<void> Function(
     CanonicalDriverTrip trip,
     DriverTripLifecycleStatus status,
     String key,
   ) dispatch;
-  final Future<Map<String, Object?>?> Function() readVehicle;
+  final Future<Map<String, Object?>?> Function()? readVehicle;
+  final Future<Map<String, Object?>?> Function(String)? readAssignedVehicle;
   CanonicalDriverTrip? _trip;
   bool _busy = false;
   bool _disposed = false;
@@ -51,7 +55,9 @@ final class CanonicalDriverProgression extends ChangeNotifier {
   bool get canAdvance => canRefresh && !unverified && nextStatus != null;
 
   bool _matches(CanonicalDriverTrip? trip) =>
-      trip != null && trip.driverId == driverId && trip.vehicleId == vehicleId;
+      trip != null &&
+      trip.driverId == driverId &&
+      (vehicleId == null || trip.vehicleId == vehicleId);
 
   Future<void> refresh() async {
     if (!canRefresh) return;
@@ -82,9 +88,33 @@ final class CanonicalDriverProgression extends ChangeNotifier {
   }
 
   Future<void> advance() async {
-    final displayed = trip;
     final next = nextStatus;
-    if (!canAdvance || displayed == null || next == null) return;
+    if (next != null) await _submit(next);
+  }
+
+  bool get canCancel {
+    final displayed = trip;
+    return displayed != null &&
+        canRefresh &&
+        !unverified &&
+        DriverTripTransitionPolicy.allows(
+          displayed.status,
+          DriverTripLifecycleStatus.cancelledByDriver,
+        );
+  }
+
+  Future<void> cancel() async {
+    if (canCancel) await _submit(DriverTripLifecycleStatus.cancelledByDriver);
+  }
+
+  Future<void> _submit(DriverTripLifecycleStatus next) async {
+    final displayed = trip;
+    if (!canRefresh ||
+        unverified ||
+        displayed == null ||
+        !DriverTripTransitionPolicy.allows(displayed.status, next)) {
+      return;
+    }
     _busy = true;
     notifyListeners();
     try {
@@ -99,13 +129,16 @@ final class CanonicalDriverProgression extends ChangeNotifier {
         _unverified = true;
         return;
       }
-      final vehicle = await readVehicle();
-      if (_disposed || !isCurrent()) return;
-      if (vehicle?['id'] != vehicleId ||
-          vehicle?['driver_id'] != driverId ||
-          vehicle?['is_active'] != true) {
-        _unverified = true;
-        return;
+      if (next != DriverTripLifecycleStatus.cancelledByDriver) {
+        final vehicle = await (readAssignedVehicle?.call(displayed.vehicleId) ??
+            readVehicle?.call());
+        if (_disposed || !isCurrent()) return;
+        if (vehicle?['id'] != displayed.vehicleId ||
+            vehicle?['driver_id'] != driverId ||
+            vehicle?['is_active'] != true) {
+          _unverified = true;
+          return;
+        }
       }
 
       final random = Random.secure();
@@ -113,7 +146,8 @@ final class CanonicalDriverProgression extends ChangeNotifier {
           '${random.nextInt(1 << 32)}-${random.nextInt(1 << 32)}';
       _uncertainVersion = displayed.version;
       try {
-        await dispatch(displayed, next, key);
+        await dispatch(displayed, next, key)
+            .timeout(const Duration(seconds: 12));
       } on Object {
         // Read the canonical outcome even if the write response was lost.
       }

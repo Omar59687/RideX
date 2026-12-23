@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
+import 'package:ridex/app/theme/app_theme.dart';
 import 'package:ridex/core/models/app_user.dart';
 import 'package:ridex/core/models/driver_trip_completion.dart';
 import 'package:ridex/core/models/payment_method.dart';
@@ -191,7 +192,10 @@ void main() {
             sessionControllerProvider.overrideWith(_TestSession.new),
             riderHistorySummaryRepositoryProvider.overrideWithValue(null),
           ],
-          child: MaterialApp.router(routerConfig: router),
+          child: MaterialApp.router(
+            theme: AppTheme.light(),
+            routerConfig: router,
+          ),
         ),
       );
       await tester.pumpAndSettle();
@@ -202,7 +206,7 @@ void main() {
   );
 
   testWidgets(
-    'Rider history opens exact authorized Trip details',
+    'Rider history passes the authorized trip ID from details to support',
     (tester) async {
       final history = _FakeHistory();
       final router = GoRouter(
@@ -212,12 +216,18 @@ void main() {
             path: '/history',
             builder: (_, __) => const RoleAwareHistoryRoute(),
           ),
-          GoRoute(
-            path: '/history/:tripId',
-            builder: (_, state) => RoleAwareTripDetailsRoute(
-              tripId: state.pathParameters['tripId']!,
-            ),
-          ),
+           GoRoute(
+             path: '/history/:tripId',
+             builder: (_, state) => RoleAwareTripDetailsRoute(
+               tripId: state.pathParameters['tripId']!,
+             ),
+           ),
+           GoRoute(
+             path: '/rider/profile-help',
+             builder: (_, state) => Scaffold(
+               body: Text('Support trip: ${state.uri.queryParameters['tripId']}'),
+             ),
+           ),
         ],
       );
       addTearDown(router.dispose);
@@ -229,7 +239,10 @@ void main() {
             riderExactCanonicalCashTripProvider(_trip)
                 .overrideWith((ref) async => null),
           ],
-          child: MaterialApp.router(routerConfig: router),
+          child: MaterialApp.router(
+            theme: AppTheme.light(),
+            routerConfig: router,
+          ),
         ),
       );
       await tester.pumpAndSettle();
@@ -238,13 +251,18 @@ void main() {
       await tester.tap(find.byKey(ValueKey('canonical-history-$_trip')));
       await tester.pumpAndSettle();
       expect(history.exactRead, _trip);
-      expect(find.text('Trip status: Completed'), findsOneWidget);
+      expect(find.text('Completed'), findsOneWidget);
       expect(
         find.text(
-          'Cash payment and receipt could not be verified.',
+           'Cash payment and receipt could not be verified.',
         ),
-        findsOneWidget,
-      );
+         findsOneWidget,
+       );
+       final supportLink = find.byKey(const ValueKey('td-help-link'));
+       await tester.ensureVisible(supportLink);
+       await tester.tap(supportLink);
+       await tester.pumpAndSettle();
+       expect(find.text('Support trip: $_trip'), findsOneWidget);
     },
   );
 }

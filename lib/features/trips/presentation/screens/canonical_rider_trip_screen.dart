@@ -166,10 +166,22 @@ class _CanonicalRiderTripScreenState
             ),
           if (trip != null && state.isVerified) ...[
             const SizedBox(height: AppSpacing.md),
-            Text('Trip ID: ${trip.tripId}'),
+            Text(
+              'Trip ID: ${trip.tripId}',
+              key: ValueKey('canonical-trip-verified-${trip.tripId}'),
+            ),
             Text('Trip status: ${trip.status.backendValue}'),
             Text('Cash booking: ${trip.bookingRequestId}'),
             Text('Trip version: ${trip.version}'),
+            if (trip.status == DriverTripLifecycleStatus.accepted ||
+                trip.status == DriverTripLifecycleStatus.driverArriving ||
+                trip.status == DriverTripLifecycleStatus.driverArrived)
+              const Text('Meet at pickup'),
+            if (trip.status == DriverTripLifecycleStatus.driverArriving) ...[
+              const SizedBox(height: AppSpacing.sm),
+              const Text('Arrival ETA'),
+              const Text('Calculating'),
+            ],
             _TripRouteSummary(trip: trip),
             if (!trip.isTerminal) ...[
               const SizedBox(height: AppSpacing.sm),
