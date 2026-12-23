@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -817,6 +819,9 @@ class _JourneyState extends ConsumerState<DriverTripJourneyScreen>
         target: LatLng(initial.latitude, initial.longitude),
         zoom: driverPoint != null || targetPoint != null ? 14.5 : 12,
       ),
+      gestureRecognizers: <Factory<OneSequenceGestureRecognizer>>{
+        Factory<OneSequenceGestureRecognizer>(EagerGestureRecognizer.new),
+      },
       markers: markers,
       polylines: polylines,
       myLocationEnabled: myLocationEnabled,

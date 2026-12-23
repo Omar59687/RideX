@@ -345,6 +345,18 @@ class _DestinationSelectionScreenState
     }
   }
 
+  Future<void> _handleMapLocationPicked(
+    RideLocation location,
+    Locale locale,
+  ) async {
+    setState(() => _showMapPicker = false);
+    if (_activeField == _ActiveFieldKind.stop) {
+      _applyStopLocation(location);
+      return;
+    }
+    _selectLocationForActiveField(location, locale);
+  }
+
   Future<void> _handleMapPointPicked(LocationPoint point, Locale locale) async {
     if (_activeField == _ActiveFieldKind.stop) {
       setState(() {
@@ -1055,6 +1067,8 @@ class _DestinationSelectionScreenState
               routeGeometry: route.resultFor(draft)?.geometry ?? const [],
               onClose: () => setState(() => _showMapPicker = false),
               onConfirmPoint: (point) => _handleMapPointPicked(point, locale),
+              onConfirmLocation: (location) =>
+                  _handleMapLocationPicked(location, locale),
             ),
           ),
         ],
@@ -1646,7 +1660,7 @@ class _JourneyRecentRow extends StatelessWidget {
   }
 }
 
-class _MapPickerOverlay extends StatefulWidget {
+class _MapPickerOverlay extends ConsumerStatefulWidget {
   const _MapPickerOverlay({
     required this.palette,
     required this.title,
@@ -1657,6 +1671,7 @@ class _MapPickerOverlay extends StatefulWidget {
     required this.routeGeometry,
     required this.onClose,
     required this.onConfirmPoint,
+    this.onConfirmLocation,
   });
 
   final HeritageHomePalette palette;
@@ -1668,21 +1683,85 @@ class _MapPickerOverlay extends StatefulWidget {
   final List<LocationPoint> routeGeometry;
   final VoidCallback onClose;
   final ValueChanged<LocationPoint> onConfirmPoint;
+  final ValueChanged<RideLocation>? onConfirmLocation;
 
   @override
-  State<_MapPickerOverlay> createState() => _MapPickerOverlayState();
+  ConsumerState<_MapPickerOverlay> createState() => _MapPickerOverlayState();
 }
 
-class _MapPickerOverlayState extends State<_MapPickerOverlay> {
+class _MapPickerOverlayState extends ConsumerState<_MapPickerOverlay> {
   LocationPoint? _pickedPoint;
+  RideLocation? _resolvedLocation;
+  bool _draggingMap = false;
+  bool _resolvingAddress = false;
+  Timer? _reverseDebounce;
+  int _reverseGeneration = 0;
+
+  @override
+  void dispose() {
+    _reverseDebounce?.cancel();
+    super.dispose();
+  }
+
+  void _onPointSelected(LocationPoint point) {
+    setState(() {
+      _pickedPoint = point;
+      _resolvedLocation = null;
+      _resolvingAddress = true;
+    });
+    _reverseDebounce?.cancel();
+    final generation = ++_reverseGeneration;
+    _reverseDebounce = Timer(const Duration(milliseconds: 220), () {
+      if (mounted) {
+        unawaited(_resolveAddress(point, generation));
+      }
+    });
+  }
+
+  Future<void> _resolveAddress(LocationPoint point, int generation) async {
+    try {
+      final resolved = await ref.read(placeRepositoryProvider).reverseGeocode(
+            point: point,
+            source: LocationSelectionSource.map,
+          );
+      if (!mounted || generation != _reverseGeneration) return;
+      setState(() {
+        _resolvedLocation = resolved;
+        _resolvingAddress = false;
+      });
+    } on Object {
+      if (!mounted || generation != _reverseGeneration) return;
+      setState(() {
+        _resolvedLocation = null;
+        _resolvingAddress = false;
+      });
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     final palette = widget.palette;
     final safePadding = MediaQuery.paddingOf(context);
-    final isArabic = Localizations.localeOf(context).languageCode == 'ar';
+    final locale = Localizations.localeOf(context);
+    final isArabic = locale.languageCode == 'ar';
     final effectivePoint =
         _pickedPoint ?? widget.currentLocation ?? MockData.locations[1].point;
+    final resolved = _resolvedLocation;
+    final previewTitle = _resolvingAddress
+        ? (isArabic ? 'جارٍ تحديد العنوان...' : 'Finding address...')
+        : resolved != null
+            ? localizedLocationLabel(resolved, locale)
+            : _pickedPoint != null
+                ? '${_pickedPoint!.latitude.toStringAsFixed(5)}, '
+                    '${_pickedPoint!.longitude.toStringAsFixed(5)}'
+                : (isArabic
+                    ? 'اسحب الخريطة لتحديد الموقع'
+                    : 'Drag map to position pin');
+    final previewSubtitle = _resolvingAddress
+        ? null
+        : resolved != null && resolved.address.isNotEmpty
+            ? localizedLocationAddress(resolved, locale)
+            : null;
 
     return Material(
       key: const ValueKey('destination-map-picker-overlay'),
@@ -1699,47 +1778,62 @@ class _MapPickerOverlayState extends State<_MapPickerOverlay> {
               height: MediaQuery.sizeOf(context).height,
               borderRadius: 0,
               showUnavailableBanner: false,
-              fallbackBuilder: (_) => const HeritageAmmanMap(expanded: true),
-              onPointSelected: (point) {
-                setState(() => _pickedPoint = point);
+              selectOnCameraIdle: true,
+              onCameraDragStart: () {
+                if (mounted) setState(() => _draggingMap = true);
               },
+              onCameraDragEnd: () {
+                if (mounted) setState(() => _draggingMap = false);
+              },
+              fallbackBuilder: (_) => InteractiveViewer(
+                minScale: 0.9,
+                maxScale: 2.5,
+                boundaryMargin: const EdgeInsets.all(120),
+                child: const HeritageAmmanMap(expanded: true),
+              ),
+              onPointSelected: _onPointSelected,
             ),
           ),
           Center(
             child: IgnorePointer(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Container(
-                    width: 34,
-                    height: 34,
-                    decoration: BoxDecoration(
-                      color: widget.isStop ? palette.aqua : palette.iris,
-                      shape: BoxShape.circle,
-                      border: Border.all(color: palette.surface, width: 3),
-                      boxShadow: const [
-                        BoxShadow(
-                          color: Color(0x40242233),
-                          offset: Offset(0, 6),
-                          blurRadius: 16,
-                        ),
-                      ],
+              child: AnimatedSlide(
+                duration: const Duration(milliseconds: 160),
+                curve: Curves.easeOutCubic,
+                offset: _draggingMap ? const Offset(0, -0.18) : Offset.zero,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      width: 34,
+                      height: 34,
+                      decoration: BoxDecoration(
+                        color: widget.isStop ? palette.aqua : palette.iris,
+                        shape: BoxShape.circle,
+                        border: Border.all(color: palette.surface, width: 3),
+                        boxShadow: const [
+                          BoxShadow(
+                            color: Color(0x40242233),
+                            offset: Offset(0, 6),
+                            blurRadius: 16,
+                          ),
+                        ],
+                      ),
+                      child: const Icon(
+                        Icons.location_on_rounded,
+                        size: 18,
+                        color: Colors.white,
+                      ),
                     ),
-                    child: const Icon(
-                      Icons.location_on_rounded,
-                      size: 18,
-                      color: Colors.white,
+                    Container(
+                      width: 3,
+                      height: 12,
+                      decoration: BoxDecoration(
+                        color: palette.ink,
+                        borderRadius: BorderRadius.circular(2),
+                      ),
                     ),
-                  ),
-                  Container(
-                    width: 3,
-                    height: 12,
-                    decoration: BoxDecoration(
-                      color: palette.ink,
-                      borderRadius: BorderRadius.circular(2),
-                    ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),
@@ -1801,27 +1895,104 @@ class _MapPickerOverlayState extends State<_MapPickerOverlay> {
                   top: Radius.circular(22),
                 ),
               ),
-              child: Material(
-                color: palette.iris,
-                borderRadius: BorderRadius.circular(15),
-                clipBehavior: Clip.antiAlias,
-                child: InkWell(
-                  key: const ValueKey('destination-map-confirm'),
-                  onTap: () => widget.onConfirmPoint(effectivePoint),
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(minHeight: 52),
-                    child: Center(
-                      child: Text(
-                        isArabic ? 'تأكيد الموقع' : 'Confirm location',
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 15,
-                          fontWeight: FontWeight.w700,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    children: [
+                      Container(
+                        width: 36,
+                        height: 36,
+                        decoration: BoxDecoration(
+                          color: (widget.isStop ? palette.aqua : palette.iris)
+                              .withValues(alpha: 0.12),
+                          shape: BoxShape.circle,
+                        ),
+                        child: Center(
+                          child: _resolvingAddress
+                              ? SizedBox.square(
+                                  dimension: 16,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                    color: widget.isStop
+                                        ? palette.aqua
+                                        : palette.iris,
+                                  ),
+                                )
+                              : Icon(
+                                  Icons.location_on_rounded,
+                                  size: 18,
+                                  color: widget.isStop
+                                      ? palette.aqua
+                                      : palette.iris,
+                                ),
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              previewTitle,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 14.5,
+                                fontWeight: FontWeight.w700,
+                                color: palette.ink,
+                              ),
+                            ),
+                            if (previewSubtitle != null) ...[
+                              const SizedBox(height: 2),
+                              Text(
+                                previewSubtitle,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  color: palette.secondary,
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  Material(
+                    color: palette.iris,
+                    borderRadius: BorderRadius.circular(15),
+                    clipBehavior: Clip.antiAlias,
+                    child: InkWell(
+                      key: const ValueKey('destination-map-confirm'),
+                      onTap: () {
+                        if (resolved != null &&
+                            resolved.point == _pickedPoint &&
+                            widget.onConfirmLocation != null) {
+                          widget.onConfirmLocation!(resolved);
+                        } else {
+                          widget.onConfirmPoint(effectivePoint);
+                        }
+                      },
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(minHeight: 52),
+                        child: Center(
+                          child: Text(
+                            isArabic ? 'تأكيد الموقع' : 'Confirm location',
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 15,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
                         ),
                       ),
                     ),
                   ),
-                ),
+                ],
               ),
             ),
           ),

@@ -34,6 +34,9 @@ void main() {
             required currentLocation,
             required routeGeometry,
             required onPointSelected,
+            selectOnCameraIdle = false,
+            onCameraDragStart,
+            onCameraDragEnd,
           }) {
             return TextButton(
               key: const ValueKey('fake-selection-map'),
@@ -42,7 +45,8 @@ void main() {
               ),
               child: Text(
                 '${activeEndpoint.name}:${pickup?.point.latitude}:'
-                '${destination?.point.latitude}:${routeGeometry.length}',
+                '${destination?.point.latitude}:${routeGeometry.length}:'
+                '$selectOnCameraIdle',
               ),
             );
           }),
@@ -64,7 +68,7 @@ void main() {
     );
     await tester.pump();
 
-    expect(find.text('pickup:31.95:31.96:2'), findsOneWidget);
+    expect(find.text('pickup:31.95:31.96:2:false'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('fake-selection-map')));
     expect(tappedPoint, LocationPoint(latitude: 32, longitude: 36));
   });

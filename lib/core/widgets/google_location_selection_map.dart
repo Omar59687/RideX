@@ -1,4 +1,7 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:ridex/app/theme/ridex_theme.dart';
@@ -18,6 +21,9 @@ class GoogleLocationSelectionMap extends StatefulWidget {
     required this.routeGeometry,
     required this.onPointSelected,
     required this.errorReporter,
+    this.selectOnCameraIdle = false,
+    this.onCameraDragStart,
+    this.onCameraDragEnd,
   });
 
   final LocationEndpoint activeEndpoint;
@@ -27,6 +33,9 @@ class GoogleLocationSelectionMap extends StatefulWidget {
   final List<LocationPoint> routeGeometry;
   final ValueChanged<LocationPoint> onPointSelected;
   final AppErrorReporter errorReporter;
+  final bool selectOnCameraIdle;
+  final VoidCallback? onCameraDragStart;
+  final VoidCallback? onCameraDragEnd;
 
   @override
   State<GoogleLocationSelectionMap> createState() =>
@@ -36,11 +45,21 @@ class GoogleLocationSelectionMap extends StatefulWidget {
 class _GoogleLocationSelectionMapState
     extends State<GoogleLocationSelectionMap> {
   GoogleMapController? _controller;
+  bool _isProgrammaticMove = false;
+  bool _userDragging = false;
+  LocationPoint? _lastCameraPoint;
+  Timer? _programmaticMoveResetTimer;
 
   LocationPoint? get _activePoint =>
       widget.activeEndpoint == LocationEndpoint.pickup
           ? widget.pickup?.point
           : widget.destination?.point;
+
+  static bool _isNear(LocationPoint a, LocationPoint? b) {
+    if (b == null) return false;
+    return (a.latitude - b.latitude).abs() < 0.00001 &&
+        (a.longitude - b.longitude).abs() < 0.00001;
+  }
 
   @override
   void didUpdateWidget(GoogleLocationSelectionMap oldWidget) {
@@ -48,13 +67,18 @@ class _GoogleLocationSelectionMapState
     final oldPoint = oldWidget.activeEndpoint == LocationEndpoint.pickup
         ? oldWidget.pickup?.point
         : oldWidget.destination?.point;
-    if (!listEquals(oldWidget.routeGeometry, widget.routeGeometry) &&
+    if (!widget.selectOnCameraIdle &&
+        !listEquals(oldWidget.routeGeometry, widget.routeGeometry) &&
         widget.routeGeometry.length >= 2) {
       _scheduleRouteFit();
     } else if (_activePoint != null && oldPoint != _activePoint) {
+      if (widget.selectOnCameraIdle &&
+          _isNear(_activePoint!, _lastCameraPoint)) {
+        return;
+      }
       _moveTo(_activePoint!);
     } else if (_activePoint == null &&
-        widget.routeGeometry.isEmpty &&
+        (widget.selectOnCameraIdle || widget.routeGeometry.isEmpty) &&
         widget.currentLocation != null &&
         oldWidget.currentLocation != widget.currentLocation) {
       _moveTo(widget.currentLocation!);
@@ -63,6 +87,7 @@ class _GoogleLocationSelectionMapState
 
   @override
   void dispose() {
+    _programmaticMoveResetTimer?.cancel();
     _controller?.dispose();
     super.dispose();
   }
@@ -86,19 +111,61 @@ class _GoogleLocationSelectionMapState
         routeColor: context.rideXTheme.routeLive,
         haloColor: context.rideXTheme.mapRouteHalo,
       ),
-      onTap: (position) => widget.onPointSelected(
-        LocationPoint(
+      onTap: (position) {
+        final point = LocationPoint(
           latitude: position.latitude,
           longitude: position.longitude,
-        ),
-      ),
+        );
+        if (widget.selectOnCameraIdle) {
+          _moveTo(point);
+        }
+        widget.onPointSelected(point);
+      },
+      onCameraMoveStarted: widget.selectOnCameraIdle
+          ? () {
+              if (!_isProgrammaticMove) {
+                _userDragging = true;
+                widget.onCameraDragStart?.call();
+              }
+            }
+          : null,
+      onCameraMove: widget.selectOnCameraIdle
+          ? (position) {
+              _lastCameraPoint = LocationPoint(
+                latitude: position.target.latitude,
+                longitude: position.target.longitude,
+              );
+            }
+          : null,
+      onCameraIdle: widget.selectOnCameraIdle
+          ? () {
+              if (_isProgrammaticMove) {
+                _programmaticMoveResetTimer?.cancel();
+                _isProgrammaticMove = false;
+                return;
+              }
+              if (_userDragging && _lastCameraPoint != null) {
+                final point = _lastCameraPoint!;
+                _userDragging = false;
+                widget.onCameraDragEnd?.call();
+                widget.onPointSelected(point);
+              }
+            }
+          : null,
+      gestureRecognizers: <Factory<OneSequenceGestureRecognizer>>{
+        Factory<OneSequenceGestureRecognizer>(EagerGestureRecognizer.new),
+      },
       onMapCreated: (controller) {
         if (_controller != null) {
           controller.dispose();
           return;
         }
         _controller = controller;
-        if (widget.routeGeometry.length >= 2) {
+        if (widget.selectOnCameraIdle) {
+          // initialCameraPosition is already centered on initialPoint;
+          // avoid a zero-distance animateCamera that may not fire onCameraIdle.
+          _lastCameraPoint = initialPoint;
+        } else if (widget.routeGeometry.length >= 2) {
           _scheduleRouteFit();
         } else if (_activePoint != null) {
           _moveTo(_activePoint!);
@@ -143,7 +210,9 @@ class _GoogleLocationSelectionMapState
     final markers = <Marker>{};
     final pickup = widget.pickup;
     final destination = widget.destination;
-    if (pickup != null) {
+    if (pickup != null &&
+        !(widget.selectOnCameraIdle &&
+            widget.activeEndpoint == LocationEndpoint.pickup)) {
       markers.add(_endpointMarker(
         id: 'pickup',
         location: pickup,
@@ -151,7 +220,9 @@ class _GoogleLocationSelectionMapState
         hue: BitmapDescriptor.hueRose,
       ));
     }
-    if (destination != null) {
+    if (destination != null &&
+        !(widget.selectOnCameraIdle &&
+            widget.activeEndpoint == LocationEndpoint.destination)) {
       markers.add(_endpointMarker(
         id: 'destination',
         location: destination,
@@ -185,17 +256,36 @@ class _GoogleLocationSelectionMapState
     );
   }
 
+  void _markProgrammaticMove() {
+    _isProgrammaticMove = true;
+    _programmaticMoveResetTimer?.cancel();
+    _programmaticMoveResetTimer = Timer(const Duration(milliseconds: 900), () {
+      _isProgrammaticMove = false;
+    });
+  }
+
   Future<void> _moveTo(LocationPoint point) async {
     final controller = _controller;
     if (controller == null) return;
+    if (widget.selectOnCameraIdle && _isNear(point, _lastCameraPoint)) return;
     await runMapCameraOperation(
       operation: 'moving the location-selection map camera',
       errorReporter: widget.errorReporter,
-      action: () => controller.animateCamera(
-        CameraUpdate.newCameraPosition(
-          CameraPosition(target: _latLng(point), zoom: 16),
-        ),
-      ),
+      action: () async {
+        _markProgrammaticMove();
+        try {
+          await controller.animateCamera(
+            CameraUpdate.newCameraPosition(
+              CameraPosition(target: _latLng(point), zoom: 16),
+            ),
+          );
+          _lastCameraPoint = point;
+        } catch (_) {
+          _programmaticMoveResetTimer?.cancel();
+          _isProgrammaticMove = false;
+          rethrow;
+        }
+      },
     );
   }
 
@@ -212,9 +302,17 @@ class _GoogleLocationSelectionMapState
     await runMapCameraOperation(
       operation: 'fitting the route on the map',
       errorReporter: widget.errorReporter,
-      action: () => controller.animateCamera(
-        CameraUpdate.newLatLngBounds(bounds, 44),
-      ),
+      action: () async {
+        _isProgrammaticMove = true;
+        try {
+          await controller.animateCamera(
+            CameraUpdate.newLatLngBounds(bounds, 44),
+          );
+        } catch (_) {
+          _isProgrammaticMove = false;
+          rethrow;
+        }
+      },
     );
   }
 

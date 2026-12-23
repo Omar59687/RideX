@@ -32,6 +32,9 @@ typedef LocationSelectionMapBuilder = Widget Function(
   required LocationPoint? currentLocation,
   required List<LocationPoint> routeGeometry,
   required ValueChanged<LocationPoint> onPointSelected,
+  bool selectOnCameraIdle,
+  VoidCallback? onCameraDragStart,
+  VoidCallback? onCameraDragEnd,
 });
 
 final locationServiceProvider = Provider<LocationService>((ref) {
@@ -89,6 +92,9 @@ final locationSelectionMapBuilderProvider =
     required currentLocation,
     required routeGeometry,
     required onPointSelected,
+    selectOnCameraIdle = false,
+    onCameraDragStart,
+    onCameraDragEnd,
   }) {
     return GoogleLocationSelectionMap(
       activeEndpoint: activeEndpoint,
@@ -98,6 +104,9 @@ final locationSelectionMapBuilderProvider =
       routeGeometry: routeGeometry,
       onPointSelected: onPointSelected,
       errorReporter: errorReporter,
+      selectOnCameraIdle: selectOnCameraIdle,
+      onCameraDragStart: onCameraDragStart,
+      onCameraDragEnd: onCameraDragEnd,
     );
   };
 });

@@ -151,202 +151,204 @@ class _RiderHomeScreenState extends ConsumerState<RiderHomeScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-              if (p9Notifications != null)
-                ListenableBuilder(
-                  listenable: p9Notifications,
-                  builder: (context, _) => HomeMapHeader(
-                    firstName: firstName,
-                    pickup: booking.pickup,
-                    unreadCount: showBadge
-                        ? p9Notifications.totalUnreadCount ??
-                            p9Notifications.unreadCount
-                        : 0,
-                    onNotifications: () => context.push('/notifications'),
-                    onChangePickup: () => context.push('/rider/pickup'),
-                    showCompactMap: false,
-                    onPlanRide: () {
-                      _startNewBooking();
-                      context.push('/rider/destination');
-                    },
-                  ),
-                )
-              else
-                HomeMapHeader(
-                  firstName: firstName,
-                  pickup: booking.pickup,
-                  unreadCount:
-                      showBadge && useDemoPlaces ? fallbackUnreadCount : 0,
-                  onNotifications: () => context.push('/notifications'),
-                  onChangePickup: () => context.push('/rider/pickup'),
-                  showCompactMap: false,
-                  onPlanRide: () {
-                    _startNewBooking();
-                    context.push('/rider/destination');
-                  },
-                ),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 20),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    SavedRecentPlaces(
-                      savedPlaces: savedPlaces,
-                      locations: recentPlaces,
-                      onPlaceTap: _openDestination,
-                      onViewAll: () {
+                  if (p9Notifications != null)
+                    ListenableBuilder(
+                      listenable: p9Notifications,
+                      builder: (context, _) => HomeMapHeader(
+                        firstName: firstName,
+                        pickup: booking.pickup,
+                        unreadCount: showBadge
+                            ? p9Notifications.totalUnreadCount ??
+                                p9Notifications.unreadCount
+                            : 0,
+                        onNotifications: () => context.push('/notifications'),
+                        onChangePickup: () => context.push('/rider/pickup'),
+                        showCompactMap: false,
+                        onPlanRide: () {
+                          _startNewBooking();
+                          context.push('/rider/destination');
+                        },
+                      ),
+                    )
+                  else
+                    HomeMapHeader(
+                      firstName: firstName,
+                      pickup: booking.pickup,
+                      unreadCount:
+                          showBadge && useDemoPlaces ? fallbackUnreadCount : 0,
+                      onNotifications: () => context.push('/notifications'),
+                      onChangePickup: () => context.push('/rider/pickup'),
+                      showCompactMap: false,
+                      onPlanRide: () {
                         _startNewBooking();
                         context.push('/rider/destination');
                       },
                     ),
-                    Padding(
-                      padding: const EdgeInsets.only(top: 14, bottom: 8),
-                      child: SizedBox(
-                        width: double.infinity,
-                        child: Wrap(
-                          alignment: WrapAlignment.spaceBetween,
-                          crossAxisAlignment: WrapCrossAlignment.center,
-                          spacing: 10,
-                          children: [
-                            Text(
-                              l10n.aroundYou,
-                              style: theme.textTheme.titleMedium?.copyWith(
-                                fontSize: 16.5,
-                                fontWeight: FontWeight.w800,
-                                height: 1.25,
-                                letterSpacing: isArabic ? 0 : -0.5,
-                                color: palette.ink,
-                              ),
-                            ),
-                            InkWell(
-                              key: const ValueKey('rider-home-expand-map'),
-                              onTap: _openExpandedMap,
-                              borderRadius: BorderRadius.circular(8),
-                              child: Padding(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 2,
-                                  vertical: 6,
-                                ),
-                                child: Text(
-                                  l10n.expandMap,
-                                  style: theme.textTheme.labelLarge?.copyWith(
-                                    fontSize: 13.5,
-                                    fontWeight: FontWeight.w600,
-                                    letterSpacing: 0,
-                                    color: palette.iris,
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ],
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 20),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        SavedRecentPlaces(
+                          savedPlaces: savedPlaces,
+                          locations: recentPlaces,
+                          onPlaceTap: _openDestination,
+                          onViewAll: () {
+                            _startNewBooking();
+                            context.push('/rider/destination');
+                          },
                         ),
-                      ),
-                    ),
-                    GestureDetector(
-                      key: const ValueKey('rider-home-map-card'),
-                      onTap: _openExpandedMap,
-                      child: Container(
-                        height: 158,
-                        decoration: BoxDecoration(
-                          color: palette.mapBg,
-                          borderRadius: BorderRadius.circular(18),
-                          border: Border.all(color: palette.line),
-                        ),
-                        clipBehavior: Clip.antiAlias,
-                        child: Stack(
-                          children: [
-                            Positioned.fill(
-                              child: RideCurrentLocationMap(
-                                borderRadius: 17,
-                                semanticLabel:
-                                    'Rider map showing current location',
-                                showConfigurationFallbackNotice: false,
-                                fallbackBuilder: (_) =>
-                                    const HeritageAmmanMap(expanded: false),
-                              ),
-                            ),
-                            PositionedDirectional(
-                              top: 10,
-                              start: 10,
-                              child: IgnorePointer(
-                                child: Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 12,
-                                    vertical: 5,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: palette.surface,
-                                    borderRadius: BorderRadius.circular(10),
-                                    border: Border.all(color: palette.line),
-                                    boxShadow: const [
-                                      BoxShadow(
-                                        color: Color(0x14242233),
-                                        offset: Offset(0, 3),
-                                        blurRadius: 10,
-                                      ),
-                                    ],
-                                  ),
-                                  child: Text(
-                                    l10n.yourArea,
-                                    style: theme.textTheme.labelSmall?.copyWith(
-                                      fontSize: 11.5,
-                                      fontWeight: FontWeight.w700,
-                                      letterSpacing: 0,
-                                      color: palette.ink,
-                                    ),
+                        Padding(
+                          padding: const EdgeInsets.only(top: 14, bottom: 8),
+                          child: SizedBox(
+                            width: double.infinity,
+                            child: Wrap(
+                              alignment: WrapAlignment.spaceBetween,
+                              crossAxisAlignment: WrapCrossAlignment.center,
+                              spacing: 10,
+                              children: [
+                                Text(
+                                  l10n.aroundYou,
+                                  style: theme.textTheme.titleMedium?.copyWith(
+                                    fontSize: 16.5,
+                                    fontWeight: FontWeight.w800,
+                                    height: 1.25,
+                                    letterSpacing: isArabic ? 0 : -0.5,
+                                    color: palette.ink,
                                   ),
                                 ),
-                              ),
-                            ),
-                            PositionedDirectional(
-                              bottom: 10,
-                              end: 10,
-                              child: Material(
-                                color: palette.surface,
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(11),
-                                  side: BorderSide(color: palette.line),
-                                ),
-                                elevation: 0,
-                                child: DecoratedBox(
-                                  decoration: BoxDecoration(
-                                    borderRadius: BorderRadius.circular(11),
-                                    boxShadow: const [
-                                      BoxShadow(
-                                        color: Color(0x1F242233),
-                                        offset: Offset(0, 4),
-                                        blurRadius: 12,
-                                      ),
-                                    ],
-                                  ),
-                                  child: InkWell(
-                                    key: const ValueKey(
-                                      'rider-home-recenter-map',
+                                InkWell(
+                                  key: const ValueKey('rider-home-expand-map'),
+                                  onTap: _openExpandedMap,
+                                  borderRadius: BorderRadius.circular(8),
+                                  child: Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 2,
+                                      vertical: 6,
                                     ),
-                                    onTap: _recenterMap,
-                                    borderRadius: BorderRadius.circular(11),
-                                    child: SizedBox(
-                                      width: 36,
-                                      height: 36,
-                                      child: Icon(
-                                        Icons.my_location_rounded,
-                                        size: 18,
+                                    child: Text(
+                                      l10n.expandMap,
+                                      style:
+                                          theme.textTheme.labelLarge?.copyWith(
+                                        fontSize: 13.5,
+                                        fontWeight: FontWeight.w600,
+                                        letterSpacing: 0,
                                         color: palette.iris,
                                       ),
                                     ),
                                   ),
                                 ),
-                              ),
+                              ],
                             ),
-                          ],
+                          ),
                         ),
-                      ),
+                        GestureDetector(
+                          key: const ValueKey('rider-home-map-card'),
+                          onTap: _openExpandedMap,
+                          child: Container(
+                            height: 158,
+                            decoration: BoxDecoration(
+                              color: palette.mapBg,
+                              borderRadius: BorderRadius.circular(18),
+                              border: Border.all(color: palette.line),
+                            ),
+                            clipBehavior: Clip.antiAlias,
+                            child: Stack(
+                              children: [
+                                Positioned.fill(
+                                  child: RideCurrentLocationMap(
+                                    borderRadius: 17,
+                                    semanticLabel:
+                                        'Rider map showing current location',
+                                    showConfigurationFallbackNotice: false,
+                                    fallbackBuilder: (_) =>
+                                        const HeritageAmmanMap(expanded: false),
+                                  ),
+                                ),
+                                PositionedDirectional(
+                                  top: 10,
+                                  start: 10,
+                                  child: IgnorePointer(
+                                    child: Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 12,
+                                        vertical: 5,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: palette.surface,
+                                        borderRadius: BorderRadius.circular(10),
+                                        border: Border.all(color: palette.line),
+                                        boxShadow: const [
+                                          BoxShadow(
+                                            color: Color(0x14242233),
+                                            offset: Offset(0, 3),
+                                            blurRadius: 10,
+                                          ),
+                                        ],
+                                      ),
+                                      child: Text(
+                                        l10n.yourArea,
+                                        style: theme.textTheme.labelSmall
+                                            ?.copyWith(
+                                          fontSize: 11.5,
+                                          fontWeight: FontWeight.w700,
+                                          letterSpacing: 0,
+                                          color: palette.ink,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                                PositionedDirectional(
+                                  bottom: 10,
+                                  end: 10,
+                                  child: Material(
+                                    color: palette.surface,
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(11),
+                                      side: BorderSide(color: palette.line),
+                                    ),
+                                    elevation: 0,
+                                    child: DecoratedBox(
+                                      decoration: BoxDecoration(
+                                        borderRadius: BorderRadius.circular(11),
+                                        boxShadow: const [
+                                          BoxShadow(
+                                            color: Color(0x1F242233),
+                                            offset: Offset(0, 4),
+                                            blurRadius: 12,
+                                          ),
+                                        ],
+                                      ),
+                                      child: InkWell(
+                                        key: const ValueKey(
+                                          'rider-home-recenter-map',
+                                        ),
+                                        onTap: _recenterMap,
+                                        borderRadius: BorderRadius.circular(11),
+                                        child: SizedBox(
+                                          width: 36,
+                                          height: 36,
+                                          child: Icon(
+                                            Icons.my_location_rounded,
+                                            size: 18,
+                                            color: palette.iris,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
-                  ],
-                ),
+                  ),
+                ],
               ),
-            ],
-          ),
-        ),
+            ),
           ),
         ),
       ),
@@ -428,16 +430,16 @@ class _ExpandedMapOverlay extends StatelessWidget {
       child: Stack(
         children: [
           Positioned.fill(
-            child: InteractiveViewer(
-              transformationController: transformController,
-              minScale: 0.9,
-              maxScale: 2.2,
-              boundaryMargin: const EdgeInsets.all(120),
-              child: RideCurrentLocationMap(
-                borderRadius: 0,
-                semanticLabel: 'Expanded rider map showing current area',
-                showConfigurationFallbackNotice: false,
-                fallbackBuilder: (_) => const HeritageAmmanMap(expanded: true),
+            child: RideCurrentLocationMap(
+              borderRadius: 0,
+              semanticLabel: 'Expanded rider map showing current area',
+              showConfigurationFallbackNotice: false,
+              fallbackBuilder: (_) => InteractiveViewer(
+                transformationController: transformController,
+                minScale: 0.9,
+                maxScale: 2.2,
+                boundaryMargin: const EdgeInsets.all(120),
+                child: const HeritageAmmanMap(expanded: true),
               ),
             ),
           ),

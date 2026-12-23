@@ -1,3 +1,5 @@
+import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:ridex/core/models/location_point.dart';
@@ -64,6 +66,9 @@ class _GoogleCurrentLocationMapState extends State<GoogleCurrentLocationMap> {
       compassEnabled: false,
       mapToolbarEnabled: false,
       zoomControlsEnabled: false,
+      gestureRecognizers: <Factory<OneSequenceGestureRecognizer>>{
+        Factory<OneSequenceGestureRecognizer>(EagerGestureRecognizer.new),
+      },
       onMapCreated: (controller) {
         if (_controller != null) {
           controller.dispose();

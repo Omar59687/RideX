@@ -93,12 +93,17 @@ class GooglePlaceRepository implements PlaceRepository {
       if (results is! List) throw _invalidResponse();
       if (results.isEmpty) return null;
       final result = _record(results.first);
+      final rawAddress = result['address'];
+      final derivedLabel =
+          rawAddress is String ? _deriveLabelFromAddress(rawAddress) : '';
       final resolved = _location(
         result,
         source: source,
-        fallbackLabel: source == LocationSelectionSource.gps
-            ? 'Current location'
-            : 'Dropped pin',
+        fallbackLabel: derivedLabel.isNotEmpty
+            ? derivedLabel
+            : (source == LocationSelectionSource.gps
+                ? 'Current location'
+                : 'Dropped pin'),
       );
       return RideLocation(
         point: point,
@@ -153,6 +158,28 @@ class GooglePlaceRepository implements PlaceRepository {
       providerName: 'google',
       providerPlaceReference: _string(record['placeId']),
     );
+  }
+
+  static String _deriveLabelFromAddress(String address) {
+    final segments = address
+        .split(',')
+        .map((segment) => segment.trim())
+        .where((segment) => segment.isNotEmpty)
+        .toList(growable: false);
+    if (segments.isEmpty) return '';
+    final plusCodePattern = RegExp(
+      r'^[23456789CFGHJMPQRVWX]{2,8}\+[23456789CFGHJMPQRVWX]{0,3}$',
+      caseSensitive: false,
+    );
+    final digitsOnlyPattern = RegExp(r'^\d+$');
+    for (final segment in segments) {
+      if (plusCodePattern.hasMatch(segment) ||
+          digitsOnlyPattern.hasMatch(segment)) {
+        continue;
+      }
+      return segment;
+    }
+    return segments.first;
   }
 
   static Map<String, dynamic> _record(Object? value) {

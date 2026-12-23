@@ -140,33 +140,38 @@ class _PickupSelectionScreenState extends ConsumerState<PickupSelectionScreen> {
             child: Stack(
               children: [
                 Positioned.fill(
-                  child: InteractiveViewer(
-                    transformationController: _mapTransform,
-                    minScale: 0.85,
-                    maxScale: 2.2,
-                    onInteractionStart: (_) =>
-                        setState(() => _draggingMap = true),
-                    onInteractionEnd: (_) =>
-                        setState(() => _draggingMap = false),
-                    child: RideLocationSelectionMap(
-                      activeEndpoint: endpoint,
-                      pickup: draft.pickup,
-                      destination: draft.destination,
-                      currentLocation: current.point,
-                      routeGeometry:
-                          route.resultFor(draft)?.geometry ?? const [],
-                      height: mapAreaHeight,
-                      borderRadius: 0,
-                      showUnavailableBanner: false,
-                      fallbackBuilder: (_) => HeritagePickupMap(
+                  child: RideLocationSelectionMap(
+                    activeEndpoint: endpoint,
+                    pickup: draft.pickup,
+                    destination: draft.destination,
+                    currentLocation: current.point,
+                    routeGeometry: route.resultFor(draft)?.geometry ?? const [],
+                    height: mapAreaHeight,
+                    borderRadius: 0,
+                    showUnavailableBanner: false,
+                    selectOnCameraIdle: true,
+                    onCameraDragStart: () {
+                      if (mounted) setState(() => _draggingMap = true);
+                    },
+                    onCameraDragEnd: () {
+                      if (mounted) setState(() => _draggingMap = false);
+                    },
+                    fallbackBuilder: (_) => InteractiveViewer(
+                      transformationController: _mapTransform,
+                      minScale: 0.85,
+                      maxScale: 2.2,
+                      onInteractionStart: (_) =>
+                          setState(() => _draggingMap = true),
+                      onInteractionEnd: (_) =>
+                          setState(() => _draggingMap = false),
+                      child: HeritagePickupMap(
                         currentLocation: current.point,
                         pickupPoint: draft.pickup?.point,
                       ),
-                      onPointSelected: (point) =>
-                          selectionController.selectPoint(
-                        point,
-                        source: LocationSelectionSource.map,
-                      ),
+                    ),
+                    onPointSelected: (point) => selectionController.selectPoint(
+                      point,
+                      source: LocationSelectionSource.map,
                     ),
                   ),
                 ),

@@ -19,6 +19,9 @@ class RideLocationSelectionMap extends ConsumerWidget {
     this.borderRadius = 20,
     this.fallbackBuilder,
     this.showUnavailableBanner = true,
+    this.selectOnCameraIdle = false,
+    this.onCameraDragStart,
+    this.onCameraDragEnd,
   });
 
   final LocationEndpoint activeEndpoint;
@@ -31,6 +34,9 @@ class RideLocationSelectionMap extends ConsumerWidget {
   final double borderRadius;
   final WidgetBuilder? fallbackBuilder;
   final bool showUnavailableBanner;
+  final bool selectOnCameraIdle;
+  final VoidCallback? onCameraDragStart;
+  final VoidCallback? onCameraDragEnd;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -50,6 +56,9 @@ class RideLocationSelectionMap extends ConsumerWidget {
                 currentLocation: currentLocation,
                 routeGeometry: routeGeometry,
                 onPointSelected: onPointSelected,
+                selectOnCameraIdle: selectOnCameraIdle,
+                onCameraDragStart: onCameraDragStart,
+                onCameraDragEnd: onCameraDragEnd,
               )
             : Stack(
                 fit: StackFit.expand,

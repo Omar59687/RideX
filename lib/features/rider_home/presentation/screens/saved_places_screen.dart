@@ -469,7 +469,8 @@ class _SavedPlaceCard extends StatelessWidget {
               const SizedBox(width: 8),
               Semantics(
                 button: true,
-                label: isArabic ? 'إدارة ${place.label}' : 'Manage ${place.label}',
+                label:
+                    isArabic ? 'إدارة ${place.label}' : 'Manage ${place.label}',
                 child: InkWell(
                   key: ValueKey('saved-place-more-${place.id}'),
                   borderRadius: BorderRadius.circular(10),
@@ -603,7 +604,8 @@ class _SavedPlaceEditorSheetState
   @override
   void initState() {
     super.initState();
-    _labelController = TextEditingController(text: widget.existing?.label ?? '');
+    _labelController =
+        TextEditingController(text: widget.existing?.label ?? '');
     _addressController =
         TextEditingController(text: widget.existing?.location.address ?? '');
     _kind = widget.existing?.kind ?? SavedPlaceKind.bookmark;
@@ -779,7 +781,8 @@ class _SavedPlaceEditorSheetState
                         _kind = kind;
                         if (_labelController.text.trim().isEmpty) {
                           if (kind == SavedPlaceKind.home) {
-                            _labelController.text = isArabic ? 'المنزل' : 'Home';
+                            _labelController.text =
+                                isArabic ? 'المنزل' : 'Home';
                           } else if (kind == SavedPlaceKind.work) {
                             _labelController.text = isArabic ? 'العمل' : 'Work';
                           }
@@ -795,7 +798,8 @@ class _SavedPlaceEditorSheetState
               key: const ValueKey('saved-place-label-field'),
               controller: _labelController,
               decoration: InputDecoration(
-                labelText: isArabic ? 'الاسم (مثل: المنزل)' : 'Label (e.g. Home)',
+                labelText:
+                    isArabic ? 'الاسم (مثل: المنزل)' : 'Label (e.g. Home)',
                 filled: true,
                 fillColor: palette.bg,
                 border: OutlineInputBorder(
@@ -863,7 +867,8 @@ class _SavedPlaceEditorSheetState
                         sug.secondaryText,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: TextStyle(fontSize: 12, color: palette.secondary),
+                        style:
+                            TextStyle(fontSize: 12, color: palette.secondary),
                       ),
                       onTap: () => _selectSuggestion(sug),
                     );
@@ -1103,6 +1108,7 @@ class _SavedPlaceMapPickerScreenState
               height: MediaQuery.sizeOf(context).height,
               borderRadius: 0,
               showUnavailableBanner: false,
+              selectOnCameraIdle: true,
               fallbackBuilder: (_) => InteractiveViewer(
                 minScale: 1.0,
                 maxScale: 3.0,
@@ -1207,7 +1213,9 @@ class _SavedPlaceMapPickerScreenState
                   const SizedBox(height: 4),
                   Text(
                     _resolving
-                        ? (isArabic ? 'جاري تحديد العنوان…' : 'Resolving address…')
+                        ? (isArabic
+                            ? 'جاري تحديد العنوان…'
+                            : 'Resolving address…')
                         : (_address.isEmpty
                             ? '${_target.latitude.toStringAsFixed(5)}, ${_target.longitude.toStringAsFixed(5)}'
                             : _address),
@@ -1227,7 +1235,9 @@ class _SavedPlaceMapPickerScreenState
                         : () {
                             Navigator.of(context).pop(
                               RideLocation(
-                                label: _address.isEmpty ? 'Pinned place' : _address,
+                                label: _address.isEmpty
+                                    ? 'Pinned place'
+                                    : _address,
                                 address: _address.isEmpty
                                     ? '${_target.latitude.toStringAsFixed(5)}, ${_target.longitude.toStringAsFixed(5)}'
                                     : _address,

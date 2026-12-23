@@ -54,6 +54,49 @@ void main() {
     expect(location?.point, point);
   });
 
+  test('reverseGeocode derives clean label from formatted street address',
+      () async {
+    final service = _FakeService()
+      ..reverse = {
+        'results': [
+          {
+            'placeId': 'reverse-2',
+            'address': 'Abdali Boulevard, Amman, Jordan',
+            'location': {'latitude': 31.9632, 'longitude': 35.9084},
+          }
+        ]
+      };
+    final point = LocationPoint(latitude: 31.9632, longitude: 35.9084);
+    final location = await GooglePlaceRepository(service).reverseGeocode(
+      point: point,
+      source: LocationSelectionSource.map,
+    );
+    expect(location?.point, point);
+    expect(location?.label, 'Abdali Boulevard');
+    expect(location?.address, 'Abdali Boulevard, Amman, Jordan');
+  });
+
+  test('reverseGeocode skips leading Plus Code when deriving label', () async {
+    final service = _FakeService()
+      ..reverse = {
+        'results': [
+          {
+            'placeId': 'reverse-3',
+            'address': 'XWX6+8Q, Yazid Ben Hatem St, Amman, Jordan',
+            'location': {'latitude': 31.9539, 'longitude': 35.9106},
+          }
+        ]
+      };
+    final point = LocationPoint(latitude: 31.9539, longitude: 35.9106);
+    final location = await GooglePlaceRepository(service).reverseGeocode(
+      point: point,
+      source: LocationSelectionSource.map,
+    );
+    expect(location?.point, point);
+    expect(location?.label, 'Yazid Ben Hatem St');
+    expect(location?.address, 'XWX6+8Q, Yazid Ben Hatem St, Amman, Jordan');
+  });
+
   test('rejects invalid provider coordinates with sanitized failure', () async {
     final reporter = RecordingAppErrorReporter();
     final service = _FakeService()

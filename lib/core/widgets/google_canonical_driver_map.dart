@@ -2,6 +2,8 @@ import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:ridex/core/models/location_point.dart';
@@ -344,6 +346,9 @@ class _GoogleCanonicalDriverMapState extends State<GoogleCanonicalDriverMap> {
         key: ValueKey(
             'canonical-driver-map-${widget.location.tripId}-${widget.location.driverId}'),
         initialCameraPosition: CameraPosition(target: target, zoom: 15),
+        gestureRecognizers: <Factory<OneSequenceGestureRecognizer>>{
+          Factory<OneSequenceGestureRecognizer>(EagerGestureRecognizer.new),
+        },
         markers: markers,
         polylines: polylines,
         onMapCreated: (controller) {
