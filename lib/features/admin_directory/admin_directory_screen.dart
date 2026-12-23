@@ -312,6 +312,16 @@ class _DirectoryBodyState extends State<_DirectoryBody> {
                   color: p.secondary,
                 ),
               ),
+              suffixIcon: _search.text.isEmpty
+                  ? null
+                  : IconButton(
+                      tooltip: t('Clear search', 'مسح البحث'),
+                      onPressed: () {
+                        _search.clear();
+                        _searchChanged('');
+                      },
+                      icon: Icon(Icons.close, size: 18, color: p.secondary),
+                    ),
               filled: true,
               fillColor: p.surface,
               contentPadding: const EdgeInsets.symmetric(vertical: 13),
@@ -785,20 +795,34 @@ class _DirectoryBodyState extends State<_DirectoryBody> {
     });
     try {
       await action();
-      if (!_current) return;
-      setState(
-        () => _notice = t(
-          'Change confirmed. Refreshing records.',
-          'تم تأكيد التغيير. جارٍ تحديث السجلات.',
-        ),
-      );
+      if (!mounted || !_current) return;
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            content: Text(
+              t(
+                'Change confirmed. Refreshing records.',
+                'تم تأكيد التغيير. جارٍ تحديث السجلات.',
+              ),
+            ),
+          ),
+        );
     } on Object catch (error) {
-      if (!_current) return;
-      setState(() => _notice = error is AdminDirectoryException &&
-              error.failure != AdminDirectoryFailure.unavailable
-          ? _failure(error)
-          : t('Change could not be confirmed. Refresh before retrying.',
-              'تعذر تأكيد التغيير. حدّث البيانات قبل المحاولة مجددًا.'));
+      if (!mounted || !_current) return;
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            content: Text(
+              error is AdminDirectoryException &&
+                      error.failure != AdminDirectoryFailure.unavailable
+                  ? _failure(error)
+                  : t('Change could not be confirmed. Refresh before retrying.',
+                      'تعذر تأكيد التغيير. حدّث البيانات قبل المحاولة مجددًا.'),
+            ),
+          ),
+        );
     } finally {
       if (_current) {
         setState(() => _busy = false);
@@ -989,12 +1013,15 @@ class _DirectoryBodyState extends State<_DirectoryBody> {
       builder: (context) => StatefulBuilder(
         builder: (context, update) => AlertDialog(
           title: Text(title),
-          content: TextField(
-            maxLength: 500,
-            maxLines: 3,
-            onChanged: (value) => update(() => reason = value.trim()),
-            decoration: InputDecoration(
-              labelText: adminText(context, 'Required reason', 'سبب مطلوب'),
+          content: SingleChildScrollView(
+            child: TextField(
+              autofocus: true,
+              maxLength: 500,
+              maxLines: 3,
+              onChanged: (value) => update(() => reason = value.trim()),
+              decoration: InputDecoration(
+                labelText: adminText(context, 'Required reason', 'سبب مطلوب'),
+              ),
             ),
           ),
           actions: [

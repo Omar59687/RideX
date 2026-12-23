@@ -1,4 +1,5 @@
 import 'package:ridex/features/driver_account/driver_notification_preferences.dart';
+import 'package:ridex/features/driver_finance/driver_finance_widgets.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -30,6 +31,9 @@ class _DriverHeritageHomeState extends ConsumerState<DriverHeritageHomeScreen>
     with WidgetsBindingObserver {
   bool _foreground = true;
   bool _requesting = false;
+  bool _deciding = false;
+  bool _reconciling = false;
+  bool _recentering = false;
   LocationPermissionStatus? _denial;
   bool _collapsed = false;
   String? _sheetOfferId;
@@ -110,34 +114,54 @@ class _DriverHeritageHomeState extends ConsumerState<DriverHeritageHomeScreen>
   }
 
   Future<void> _recenterMap(DriverHomeRuntime? runtime) async {
-    if (runtime == null || !_current(runtime)) return;
-    await ref.read(currentLocationControllerProvider.notifier).refresh();
-    if (!mounted || !_current(runtime)) return;
-    final latest = ref.read(currentLocationControllerProvider);
-    if (latest.permission != LocationPermissionStatus.granted ||
-        latest.status != CurrentLocationStatus.available ||
-        latest.point == null) {
-      return;
+    if (_recentering || runtime == null || !_current(runtime)) return;
+    setState(() => _recentering = true);
+    try {
+      await ref.read(currentLocationControllerProvider.notifier).refresh();
+      if (!mounted || !_current(runtime)) return;
+      final latest = ref.read(currentLocationControllerProvider);
+      if (latest.permission != LocationPermissionStatus.granted ||
+          latest.status != CurrentLocationStatus.available ||
+          latest.point == null) {
+        return;
+      }
+      setState(() => _recenter++);
+    } finally {
+      if (mounted) setState(() => _recentering = false);
     }
-    setState(() => _recenter++);
+  }
+
+  Future<void> _reconcileOffer(DriverHomeRuntime runtime) async {
+    if (_reconciling || !_current(runtime)) return;
+    setState(() => _reconciling = true);
+    try {
+      await runtime.presentation.reconcile();
+    } finally {
+      if (mounted) setState(() => _reconciling = false);
+    }
   }
 
   Future<void> _decide(
       DriverHomeRuntime runtime, CanonicalOfferDecision decision) async {
-    if (!_current(runtime)) return;
-    await runtime.decide(decision);
-    if (mounted && _current(runtime)) {
-      await ref
-          .read(driverTrackingControllerProvider.notifier)
-          .synchronizeCanonicalState();
-      if (mounted &&
-          _current(runtime) &&
-          runtime.presentation.view.phase ==
-              CanonicalDriverPresentationPhase.declined) {
-        // The retired owner accepts one intent. A new owner can discover the
-        // next offer; the durable journal still bars replay of the old one.
-        ref.invalidate(driverHomeRuntimeProvider(true));
+    if (_deciding || !_current(runtime)) return;
+    setState(() => _deciding = true);
+    try {
+      await runtime.decide(decision);
+      if (mounted && _current(runtime)) {
+        await ref
+            .read(driverTrackingControllerProvider.notifier)
+            .synchronizeCanonicalState();
+        if (mounted &&
+            _current(runtime) &&
+            runtime.presentation.view.phase ==
+                CanonicalDriverPresentationPhase.declined) {
+          // The retired owner accepts one intent. A new owner can discover the
+          // next offer; the durable journal still bars replay of the old one.
+          ref.invalidate(driverHomeRuntimeProvider(true));
+        }
       }
+    } finally {
+      if (mounted) setState(() => _deciding = false);
     }
   }
 
@@ -146,10 +170,15 @@ class _DriverHeritageHomeState extends ConsumerState<DriverHeritageHomeScreen>
     final routeActive = _foreground && ModalRoute.isCurrentOf(context) != false;
     final runtime = ref.watch(driverHomeRuntimeProvider(routeActive));
     final assigned = runtime?.assignedTrip;
-    final journeyPath = assigned == null ? null : driverJourneyPath(assigned.status);
-    if (routeActive && runtime != null && assigned != null && journeyPath != null) {
+    final journeyPath =
+        assigned == null ? null : driverJourneyPath(assigned.status);
+    if (routeActive &&
+        runtime != null &&
+        assigned != null &&
+        journeyPath != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted && _current(runtime) &&
+        if (mounted &&
+            _current(runtime) &&
             runtime.assignedTrip?.id == assigned.id &&
             runtime.assignedTrip?.status == assigned.status) {
           context.go(journeyPath);
@@ -201,7 +230,8 @@ class _DriverHeritageHomeState extends ConsumerState<DriverHeritageHomeScreen>
 
     return Scaffold(
       backgroundColor: palette.bg,
-      bottomNavigationBar: showingOffer ? null : _navigation(palette),
+      bottomNavigationBar:
+          showingOffer ? null : const DriverFinanceNavigation(index: 0),
       body: SafeArea(
         bottom: showingOffer,
         child: Column(
@@ -254,8 +284,18 @@ class _DriverHeritageHomeState extends ConsumerState<DriverHeritageHomeScreen>
                         ),
                         child: IconButton(
                           tooltip: _t('Recenter map', 'توسيط الخريطة'),
-                          onPressed: () => unawaited(_recenterMap(runtime)),
-                          icon: Icon(Icons.my_location, color: palette.iris),
+                          onPressed: _recentering
+                              ? null
+                              : () => unawaited(_recenterMap(runtime)),
+                          icon: _recentering
+                              ? SizedBox.square(
+                                  dimension: 18,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                    color: palette.iris,
+                                  ),
+                                )
+                              : Icon(Icons.my_location, color: palette.iris),
                         ),
                       ),
                     ),
@@ -565,22 +605,30 @@ class _DriverHeritageHomeState extends ConsumerState<DriverHeritageHomeScreen>
         if (offerMessage != null) _muted(palette, offerMessage),
         const SizedBox(height: 8),
         if (view?.canReconcile == true)
-          _primary(palette, _t('Check request status', 'تحقق من حالة الطلب'),
-              () => unawaited(runtime!.presentation.reconcile()))
+          _primary(
+            palette,
+            _reconciling
+                ? _t('Checking…', 'جارٍ التحقق…')
+                : _t('Check request status', 'تحقق من حالة الطلب'),
+            _reconciling ? null : () => unawaited(_reconcileOffer(runtime!)),
+            loading: _reconciling,
+          )
         else if (runtime != null &&
             (online || state == DriverAvailabilityState.offline))
           _primary(
-              palette,
-              busy
-                  ? _t('Checking…', 'جارٍ التحقق…')
-                  : online
-                      ? _t('Go offline', 'عدم الاتصال')
-                      : _t('Go online', 'الاتصال'),
-              busy || status == CanonicalDriverPresentationPhase.unknown
-                  ? null
-                  : () => unawaited(online
-                      ? _goOffline(runtime)
-                      : _enableLocation(runtime, goOnline: true))),
+            palette,
+            busy
+                ? _t('Checking…', 'جارٍ التحقق…')
+                : online
+                    ? _t('Go offline', 'عدم الاتصال')
+                    : _t('Go online', 'الاتصال'),
+            busy || status == CanonicalDriverPresentationPhase.unknown
+                ? null
+                : () => unawaited(online
+                    ? _goOffline(runtime)
+                    : _enableLocation(runtime, goOnline: true)),
+            loading: busy,
+          ),
         if (runtime != null && locationNeeded && !fresh && !busy)
           TextButton(
             onPressed: () =>
@@ -683,16 +731,18 @@ class _DriverHeritageHomeState extends ConsumerState<DriverHeritageHomeScreen>
         ],
         const SizedBox(height: 8),
         _primary(
-            palette,
-            view.phase == CanonicalDriverPresentationPhase.pending
-                ? _t('Checking decision…', 'جارٍ التحقق من القرار…')
-                : _t('Accept ride', 'قبول الرحلة'),
-            actions
-                ? () =>
-                    unawaited(_decide(runtime, CanonicalOfferDecision.accept))
-                : null),
+          palette,
+          view.phase == CanonicalDriverPresentationPhase.pending || _deciding
+              ? _t('Checking decision…', 'جارٍ التحقق من القرار…')
+              : _t('Accept ride', 'قبول الرحلة'),
+          actions && !_deciding
+              ? () => unawaited(_decide(runtime, CanonicalOfferDecision.accept))
+              : null,
+          loading: view.phase == CanonicalDriverPresentationPhase.pending ||
+              _deciding,
+        ),
         TextButton(
-          onPressed: view.canDecide
+          onPressed: view.canDecide && !_deciding
               ? () =>
                   unawaited(_decide(runtime, CanonicalOfferDecision.decline))
               : null,
@@ -705,52 +755,6 @@ class _DriverHeritageHomeState extends ConsumerState<DriverHeritageHomeScreen>
       ],
     );
   }
-
-  Widget _navigation(HeritageHomePalette palette) => SafeArea(
-        top: false,
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            color: palette.surface,
-            border: Border(top: BorderSide(color: palette.line)),
-          ),
-          child: Row(
-            children: [
-              _tab(palette, Icons.home_outlined, _t('Home', 'الرئيسية'),
-                  selected: true),
-              _tab(palette, Icons.account_balance_wallet_outlined,
-                  _t('Earnings', 'الأرباح'),
-                  path: '/driver/earnings'),
-              _tab(palette, Icons.history, _t('Activity', 'النشاط'),
-                  path: '/history'),
-              _tab(palette, Icons.person_outline, _t('Account', 'الحساب'),
-                  path: '/driver/profile'),
-            ],
-          ),
-        ),
-      );
-
-  Widget _tab(HeritageHomePalette palette, IconData icon, String label,
-          {String? path, bool selected = false}) =>
-      Expanded(
-        child: Semantics(
-          selected: selected,
-          enabled: path != null,
-          child: TextButton(
-            onPressed: path == null ? null : () => context.push(path),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(icon, color: selected ? palette.iris : palette.secondary),
-                Text(label,
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                        fontSize: 11,
-                        color: selected ? palette.iris : palette.secondary)),
-              ],
-            ),
-          ),
-        ),
-      );
 
   Widget _place(HeritageHomePalette palette, Color color, String title,
           String value) =>
@@ -796,15 +800,32 @@ class _DriverHeritageHomeState extends ConsumerState<DriverHeritageHomeScreen>
       Text(label, style: TextStyle(color: palette.secondary));
 
   Widget _primary(
-          HeritageHomePalette palette, String label, VoidCallback? action) =>
+    HeritageHomePalette palette,
+    String label,
+    VoidCallback? action, {
+    bool loading = false,
+  }) =>
       FilledButton(
-        onPressed: action,
+        onPressed: loading ? null : action,
         style: FilledButton.styleFrom(
           backgroundColor: palette.iris,
           minimumSize: const Size.fromHeight(50),
           shape:
               RoundedRectangleBorder(borderRadius: BorderRadius.circular(15)),
         ),
-        child: Text(label, textAlign: TextAlign.center),
+        child: loading
+            ? Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const SizedBox.square(
+                    dimension: 18,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  ),
+                  const SizedBox(width: 10),
+                  Flexible(child: Text(label, textAlign: TextAlign.center)),
+                ],
+              )
+            : Text(label, textAlign: TextAlign.center),
       );
 }

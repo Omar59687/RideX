@@ -502,6 +502,13 @@ class _TripsState extends State<_Trips> {
                   : Text(_t(context, 'Load more', 'تحميل المزيد')),
             ),
           ),
+        if (!_loading && !_more && !_error)
+          Center(
+            child: TextButton(
+              onPressed: _load,
+              child: Text(_t(context, 'Refresh', 'تحديث')),
+            ),
+          ),
       ],
     );
   }
@@ -748,7 +755,7 @@ class _FinanceState extends State<_Finance> {
   AdminFinancePeriod _period = AdminFinancePeriod.today;
   AdminFinanceSnapshot? _snapshot;
   int _generation = 0;
-  bool _loading = true, _error = false;
+  bool _loading = true, _error = false, _copying = false;
   @override
   void initState() {
     super.initState();
@@ -788,9 +795,13 @@ class _FinanceState extends State<_Finance> {
 
   Future<void> _copy() async {
     final s = _snapshot;
-    if (s == null || !widget.gateway.isCurrent || s.period != _period) {
+    if (_copying ||
+        s == null ||
+        !widget.gateway.isCurrent ||
+        s.period != _period) {
       return;
     }
+    setState(() => _copying = true);
     final csv =
         'period,currency,completed_cash_fare_fils,confirmed_fils,unconfirmed_fils,unverified_count\n'
         '${s.period.name},JOD,${s.totalFils},${s.confirmedFils},${s.unconfirmedFils},${s.unverifiedCount}\n';
@@ -813,6 +824,8 @@ class _FinanceState extends State<_Finance> {
           ),
         );
       }
+    } finally {
+      if (mounted) setState(() => _copying = false);
     }
   }
 
@@ -928,7 +941,7 @@ class _FinanceState extends State<_Finance> {
                 ),
               ),
               IconButton(
-                onPressed: _copy,
+                onPressed: _copying ? null : _copy,
                 tooltip: _t(
                   context,
                   'Copy summary CSV',

@@ -128,15 +128,27 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           name: RouteNames.profileError,
           builder: (_, __) => const ProfileErrorScreen()),
       GoRoute(
-          path: '/admin',
-          name: RouteNames.admin,
-          builder: (_, __) => const AdminOperationsScreen()),
-      GoRoute(
-        path: '/admin/operations',
-        builder: (_, __) => const AdminOperationsScreen(operations: true),
+        path: '/admin',
+        name: RouteNames.admin,
+        pageBuilder: (_, state) => NoTransitionPage(
+          key: state.pageKey,
+          child: const AdminOperationsScreen(),
+        ),
       ),
       GoRoute(
-          path: '/admin/manage', builder: (_, __) => const AdminManageScreen()),
+        path: '/admin/operations',
+        pageBuilder: (_, state) => NoTransitionPage(
+          key: state.pageKey,
+          child: const AdminOperationsScreen(operations: true),
+        ),
+      ),
+      GoRoute(
+        path: '/admin/manage',
+        pageBuilder: (_, state) => NoTransitionPage(
+          key: state.pageKey,
+          child: const AdminManageScreen(),
+        ),
+      ),
       GoRoute(
           path: '/admin/riders',
           builder: (_, __) => const AdminDirectoryScreen(
@@ -150,8 +162,12 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           builder: (_, __) => const AdminDirectoryScreen(
               section: AdminDirectorySection.applications)),
       GoRoute(
-          path: '/admin/account',
-          builder: (_, __) => const AdminAccountScreen()),
+        path: '/admin/account',
+        pageBuilder: (_, state) => NoTransitionPage(
+          key: state.pageKey,
+          child: const AdminAccountScreen(),
+        ),
+      ),
       GoRoute(
           path: '/admin/settings',
           builder: (_, __) => const AdminSettingsScreen()),
@@ -219,13 +235,21 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         ),
       ),
       GoRoute(
-          path: '/rider/home',
-          name: RouteNames.riderHome,
-          builder: (_, __) => const RiderHomeScreen()),
+        path: '/rider/home',
+        name: RouteNames.riderHome,
+        pageBuilder: (_, state) => NoTransitionPage(
+          key: state.pageKey,
+          child: const RiderHomeScreen(),
+        ),
+      ),
       GoRoute(
-          path: '/rider/saved-places',
-          name: RouteNames.riderSavedPlaces,
-          builder: (_, __) => const SavedPlacesScreen()),
+        path: '/rider/saved-places',
+        name: RouteNames.riderSavedPlaces,
+        pageBuilder: (_, state) => NoTransitionPage(
+          key: state.pageKey,
+          child: const SavedPlacesScreen(),
+        ),
+      ),
       GoRoute(
           path: '/rider/canonical-payment',
           name: RouteNames.riderCanonicalPayment,
@@ -301,9 +325,13 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           name: RouteNames.rating,
           builder: (_, __) => const RatingScreen()),
       GoRoute(
-          path: '/rider/profile',
-          name: RouteNames.riderProfile,
-          builder: (_, __) => const RiderProfileScreen()),
+        path: '/rider/profile',
+        name: RouteNames.riderProfile,
+        pageBuilder: (_, state) => NoTransitionPage(
+          key: state.pageKey,
+          child: const RiderProfileScreen(),
+        ),
+      ),
       GoRoute(
         path: '/rider/profile-help',
         name: RouteNames.riderProfileHelp,
@@ -327,13 +355,21 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         ),
       ),
       GoRoute(
-          path: '/driver/profile',
-          name: RouteNames.driverProfile,
-          builder: (_, __) => const DriverProfileScreen()),
+        path: '/driver/profile',
+        name: RouteNames.driverProfile,
+        pageBuilder: (_, state) => NoTransitionPage(
+          key: state.pageKey,
+          child: const DriverProfileScreen(),
+        ),
+      ),
       GoRoute(
-          path: '/history',
-          name: RouteNames.tripHistory,
-          builder: (_, __) => const RoleAwareHistoryRoute()),
+        path: '/history',
+        name: RouteNames.tripHistory,
+        pageBuilder: (_, state) => NoTransitionPage(
+          key: state.pageKey,
+          child: const RoleAwareHistoryRoute(),
+        ),
+      ),
       GoRoute(
         path: '/history/:tripId',
         name: RouteNames.tripDetails,
@@ -353,9 +389,13 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           path: '/driver/canonical-discovery',
           builder: (_, __) => const ControlledDriverRuntimeScreen()),
       GoRoute(
-          path: '/driver/home',
-          name: RouteNames.driverHome,
-          builder: (_, __) => const DriverHomeScreen()),
+        path: '/driver/home',
+        name: RouteNames.driverHome,
+        pageBuilder: (_, state) => NoTransitionPage(
+          key: state.pageKey,
+          child: const DriverHomeScreen(),
+        ),
+      ),
       GoRoute(
         path: '/driver/admin',
         name: RouteNames.driverAdminWorkspace,
@@ -394,8 +434,12 @@ final appRouterProvider = Provider<GoRouter>((ref) {
                     : null,
               )),
       GoRoute(
-          path: '/driver/earnings',
-          builder: (_, __) => const DriverEarningsScreen()),
+        path: '/driver/earnings',
+        pageBuilder: (_, state) => NoTransitionPage(
+          key: state.pageKey,
+          child: const DriverEarningsScreen(),
+        ),
+      ),
       GoRoute(
           path: '/driver/completed',
           builder: (_, state) => DriverCompletionStatusScreen(

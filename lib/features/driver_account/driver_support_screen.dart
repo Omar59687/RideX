@@ -217,9 +217,11 @@ class _DriverSupportState extends ConsumerState<_DriverSupportContent> {
             Icons.directions_car_outlined,
             subtitle:
                 t('Get help with this ride', 'احصل على مساعدة بشأن هذه الرحلة'),
-            onTap: () => context.push(Uri(
-                path: '/driver/support',
-                queryParameters: {'trip': latest.tripId}).toString()),
+            onTap: widget.tripId == latest.tripId
+                ? null
+                : () => context.push(Uri(
+                    path: '/driver/support',
+                    queryParameters: {'trip': latest.tripId}).toString()),
           )),
         ],
         Text(t('Help topics', 'مواضيع المساعدة')),
@@ -265,16 +267,29 @@ class _DriverSupportState extends ConsumerState<_DriverSupportContent> {
                     maxLength: 4000,
                     minLines: 2,
                     maxLines: 5,
-                    enabled: _pending == null,
+                    enabled: !_sending && _pending == null,
                     decoration: InputDecoration(
                         labelText: t('Describe the issue', 'صف المشكلة'))),
                 FilledButton(
                   onPressed: _sending
                       ? null
                       : () => _send(topic, subject, ownedTrip?.tripId),
-                  child: Text(_pending == null
-                      ? t('Send request', 'إرسال الطلب')
-                      : t('Retry request', 'إعادة محاولة الإرسال')),
+                  child: _sending
+                      ? Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const SizedBox.square(
+                              dimension: 18,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            ),
+                            const SizedBox(width: 10),
+                            Text(t('Sending…', 'جارٍ الإرسال…')),
+                          ],
+                        )
+                      : Text(_pending == null
+                          ? t('Send request', 'إرسال الطلب')
+                          : t('Retry request', 'إعادة محاولة الإرسال')),
                 ),
               ],
               if (_sending) const LinearProgressIndicator(),

@@ -8,11 +8,49 @@ import 'package:ridex/core/widgets/app_button.dart';
 import 'package:ridex/core/widgets/app_scaffold.dart';
 import 'package:ridex/core/widgets/status_chip.dart';
 
-class DriverApplicationStatusScreen extends ConsumerWidget {
+class DriverApplicationStatusScreen extends ConsumerStatefulWidget {
   const DriverApplicationStatusScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<DriverApplicationStatusScreen> createState() =>
+      _DriverApplicationStatusScreenState();
+}
+
+class _DriverApplicationStatusScreenState
+    extends ConsumerState<DriverApplicationStatusScreen> {
+  bool _refreshing = false;
+  bool _signingOut = false;
+
+  Future<void> _refreshStatus(String errorMessage) async {
+    if (_refreshing || _signingOut) return;
+    setState(() => _refreshing = true);
+    try {
+      await ref.read(sessionControllerProvider.notifier).refreshSession();
+    } on Object {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(errorMessage)));
+    } finally {
+      if (mounted) setState(() => _refreshing = false);
+    }
+  }
+
+  Future<void> _signOut(String errorMessage) async {
+    if (_signingOut || _refreshing) return;
+    setState(() => _signingOut = true);
+    try {
+      await ref.read(sessionControllerProvider.notifier).signOut();
+    } on Object {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(errorMessage)));
+    } finally {
+      if (mounted) setState(() => _signingOut = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final session = ref.watch(sessionControllerProvider);
     final approvalStatus = session.user?.driverApprovalStatus;
     final isAr = Localizations.localeOf(context).languageCode == 'ar';
@@ -72,8 +110,11 @@ class DriverApplicationStatusScreen extends ConsumerWidget {
           AppButton(
             label: tr('Refresh status', 'تحديث الحالة'),
             variant: AppButtonVariant.secondary,
-            onPressed: () =>
-                ref.read(sessionControllerProvider.notifier).refreshSession(),
+            isLoading: _refreshing,
+            onPressed: _signingOut
+                ? null
+                : () => _refreshStatus(
+                    tr('Could not refresh status.', 'تعذر تحديث الحالة.')),
           ),
           const SizedBox(height: AppSpacing.sm),
           if (approvalStatus == DriverApprovalStatus.approved)
@@ -85,8 +126,11 @@ class DriverApplicationStatusScreen extends ConsumerWidget {
             AppButton(
               label: tr('Sign out', 'تسجيل الخروج'),
               variant: AppButtonVariant.secondary,
-              onPressed: () =>
-                  ref.read(sessionControllerProvider.notifier).signOut(),
+              isLoading: _signingOut,
+              onPressed: _refreshing
+                  ? null
+                  : () => _signOut(tr('Sign out could not be confirmed.',
+                      'تعذر تأكيد تسجيل الخروج.')),
             ),
         ],
       ),

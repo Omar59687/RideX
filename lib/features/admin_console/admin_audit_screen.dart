@@ -11,7 +11,10 @@ class AdminAuditScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final gateway = ref.watch(adminConsoleGatewayProvider);
     if (gateway == null || !gateway.isCurrent) {
-      return const AdminConsoleUnavailable();
+      return const AdminConsoleUnavailable(
+        backPath: '/admin/account',
+        navIndex: 3,
+      );
     }
     return _Audit(key: ValueKey(gateway), gateway: gateway);
   }
@@ -73,65 +76,72 @@ class _AuditState extends State<_Audit> {
 
   @override
   Widget build(BuildContext context) => AdminHeritagePage(
-    backPath: '/admin/account',
-    navIndex: 3,
-    children: [
-      AdminPageTitle(
-        acText(context, 'Audit log', 'سجل التدقيق'),
-        acText(
-          context,
-          'Administrative actions and history',
-          'الإجراءات الإدارية وسجلها',
-        ),
-      ),
-      if (_busy) const Center(child: CircularProgressIndicator()),
-      if (_unavailable)
-        AdminConsoleStateMessage(
-          message: acText(
-            context,
-            'Audit service is unavailable.',
-            'خدمة التدقيق غير متاحة.',
+        backPath: '/admin/account',
+        navIndex: 3,
+        children: [
+          AdminPageTitle(
+            acText(context, 'Audit log', 'سجل التدقيق'),
+            acText(
+              context,
+              'Administrative actions and history',
+              'الإجراءات الإدارية وسجلها',
+            ),
           ),
-          retry: _load,
-        ),
-      if (_error != null)
-        AdminConsoleStateMessage(
-          message: acFailure(context, _error!),
-          retry: _load,
-        ),
-      if (!_busy && !_unavailable && _error == null && _items.isEmpty)
-        AdminConsoleStateMessage(
-          message: acText(
-            context,
-            'No administrative actions found.',
-            'لا توجد إجراءات إدارية.',
-          ),
-        ),
-      for (final item in _items)
-        AdminConsoleCard(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                item.action,
-                style: const TextStyle(
-                  fontWeight: FontWeight.w700,
-                  fontSize: 16,
-                ),
+          if (_busy) const Center(child: CircularProgressIndicator()),
+          if (_unavailable)
+            AdminConsoleStateMessage(
+              message: acText(
+                context,
+                'Audit service is unavailable.',
+                'خدمة التدقيق غير متاحة.',
               ),
-              Text(acDate(context, item.at)),
-              if (item.actorId != null)
-                Text('${acText(context, 'Actor', 'المنفذ')}: ${item.actorId}'),
-              if (item.targetId != null)
-                Text('${acText(context, 'Target', 'الهدف')}: ${item.targetId}'),
-            ],
-          ),
-        ),
-      if (_nextId != null && !_busy)
-        OutlinedButton(
-          onPressed: () => _load(more: true),
-          child: Text(acText(context, 'Load more', 'تحميل المزيد')),
-        ),
-    ],
-  );
+              retry: _load,
+            ),
+          if (_error != null)
+            AdminConsoleStateMessage(
+              message: acFailure(context, _error!),
+              retry: _load,
+            ),
+          if (!_busy && !_unavailable && _error == null && _items.isEmpty)
+            AdminConsoleStateMessage(
+              message: acText(
+                context,
+                'No administrative actions found.',
+                'لا توجد إجراءات إدارية.',
+              ),
+            ),
+          for (final item in _items)
+            AdminConsoleCard(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    item.action,
+                    style: const TextStyle(
+                      fontWeight: FontWeight.w700,
+                      fontSize: 16,
+                    ),
+                  ),
+                  Text(acDate(context, item.at)),
+                  if (item.actorId != null)
+                    Text(
+                        '${acText(context, 'Actor', 'المنفذ')}: ${item.actorId}'),
+                  if (item.targetId != null)
+                    Text(
+                        '${acText(context, 'Target', 'الهدف')}: ${item.targetId}'),
+                ],
+              ),
+            ),
+          if (_nextId != null && !_busy)
+            OutlinedButton(
+              onPressed: () => _load(more: true),
+              child: Text(acText(context, 'Load more', 'تحميل المزيد')),
+            ),
+          if (!_busy && _error == null && !_unavailable)
+            TextButton(
+              onPressed: _load,
+              child: Text(acText(context, 'Refresh', 'تحديث')),
+            ),
+        ],
+      );
 }

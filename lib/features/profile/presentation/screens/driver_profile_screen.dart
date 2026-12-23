@@ -93,38 +93,16 @@ class _DriverProfileState extends ConsumerState<_DriverProfileContent> {
   }
 
   Future<void> _edit(DriverAccount account) async {
-    var draft = account.user.name;
     final owner = widget.session;
     final repository = widget.repository;
     if (repository == null || _busy) return;
     final value = await showDialog<String>(
       context: context,
-      builder: (dialog) => Consumer(builder: (context, modalRef, child) {
-        if (!identical(modalRef.watch(sessionControllerProvider), owner) ||
-            !identical(
-                modalRef.watch(driverAccountRepositoryProvider), repository)) {
-          return const SizedBox.shrink();
-        }
-        return AlertDialog(
-          title: Text(t('Personal information', 'المعلومات الشخصية')),
-          content: TextFormField(
-            key: const ValueKey('driver-display-name'),
-            initialValue: draft,
-            maxLength: 100,
-            onChanged: (value) => draft = value,
-            decoration:
-                InputDecoration(labelText: t('Display name', 'الاسم المعروض')),
-          ),
-          actions: [
-            TextButton(
-                onPressed: () => Navigator.pop(dialog),
-                child: Text(t('Cancel', 'إلغاء'))),
-            FilledButton(
-                onPressed: () => Navigator.pop(dialog, draft.trim()),
-                child: Text(t('Save', 'حفظ'))),
-          ],
-        );
-      }),
+      builder: (dialog) => _EditDisplayNameDialog(
+        initialName: account.user.name,
+        owner: owner,
+        repository: repository,
+      ),
     );
     if (!mounted ||
         !identical(ref.read(sessionControllerProvider), owner) ||
@@ -247,7 +225,25 @@ class _DriverProfileState extends ConsumerState<_DriverProfileContent> {
         Text(t('Manage your driver profile.', 'إدارة حسابك كسائق.')),
         const SizedBox(height: 16),
         if (_busy || result.isLoading) const LinearProgressIndicator(),
-        if (_notice != null) Semantics(liveRegion: true, child: Text(_notice!)),
+        if (_notice != null)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: Semantics(
+              liveRegion: true,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: palette.surface,
+                  border: Border.all(color: palette.line),
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                child: Padding(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                  child: Text(_notice!),
+                ),
+              ),
+            ),
+          ),
         if (account == null && !result.isLoading)
           DriverFinanceCard(
               child: Column(children: [
@@ -361,6 +357,95 @@ class _DriverProfileState extends ConsumerState<_DriverProfileContent> {
           DriverAccountRow(t('Sign out', 'تسجيل الخروج'), Icons.logout,
               onTap: () => confirmDriverSignOut(context, ref)),
         ])),
+      ],
+    );
+  }
+}
+
+class _EditDisplayNameDialog extends ConsumerStatefulWidget {
+  const _EditDisplayNameDialog({
+    required this.initialName,
+    required this.owner,
+    required this.repository,
+  });
+
+  final String initialName;
+  final SessionState owner;
+  final DriverAccountRepository repository;
+
+  @override
+  ConsumerState<_EditDisplayNameDialog> createState() =>
+      _EditDisplayNameDialogState();
+}
+
+class _EditDisplayNameDialogState
+    extends ConsumerState<_EditDisplayNameDialog> {
+  late final TextEditingController _controller;
+  String? _error;
+  bool _popped = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = TextEditingController(text: widget.initialName);
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _submit() {
+    if (_popped) return;
+    final trimmed = _controller.text.trim();
+    if (trimmed.isEmpty) {
+      setState(() => _error =
+          driverText(context, 'Enter a display name.', 'أدخل الاسم المعروض.'));
+      return;
+    }
+    _popped = true;
+    Navigator.pop(context, trimmed);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!identical(ref.watch(sessionControllerProvider), widget.owner) ||
+        !identical(
+            ref.watch(driverAccountRepositoryProvider), widget.repository)) {
+      return const SizedBox.shrink();
+    }
+    return AlertDialog(
+      title: Text(
+          driverText(context, 'Personal information', 'المعلومات الشخصية')),
+      content: TextField(
+        key: const ValueKey('driver-display-name'),
+        controller: _controller,
+        autofocus: true,
+        maxLength: 100,
+        textInputAction: TextInputAction.done,
+        onSubmitted: (_) => _submit(),
+        onChanged: (_) {
+          if (_error != null) setState(() => _error = null);
+        },
+        decoration: InputDecoration(
+          labelText: driverText(context, 'Display name', 'الاسم المعروض'),
+          errorText: _error,
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () {
+            if (_popped) return;
+            _popped = true;
+            Navigator.pop(context);
+          },
+          child: Text(driverText(context, 'Cancel', 'إلغاء')),
+        ),
+        FilledButton(
+          onPressed: _submit,
+          child: Text(driverText(context, 'Save', 'حفظ')),
+        ),
       ],
     );
   }

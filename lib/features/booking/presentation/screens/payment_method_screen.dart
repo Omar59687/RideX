@@ -203,7 +203,13 @@ class _PaymentMethodScreenState extends ConsumerState<PaymentMethodScreen> {
         elevation: 0,
         leading: IconButton(
           tooltip: isArabic ? 'العودة إلى الحجز' : 'Back to booking',
-          onPressed: () => context.pop(),
+          onPressed: () {
+            if (context.canPop()) {
+              context.pop();
+            } else {
+              context.go('/rider/home');
+            }
+          },
           icon: Icon(Icons.arrow_back, color: palette.ink),
         ),
         title: Text(

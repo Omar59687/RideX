@@ -256,13 +256,13 @@ class _DriverHomeScreenState extends ConsumerState<_OfflineDriverDemoHome> {
                   child: AppButton(
                       label: 'History',
                       variant: AppButtonVariant.secondary,
-                      onPressed: () => context.push('/history'))),
+                      onPressed: () => context.go('/history'))),
               const SizedBox(width: AppSpacing.md),
               Expanded(
                   child: AppButton(
                       label: 'Profile',
                       variant: AppButtonVariant.secondary,
-                      onPressed: () => context.push('/driver/profile'))),
+                      onPressed: () => context.go('/driver/profile'))),
             ],
           ),
           const SizedBox(height: AppSpacing.md),

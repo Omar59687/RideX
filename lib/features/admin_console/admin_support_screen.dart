@@ -230,6 +230,7 @@ class _SupportListState extends State<_SupportList> {
             ),
             prefixIcon: const Icon(Icons.search),
             suffixIcon: IconButton(
+              tooltip: t('Search', 'بحث'),
               onPressed: _submit,
               icon: const Icon(Icons.arrow_forward),
             ),
@@ -278,6 +279,11 @@ class _SupportListState extends State<_SupportList> {
           OutlinedButton(
             onPressed: () => _load(more: true),
             child: Text(t('Load more', 'تحميل المزيد')),
+          ),
+        if (!_busy && _error == null)
+          TextButton(
+            onPressed: _refresh,
+            child: Text(t('Refresh', 'تحديث')),
           ),
       ],
     );
@@ -416,12 +422,15 @@ class _SupportDetailState extends State<_SupportDetail> {
             final canResolve = value.trim().isNotEmpty;
             return AlertDialog(
               title: Text(acText(dialog, 'Resolve request', 'حل الطلب')),
-              content: TextField(
-                onChanged: (s) => setDialogState(() => value = s),
-                maxLength: 1000,
-                maxLines: 4,
-                decoration: InputDecoration(
-                  hintText: acText(dialog, 'Resolution summary', 'ملخص الحل'),
+              content: SingleChildScrollView(
+                child: TextField(
+                  autofocus: true,
+                  onChanged: (s) => setDialogState(() => value = s),
+                  maxLength: 1000,
+                  maxLines: 4,
+                  decoration: InputDecoration(
+                    hintText: acText(dialog, 'Resolution summary', 'ملخص الحل'),
+                  ),
                 ),
               ),
               actions: [
@@ -474,6 +483,19 @@ class _SupportDetailState extends State<_SupportDetail> {
       setState(() {
         _item = Future.value(result);
       });
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            resolve
+                ? acText(context, 'Request resolved.', 'تم حل الطلب.')
+                : acText(
+                    context,
+                    'Request assigned to you.',
+                    'تم إسناد الطلب إليك.',
+                  ),
+          ),
+        ),
+      );
     } on Object catch (e) {
       if (!mounted || !widget.gateway.isCurrent) return;
       ScaffoldMessenger.of(
@@ -556,6 +578,11 @@ class _SupportDetailState extends State<_SupportDetail> {
                       ],
                     ),
                   ),
+                  if (_saving)
+                    const Padding(
+                      padding: EdgeInsets.only(bottom: 10),
+                      child: LinearProgressIndicator(),
+                    ),
                   if (r.status == HelpRequestStatus.open)
                     FilledButton(
                       onPressed: _saving ? null : () => _act(item, false),

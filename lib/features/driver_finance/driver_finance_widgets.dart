@@ -16,36 +16,78 @@ String driverCashLabel(BuildContext context, int fils) {
   return '${format.format(fils / 1000)} ${driverText(context, 'JOD', 'د.أ')}';
 }
 
-String driverTripStatus(BuildContext context, DriverTripLifecycleStatus status) =>
+String driverTripStatus(
+        BuildContext context, DriverTripLifecycleStatus status) =>
     switch (status) {
-      DriverTripLifecycleStatus.completed => driverText(context, 'Completed', 'مكتملة'),
+      DriverTripLifecycleStatus.completed =>
+        driverText(context, 'Completed', 'مكتملة'),
       DriverTripLifecycleStatus.cancelledByRider ||
       DriverTripLifecycleStatus.cancelledByDriver ||
-      DriverTripLifecycleStatus.cancelledByAdmin => driverText(context, 'Cancelled', 'ملغاة'),
+      DriverTripLifecycleStatus.cancelledByAdmin =>
+        driverText(context, 'Cancelled', 'ملغاة'),
       DriverTripLifecycleStatus.failed => driverText(context, 'Failed', 'فشلت'),
-      DriverTripLifecycleStatus.accepted => driverText(context, 'Accepted', 'مقبولة'),
-      DriverTripLifecycleStatus.driverArriving => driverText(context, 'Driver arriving', 'السائق في الطريق'),
-      DriverTripLifecycleStatus.driverArrived => driverText(context, 'Driver arrived', 'وصل السائق'),
-      DriverTripLifecycleStatus.inProgress => driverText(context, 'In progress', 'جارية'),
+      DriverTripLifecycleStatus.accepted =>
+        driverText(context, 'Accepted', 'مقبولة'),
+      DriverTripLifecycleStatus.driverArriving =>
+        driverText(context, 'Driver arriving', 'السائق في الطريق'),
+      DriverTripLifecycleStatus.driverArrived =>
+        driverText(context, 'Driver arrived', 'وصل السائق'),
+      DriverTripLifecycleStatus.inProgress =>
+        driverText(context, 'In progress', 'جارية'),
     };
 
 class DriverFinanceNavigation extends StatelessWidget {
   const DriverFinanceNavigation({required this.index, super.key});
   final int index;
 
+  static const _routes = [
+    '/driver/home',
+    '/driver/earnings',
+    '/history',
+    '/driver/profile',
+  ];
+
   @override
-  Widget build(BuildContext context) => NavigationBar(
+  Widget build(BuildContext context) {
+    final palette = HeritageHomePalette.of(context);
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: palette.surface,
+        border: Border(top: BorderSide(color: palette.line)),
+      ),
+      child: NavigationBar(
+        backgroundColor: palette.surface,
         selectedIndex: index,
-        onDestinationSelected: (index) {
-          context.go(const ['/driver/home', '/driver/earnings', '/history', '/driver/profile'][index]);
+        onDestinationSelected: (selected) {
+          if (selected == index) return;
+          context.go(_routes[selected]);
         },
         destinations: [
-          NavigationDestination(icon: const Icon(Icons.home_outlined), label: driverText(context, 'Home', 'الرئيسية')),
-          NavigationDestination(icon: const Icon(Icons.account_balance_wallet_outlined), label: driverText(context, 'Earnings', 'الأرباح')),
-          NavigationDestination(icon: const Icon(Icons.history), label: driverText(context, 'Activity', 'النشاط')),
-          NavigationDestination(icon: const Icon(Icons.person_outline), label: driverText(context, 'Account', 'الحساب')),
+          NavigationDestination(
+            icon: const Icon(Icons.home_outlined),
+            selectedIcon: Icon(Icons.home, color: palette.iris),
+            label: driverText(context, 'Home', 'الرئيسية'),
+          ),
+          NavigationDestination(
+            icon: const Icon(Icons.account_balance_wallet_outlined),
+            selectedIcon:
+                Icon(Icons.account_balance_wallet, color: palette.iris),
+            label: driverText(context, 'Earnings', 'الأرباح'),
+          ),
+          NavigationDestination(
+            icon: const Icon(Icons.history),
+            selectedIcon: Icon(Icons.history, color: palette.iris),
+            label: driverText(context, 'Activity', 'النشاط'),
+          ),
+          NavigationDestination(
+            icon: const Icon(Icons.person_outline),
+            selectedIcon: Icon(Icons.person, color: palette.iris),
+            label: driverText(context, 'Account', 'الحساب'),
+          ),
         ],
-      );
+      ),
+    );
+  }
 }
 
 class DriverFinanceCard extends StatelessWidget {

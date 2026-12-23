@@ -74,16 +74,25 @@ class DriverAccountRow extends StatelessWidget {
 
 Future<void> confirmDriverSignOut(BuildContext context, WidgetRef ref) async {
   final owner = ref.read(sessionControllerProvider);
+  var popped = false;
   final confirmed = await showDialog<bool>(
     context: context,
     builder: (dialog) => AlertDialog(
       title: Text(driverText(dialog, 'Sign out?', 'تسجيل الخروج؟')),
       actions: [
         TextButton(
-            onPressed: () => Navigator.pop(dialog, false),
+            onPressed: () {
+              if (popped) return;
+              popped = true;
+              Navigator.pop(dialog, false);
+            },
             child: Text(driverText(dialog, 'Cancel', 'إلغاء'))),
         FilledButton(
-            onPressed: () => Navigator.pop(dialog, true),
+            onPressed: () {
+              if (popped) return;
+              popped = true;
+              Navigator.pop(dialog, true);
+            },
             child: Text(driverText(dialog, 'Sign out', 'تسجيل الخروج'))),
       ],
     ),

@@ -36,7 +36,11 @@ Future<bool> _confirm(
     ) ==
     true;
 
-Future<void> _signOut(BuildContext context, WidgetRef ref) async {
+Future<void> _signOut(
+  BuildContext context,
+  WidgetRef ref, {
+  ValueChanged<bool>? onBusyChanged,
+}) async {
   final session = ref.read(sessionControllerProvider);
   if (!await _confirm(
     context,
@@ -49,6 +53,7 @@ Future<void> _signOut(BuildContext context, WidgetRef ref) async {
       !identical(ref.read(sessionControllerProvider), session)) {
     return;
   }
+  onBusyChanged?.call(true);
   try {
     await ref.read(sessionControllerProvider.notifier).signOut();
   } on Object {
@@ -65,6 +70,8 @@ Future<void> _signOut(BuildContext context, WidgetRef ref) async {
         ),
       );
     }
+  } finally {
+    if (context.mounted) onBusyChanged?.call(false);
   }
 }
 
@@ -85,41 +92,56 @@ class _AdminAccountScreenState extends ConsumerState<AdminAccountScreen> {
     var value = user.name;
     final chosen = await showDialog<String>(
       context: context,
-      builder: (dialog) => StatefulBuilder(
-        builder: (dialog, setDialogState) {
-          final isValid = value.trim().length >= 2;
-          return AlertDialog(
-            title: Text(
-                acText(dialog, 'Edit display name', 'تعديل الاسم المعروض')),
-            content: TextFormField(
-              initialValue: value,
-              maxLength: 80,
-              onChanged: (s) => setDialogState(() => value = s),
-              decoration: InputDecoration(
-                labelText: acText(dialog, 'Display name', 'الاسم المعروض'),
-                errorText: isValid
-                    ? null
-                    : acText(
-                        dialog,
-                        'Enter at least 2 characters',
-                        'أدخل حرفين على الأقل',
-                      ),
+      builder: (dialog) {
+        var popped = false;
+        void finish([String? result]) {
+          if (popped) return;
+          popped = true;
+          Navigator.pop(dialog, result);
+        }
+
+        return StatefulBuilder(
+          builder: (dialog, setDialogState) {
+            final isValid = value.trim().length >= 2;
+            return AlertDialog(
+              title: Text(
+                  acText(dialog, 'Edit display name', 'تعديل الاسم المعروض')),
+              content: SingleChildScrollView(
+                child: TextFormField(
+                  initialValue: value,
+                  autofocus: true,
+                  textInputAction: TextInputAction.done,
+                  maxLength: 80,
+                  onChanged: (s) => setDialogState(() => value = s),
+                  onFieldSubmitted: (_) {
+                    if (isValid) finish(value.trim());
+                  },
+                  decoration: InputDecoration(
+                    labelText: acText(dialog, 'Display name', 'الاسم المعروض'),
+                    errorText: isValid
+                        ? null
+                        : acText(
+                            dialog,
+                            'Enter at least 2 characters',
+                            'أدخل حرفين على الأقل',
+                          ),
+                  ),
+                ),
               ),
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(dialog),
-                child: Text(acText(dialog, 'Cancel', 'إلغاء')),
-              ),
-              TextButton(
-                onPressed:
-                    isValid ? () => Navigator.pop(dialog, value.trim()) : null,
-                child: Text(acText(dialog, 'Save', 'حفظ')),
-              ),
-            ],
-          );
-        },
-      ),
+              actions: [
+                TextButton(
+                  onPressed: () => finish(),
+                  child: Text(acText(dialog, 'Cancel', 'إلغاء')),
+                ),
+                FilledButton(
+                  onPressed: isValid ? () => finish(value.trim()) : null,
+                  child: Text(acText(dialog, 'Save', 'حفظ')),
+                ),
+              ],
+            );
+          },
+        );
+      },
     );
     if (!mounted ||
         chosen == null ||
@@ -127,12 +149,25 @@ class _AdminAccountScreenState extends ConsumerState<AdminAccountScreen> {
         !identical(ref.read(sessionControllerProvider), session)) {
       return;
     }
-    if (chosen == user.name) return;
+    if (chosen == user.name.trim()) return;
     setState(() => _busy = true);
     try {
       await gateway.updateName(user.name, chosen);
       if (!mounted || !gateway.isCurrent) return;
       await ref.read(sessionControllerProvider.notifier).refreshSession();
+      if (mounted && gateway.isCurrent) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              acText(
+                context,
+                'Display name updated.',
+                'تم تحديث الاسم المعروض.',
+              ),
+            ),
+          ),
+        );
+      }
     } on Object catch (e) {
       if (mounted && gateway.isCurrent) {
         ScaffoldMessenger.of(
@@ -212,7 +247,7 @@ class _AdminAccountScreenState extends ConsumerState<AdminAccountScreen> {
         session.role != RideRole.admin ||
         user == null ||
         user.isBlocked) {
-      return const AdminConsoleUnavailable();
+      return const AdminConsoleUnavailable(back: false, navIndex: 3);
     }
     return AdminHeritagePage(
       back: false,
@@ -240,6 +275,11 @@ class _AdminAccountScreenState extends ConsumerState<AdminAccountScreen> {
           t('Account', 'الحساب'),
           t('Manage your administrator profile.', 'إدارة ملف المشرف.'),
         ),
+        if (_busy)
+          const Padding(
+            padding: EdgeInsets.only(bottom: 12),
+            child: LinearProgressIndicator(),
+          ),
         AdminConsoleHero(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -358,7 +398,15 @@ class _AdminAccountScreenState extends ConsumerState<AdminAccountScreen> {
           ),
         ),
         OutlinedButton(
-          onPressed: _busy ? null : () => _signOut(context, ref),
+          onPressed: _busy
+              ? null
+              : () => _signOut(
+                    context,
+                    ref,
+                    onBusyChanged: (busy) {
+                      if (mounted) setState(() => _busy = busy);
+                    },
+                  ),
           child: Text(t('Sign out', 'تسجيل الخروج')),
         ),
       ],
@@ -394,73 +442,89 @@ class AdminSettingsScreen extends ConsumerWidget {
                 Expanded(
                   child: Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 3),
-                    child: InkWell(
-                      borderRadius: BorderRadius.circular(15),
-                      onTap: () => ref
-                          .read(appearanceThemeModeProvider.notifier)
-                          .setThemeMode(value)
-                          .catchError((Object _) {}),
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          vertical: 12,
-                          horizontal: 5,
-                        ),
-                        decoration: BoxDecoration(
-                          color: mode == value ? p.soft : p.bg,
-                          borderRadius: BorderRadius.circular(15),
-                          border: Border.all(
-                            color: mode == value ? p.iris : p.line,
+                    child: Semantics(
+                      selected: mode == value,
+                      button: true,
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(15),
+                        onTap: () => ref
+                            .read(appearanceThemeModeProvider.notifier)
+                            .setThemeMode(value)
+                            .catchError((Object _) {
+                          if (!context.mounted) return;
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text(
+                                t(
+                                  'Could not update appearance.',
+                                  'تعذر تحديث المظهر.',
+                                ),
+                              ),
+                            ),
+                          );
+                        }),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            vertical: 12,
+                            horizontal: 5,
                           ),
-                        ),
-                        child: Column(
-                          children: [
-                            Container(
-                              width: 36,
-                              height: 44,
-                              padding: const EdgeInsets.all(6),
-                              decoration: BoxDecoration(
-                                borderRadius: BorderRadius.circular(8),
-                                color: value == ThemeMode.light
-                                    ? Colors.white
-                                    : const Color(0xff1d1a2e),
-                                gradient: value == ThemeMode.system
-                                    ? const LinearGradient(
-                                        colors: [
-                                          Colors.white,
-                                          Color(0xff1d1a2e),
-                                        ],
-                                        begin: Alignment.topLeft,
-                                        end: Alignment.bottomRight,
-                                      )
-                                    : null,
-                                border: Border.all(color: p.line),
-                              ),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Container(
-                                    height: 6,
-                                    color: const Color(0xff625bf6),
-                                  ),
-                                  const SizedBox(height: 4),
-                                  Container(
-                                    height: 4,
-                                    width: 17,
-                                    color: Colors.grey,
-                                  ),
-                                ],
-                              ),
+                          decoration: BoxDecoration(
+                            color: mode == value ? p.soft : p.bg,
+                            borderRadius: BorderRadius.circular(15),
+                            border: Border.all(
+                              color: mode == value ? p.iris : p.line,
                             ),
-                            const SizedBox(height: 7),
-                            Text(
-                              label,
-                              style: TextStyle(
-                                color: mode == value ? p.iris : p.ink,
-                                fontWeight: FontWeight.w700,
-                                fontSize: 13,
+                          ),
+                          child: Column(
+                            children: [
+                              Container(
+                                width: 36,
+                                height: 44,
+                                padding: const EdgeInsets.all(6),
+                                decoration: BoxDecoration(
+                                  borderRadius: BorderRadius.circular(8),
+                                  color: value == ThemeMode.light
+                                      ? Colors.white
+                                      : const Color(0xff1d1a2e),
+                                  gradient: value == ThemeMode.system
+                                      ? const LinearGradient(
+                                          colors: [
+                                            Colors.white,
+                                            Color(0xff1d1a2e),
+                                          ],
+                                          begin: Alignment.topLeft,
+                                          end: Alignment.bottomRight,
+                                        )
+                                      : null,
+                                  border: Border.all(color: p.line),
+                                ),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Container(
+                                      height: 6,
+                                      color: const Color(0xff625bf6),
+                                    ),
+                                    const SizedBox(height: 4),
+                                    Container(
+                                      height: 4,
+                                      width: 17,
+                                      color: Colors.grey,
+                                    ),
+                                  ],
+                                ),
                               ),
-                            ),
-                          ],
+                              const SizedBox(height: 7),
+                              Text(
+                                label,
+                                style: TextStyle(
+                                  color: mode == value ? p.iris : p.ink,
+                                  fontWeight: FontWeight.w700,
+                                  fontSize: 13,
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
                       ),
                     ),
@@ -486,7 +550,13 @@ class AdminSettingsScreen extends ConsumerWidget {
                   ])
                     SimpleDialogOption(
                       onPressed: () => Navigator.pop(dialog, value),
-                      child: Text(label),
+                      child: Row(
+                        children: [
+                          Expanded(child: Text(label)),
+                          if (locale.languageCode == value.languageCode)
+                            Icon(Icons.check, color: p.iris, size: 18),
+                        ],
+                      ),
                     ),
                 ],
               ),

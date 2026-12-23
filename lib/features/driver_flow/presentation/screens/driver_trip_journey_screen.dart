@@ -161,17 +161,28 @@ class _JourneyState extends ConsumerState<DriverTripJourneyScreen>
 
   Future<void> _cancel(DriverTripJourney journey) async {
     final displayed = journey.progression.trip;
+    final palette = HeritageHomePalette.of(context);
+    var popped = false;
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
         title: Text(_t('Cancel ride?', 'إلغاء الرحلة؟')),
         actions: [
           TextButton(
-            onPressed: () => Navigator.of(context).pop(false),
+            onPressed: () {
+              if (popped) return;
+              popped = true;
+              Navigator.of(context).pop(false);
+            },
             child: Text(_t('Keep ride', 'متابعة الرحلة')),
           ),
           TextButton(
-            onPressed: () => Navigator.of(context).pop(true),
+            style: TextButton.styleFrom(foregroundColor: palette.coral),
+            onPressed: () {
+              if (popped) return;
+              popped = true;
+              Navigator.of(context).pop(true);
+            },
             child: Text(_t('Cancel ride', 'إلغاء الرحلة')),
           ),
         ],
@@ -498,7 +509,23 @@ class _JourneyState extends ConsumerState<DriverTripJourneyScreen>
                             shape: RoundedRectangleBorder(
                                 borderRadius: BorderRadius.circular(16)),
                           ),
-                          child: Text(action),
+                          child: progression?.busy == true
+                              ? Row(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    const SizedBox.square(
+                                      dimension: 18,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                        color: Colors.white,
+                                      ),
+                                    ),
+                                    const SizedBox(width: 10),
+                                    Flexible(child: Text(action)),
+                                  ],
+                                )
+                              : Text(action),
                         ),
                         if (active && !cashEnabled)
                           Text(_t(
@@ -508,17 +535,21 @@ class _JourneyState extends ConsumerState<DriverTripJourneyScreen>
                           TextButton(
                             style: TextButton.styleFrom(
                                 foregroundColor: palette.coral),
-                            onPressed: () async {
-                              setState(() => _confirmingCancellation = true);
-                              try {
-                                await _cancel(journey);
-                              } finally {
-                                if (mounted) {
-                                  setState(
-                                      () => _confirmingCancellation = false);
-                                }
-                              }
-                            },
+                            onPressed: _confirmingCancellation ||
+                                    progression?.busy == true
+                                ? null
+                                : () async {
+                                    setState(
+                                        () => _confirmingCancellation = true);
+                                    try {
+                                      await _cancel(journey);
+                                    } finally {
+                                      if (mounted) {
+                                        setState(() =>
+                                            _confirmingCancellation = false);
+                                      }
+                                    }
+                                  },
                             child: Text(_t('Cancel ride', 'إلغاء الرحلة')),
                           ),
                       ],

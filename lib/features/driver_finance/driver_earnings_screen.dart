@@ -57,10 +57,14 @@ class _DriverEarningsState extends ConsumerState<DriverEarningsScreen> {
                   ButtonSegment(value: p, label: Text(periodLabel(p))),
               ],
               selected: {_period},
-              onSelectionChanged: (selection) => setState(() {
-                _period = selection.single;
-                ref.invalidate(driverCashEarningsProvider(_period));
-              }),
+              onSelectionChanged: (selection) {
+                final next = selection.single;
+                if (next == _period) return;
+                setState(() {
+                  _period = next;
+                  ref.invalidate(driverCashEarningsProvider(_period));
+                });
+              },
             ),
             const SizedBox(height: 16),
             if (result.isLoading)

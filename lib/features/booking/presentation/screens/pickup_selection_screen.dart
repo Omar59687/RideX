@@ -195,9 +195,17 @@ class _PickupSelectionScreenState extends ConsumerState<PickupSelectionScreen> {
                     size: 44,
                     palette: palette,
                     tooltip: l10n.back,
-                    onTap: () => context.pop(),
+                    onTap: () {
+                      if (context.canPop()) {
+                        context.pop();
+                      } else {
+                        context.go('/rider/home');
+                      }
+                    },
                     child: Icon(
-                      Icons.chevron_left_rounded,
+                      isArabic
+                          ? Icons.chevron_right_rounded
+                          : Icons.chevron_left_rounded,
                       size: 24,
                       color: palette.ink,
                     ),

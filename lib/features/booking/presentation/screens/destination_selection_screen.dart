@@ -458,7 +458,13 @@ class _DestinationSelectionScreenState
                       _HeritageSquareBackButton(
                         tooltip: l10n.back,
                         palette: palette,
-                        onPressed: () => context.pop(),
+                        onPressed: () {
+                          if (context.canPop()) {
+                            context.pop();
+                          } else {
+                            context.go('/rider/home');
+                          }
+                        },
                       ),
                       const SizedBox(width: 14),
                       Expanded(

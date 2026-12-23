@@ -236,7 +236,7 @@ class _AdminSurfaceState extends ConsumerState<_AdminSurface>
             icon: const Icon(Icons.refresh),
           ),
         ]),
-        if (_busy && data == null) const LinearProgressIndicator(),
+        if (_busy) const LinearProgressIndicator(),
         if (data != null)
           ...(widget.operations ? _operations(data) : _dashboard(data)),
       ],
@@ -414,10 +414,13 @@ class _AdminSurfaceState extends ConsumerState<_AdminSurface>
           ChoiceChip(
               label: Text(label),
               selected: _filter == filter,
-              onSelected: (_) => setState(() {
-                    _filter = filter;
-                    _selected = null;
-                  })),
+              onSelected: (_) {
+                if (_filter == filter) return;
+                setState(() {
+                  _filter = filter;
+                  _selected = null;
+                });
+              }),
       ]),
       const SizedBox(height: 8),
       ClipRRect(
@@ -548,17 +551,43 @@ class _AdminSurfaceState extends ConsumerState<_AdminSurface>
   final _detailsKey = GlobalKey();
 }
 
-class _AdminShell extends ConsumerWidget {
+class _AdminShell extends ConsumerStatefulWidget {
   const _AdminShell({required this.operations, required this.body});
   final bool operations;
   final List<Widget> body;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<_AdminShell> createState() => _AdminShellState();
+}
+
+class _AdminShellState extends ConsumerState<_AdminShell> {
+  bool _signingOut = false;
+
+  Future<void> _signOut() async {
+    if (_signingOut) return;
+    setState(() => _signingOut = true);
+    try {
+      await ref.read(sessionControllerProvider.notifier).signOut();
+    } on Object {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text(_t(
+          context,
+          'Sign-out could not be confirmed.',
+          'تعذر تأكيد تسجيل الخروج.',
+        )),
+      ));
+    } finally {
+      if (mounted) setState(() => _signingOut = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final palette = HeritageHomePalette.of(context);
     return Scaffold(
       backgroundColor: palette.bg,
-      bottomNavigationBar: AdminHeritageNav(index: operations ? 1 : 0),
+      bottomNavigationBar: AdminHeritageNav(index: widget.operations ? 1 : 0),
       body: SafeArea(
           child: ListView(
         padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
@@ -571,22 +600,10 @@ class _AdminShell extends ConsumerWidget {
             IconButton(
               tooltip: _t(context, 'Sign out', 'تسجيل الخروج'),
               icon: const Icon(Icons.logout),
-              onPressed: () async {
-                try {
-                  await ref.read(sessionControllerProvider.notifier).signOut();
-                } on Object {
-                  if (!context.mounted) return;
-                  ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-                    content: Text(_t(
-                        context,
-                        'Sign-out could not be confirmed.',
-                        'تعذر تأكيد تسجيل الخروج.')),
-                  ));
-                }
-              },
+              onPressed: _signingOut ? null : _signOut,
             ),
           ]),
-          ...body,
+          ...widget.body,
         ],
       )),
     );

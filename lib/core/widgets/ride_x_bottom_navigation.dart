@@ -76,7 +76,10 @@ class RideXBottomNavigation extends StatelessWidget {
           child: NavigationBar(
             elevation: 0,
             selectedIndex: currentIndex.clamp(0, paths.length - 1),
-            onDestinationSelected: (index) => context.go(paths[index]),
+            onDestinationSelected: (index) {
+              if (index == currentIndex) return;
+              context.go(paths[index]);
+            },
             destinations: [
               NavigationDestination(
                 icon: const Icon(Icons.home_outlined),

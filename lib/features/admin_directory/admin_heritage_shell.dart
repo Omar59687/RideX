@@ -44,32 +44,37 @@ class AdminHeritageNav extends StatelessWidget {
                     selected: index == i,
                     button: true,
                     child: InkWell(
+                      borderRadius: BorderRadius.circular(12),
                       onTap: () {
                         if (index != i) context.go(destinations[i].$3);
                       },
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 4),
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            AdminHeritageIcon(
-                              destinations[i].$1,
-                              color: index == i ? p.iris : p.secondary,
-                            ),
-                            const SizedBox(height: 4),
-                            Text(
-                              destinations[i].$2,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                fontSize: 11,
-                                fontWeight: index == i
-                                    ? FontWeight.w700
-                                    : FontWeight.w600,
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(minHeight: 48),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 4),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              AdminHeritageIcon(
+                                destinations[i].$1,
                                 color: index == i ? p.iris : p.secondary,
                               ),
-                            ),
-                          ],
+                              const SizedBox(height: 4),
+                              Text(
+                                destinations[i].$2,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: index == i
+                                      ? FontWeight.w700
+                                      : FontWeight.w600,
+                                  color: index == i ? p.iris : p.secondary,
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
                       ),
                     ),
@@ -116,7 +121,14 @@ class AdminHeritagePage extends StatelessWidget {
                     width: 38,
                     height: 38,
                   ),
-                  onPressed: () => context.go(backPath),
+                  onPressed: () {
+                    final router = GoRouter.maybeOf(context);
+                    if (router != null && router.canPop()) {
+                      router.pop();
+                    } else {
+                      context.go(backPath);
+                    }
+                  },
                   icon: AdminHeritageIcon('arrow', color: p.ink, mirror: true),
                 ),
               ),

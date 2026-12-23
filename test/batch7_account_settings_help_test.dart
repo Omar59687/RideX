@@ -161,6 +161,7 @@ void main() {
         find.byKey(const ValueKey('account-edit-name-field')),
         'A',
       );
+      await tester.pump();
       await tester.ensureVisible(
         find.byKey(const ValueKey('account-edit-save-button')),
       );
@@ -172,6 +173,7 @@ void main() {
         find.byKey(const ValueKey('account-edit-name-field')),
         'Omar Updated',
       );
+      await tester.pump();
       await tester.ensureVisible(
         find.byKey(const ValueKey('account-edit-save-button')),
       );

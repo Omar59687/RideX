@@ -99,7 +99,14 @@ class _ReportsState extends State<_Reports> {
               tooltip: t('Back', 'رجوع'),
               padding: EdgeInsets.zero,
               constraints: const BoxConstraints.tightFor(width: 38, height: 44),
-              onPressed: () => context.go('/admin/manage'),
+              onPressed: () {
+                final router = GoRouter.maybeOf(context);
+                if (router != null && router.canPop()) {
+                  router.pop();
+                } else {
+                  context.go('/admin/manage');
+                }
+              },
               icon: AdminHeritageIcon(
                 'arrow',
                 color: palette.ink,
@@ -146,6 +153,11 @@ class _ReportsState extends State<_Reports> {
           ],
         ),
         const SizedBox(height: 10),
+        if (_sharing)
+          const Padding(
+            padding: EdgeInsets.only(bottom: 10),
+            child: LinearProgressIndicator(),
+          ),
         AdminPageTitle(
           t('Reports & analytics', 'التقارير والتحليلات'),
           t('Understand how RideX is performing.', 'تابع أداء RideX.'),
@@ -158,7 +170,9 @@ class _ReportsState extends State<_Reports> {
               ChoiceChip(
                 label: Text(_periodLabel(context, p)),
                 selected: _period == p,
-                onSelected: (_) => _load(p),
+                onSelected: (_) {
+                  if (p != _period) _load(p);
+                },
               ),
           ],
         ),

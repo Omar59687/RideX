@@ -218,9 +218,20 @@ class AdminConsoleRow extends StatelessWidget {
 }
 
 class AdminConsoleUnavailable extends StatelessWidget {
-  const AdminConsoleUnavailable({super.key});
+  const AdminConsoleUnavailable({
+    super.key,
+    this.back = true,
+    this.backPath = '/admin/manage',
+    this.navIndex = 2,
+  });
+  final bool back;
+  final String backPath;
+  final int navIndex;
   @override
   Widget build(BuildContext context) => AdminHeritagePage(
+        back: back,
+        backPath: backPath,
+        navIndex: navIndex,
         children: [
           AdminConsoleStateMessage(
             message: acText(
