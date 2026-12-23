@@ -34,6 +34,7 @@ enum CanonicalDriverPresentationPhase {
   terminal,
   recoveryRequired,
   declined,
+  rejected,
   pending,
   unknown,
   stale,
@@ -185,13 +186,16 @@ final class CanonicalDriverPresentationController extends ChangeNotifier {
   StreamSubscription<CanonicalDriverDeliverySignal>? _subscription;
   late CanonicalDriverPresentationPhase _phase;
   CanonicalDriverResult? _result;
-  String? _offerId;
+  String? _offerId, _queuedOfferId;
   CanonicalDriverTrip? _pinnedTrip;
   CanonicalDriverOffer? _attempt;
   String? _key;
   bool _connected = false, _disposed = false, _revoked = false;
   bool _decisionPending = false, _unknown = false, _handedOff = false;
   bool _stale = false;
+  Timer? _retry, _refreshRetry;
+  int _recoveryReads = 0;
+  bool _accepting = false;
   bool _notifyingListeners = false, _notificationPending = false;
   bool _notificationScheduled = false;
   int _generation = 0, _publication = 0, _revision = -1;
@@ -232,8 +236,7 @@ final class CanonicalDriverPresentationController extends ChangeNotifier {
     final offer = _result?.offer;
     if (_phase == CanonicalDriverPresentationPhase.offer &&
         offer != null &&
-        (_expired.contains(offer.id) ||
-            !_clock().toUtc().isBefore(offer.expiresAt))) {
+        (_expired.contains(offer.id) || offer.expiredAt(_clock()))) {
       return CanonicalDriverPresentationPhase.expired;
     }
     return _phase;
@@ -288,8 +291,11 @@ final class CanonicalDriverPresentationController extends ChangeNotifier {
   void _revoke({bool deferred = false}) {
     if (_disposed || _revoked) return;
     _revoked = true;
+    _retry?.cancel();
+    _refreshRetry?.cancel();
     _generation++;
     _connected = false;
+    _queuedOfferId = null;
     _result = null;
     _pinnedTrip = null;
     _offerId = null;
@@ -317,6 +323,7 @@ final class CanonicalDriverPresentationController extends ChangeNotifier {
     _retireCommands();
     _generation++;
     _connected = false;
+    _queuedOfferId = null;
     _result = null;
     if (_decisionPending && _handedOff) _unknown = true;
     _phase = CanonicalDriverPresentationPhase.disconnected;
@@ -338,27 +345,73 @@ final class CanonicalDriverPresentationController extends ChangeNotifier {
         return;
       }
       _connected = true;
+      if (_unknown) {
+        _scheduleRecovery();
+        return;
+      }
+      if (_decisionPending) return;
+      if (_attempt != null &&
+          _pinnedTrip == null &&
+          {
+            CanonicalDriverPresentationPhase.expired,
+            CanonicalDriverPresentationPhase.declined,
+            CanonicalDriverPresentationPhase.rejected,
+          }.contains(_phase)) {
+        return;
+      }
       unawaited(refresh());
     } else if (_connected && signal is CanonicalDriverOfferHint) {
       if (!isCanonicalTripId(signal.offerId)) {
         _invalidate();
         return;
       }
-      if (_attempt != null) {
-        if (_attempt!.id != signal.offerId.toLowerCase()) {
-          _invalidate();
-        }
-        // Delivery never reconciles an intent or rotates its original key.
-        return;
-      }
-      _offerId = signal.offerId.toLowerCase();
-      unawaited(refresh());
+      _receiveOffer(signal.offerId.toLowerCase());
     } else if (_connected && signal is CanonicalDriverTripHint) {
       // A hint cannot discover or replace the current Trip identity.
       if (_pinnedTrip != null &&
           signal.tripId.toLowerCase() == _pinnedTrip!.id) {
         unawaited(refresh());
       }
+    }
+  }
+
+  void _receiveOffer(String id) {
+    if (_attempt != null) {
+      if (_attempt!.id == id || _pinnedTrip != null) return;
+      if (_decisionPending || _unknown) {
+        if (!_handedOff) {
+          _invalidate();
+        } else {
+          // Discovery deduplicates hints. Keep only the latest locator until
+          // the original decision is resolved, then verify it from scratch.
+          _queuedOfferId = id;
+        }
+        return;
+      }
+      if (!repository.releaseResolvedOffer(_attempt!.id)) return;
+      _attempt = null;
+      _handedOff = false;
+      _key = null;
+      _recoveryReads = 0;
+    }
+    _offerId = id;
+    unawaited(refresh());
+  }
+
+  void _finishDecision() {
+    _decisionPending = false;
+    final revision = _revision;
+    final next = _queuedOfferId;
+    if (!_unknown) _queuedOfferId = null;
+    _publish();
+    _scheduleRecovery();
+    if (next != null &&
+        !_unknown &&
+        _authorized &&
+        _connected &&
+        revision == _revision &&
+        _attempt != null) {
+      _receiveOffer(next);
     }
   }
 
@@ -448,6 +501,11 @@ final class CanonicalDriverPresentationController extends ChangeNotifier {
         }
         _admitTrip(tripResult);
       } else {
+        if (offer?.expiredAt(_clock()) == true) {
+          _phase = CanonicalDriverPresentationPhase.expired;
+          _publish();
+          return;
+        }
         if (offer?.status == 'offered' &&
             (result.availability?.state != DriverAvailabilityState.reserved ||
                 result.availability?.bookingId != offer!.bookingId ||
@@ -468,6 +526,16 @@ final class CanonicalDriverPresentationController extends ChangeNotifier {
           ? CanonicalDriverPresentationPhase.stale
           : CanonicalDriverPresentationPhase.unavailable;
       if (_phase == CanonicalDriverPresentationPhase.stale) _stale = true;
+    }
+    if (_phase == CanonicalDriverPresentationPhase.unavailable &&
+        _offerId != null &&
+        _attempt == null) {
+      // Polling suppresses duplicate hints. A transient detail read must
+      // therefore recover independently, without another delivery event.
+      _refreshRetry?.cancel();
+      _refreshRetry = Timer(const Duration(seconds: 1), () {
+        if (_readCurrent(generation)) unawaited(refresh());
+      });
     }
     tick();
     _publish();
@@ -514,10 +582,7 @@ final class CanonicalDriverPresentationController extends ChangeNotifier {
     if (_disposed) return;
     if (restorationEnabled && _result?.trip != null) _publish();
     final offer = _attempt ?? _result?.offer;
-    if (offer != null &&
-        !_clock().toUtc().isBefore(offer.expiresAt) &&
-        _expired.add(offer.id)) {
-      if (_decisionPending && _handedOff) _unknown = true;
+    if (offer != null && offer.expiredAt(_clock()) && _expired.add(offer.id)) {
       _publish();
     }
   }
@@ -528,19 +593,19 @@ final class CanonicalDriverPresentationController extends ChangeNotifier {
     final offer = displayed.offer;
     if (offer == null) return;
     _attempt = offer;
+    _accepting = decision == CanonicalOfferDecision.accept;
     _decisionPending = true;
     final generation = ++_generation;
     try {
       _publish(); // Reentrant invalidation/disconnect must win before handoff.
-      if (!_readCurrent(generation) ||
-          !_clock().toUtc().isBefore(offer.expiresAt)) {
+      if (!_readCurrent(generation) || offer.expiredAt(_clock())) {
         _phase = CanonicalDriverPresentationPhase.stale;
         return;
       }
       _key = _createKey();
       // The injected key generator must not revoke the lifetime then dispatch.
       if (!_readCurrent(generation)) return;
-      if (!_clock().toUtc().isBefore(offer.expiresAt)) {
+      if (offer.expiredAt(_clock())) {
         _expired.add(offer.id);
         _phase = CanonicalDriverPresentationPhase.expired;
         return;
@@ -564,15 +629,12 @@ final class CanonicalDriverPresentationController extends ChangeNotifier {
     } finally {
       // Includes the final presentation reread; no ordinary refresh/recovery
       // can enter between acknowledgement and verified publication.
-      _decisionPending = false;
-      _publish();
+      _finishDecision();
     }
   }
 
   bool _operationCurrent(int generation, {required bool recovery}) =>
-      _readCurrent(generation) &&
-      (recovery ||
-          (!_unknown && _clock().toUtc().isBefore(_attempt!.expiresAt)));
+      _readCurrent(generation) && (recovery || !_unknown);
 
   void _retainUnknown() {
     _unknown = true;
@@ -600,10 +662,16 @@ final class CanonicalDriverPresentationController extends ChangeNotifier {
       _unknown = false;
       _result = null;
       _phase = CanonicalDriverPresentationPhase.declined;
+    } else if (result.outcome == CanonicalDriverOutcome.rejected) {
+      _unknown = false;
+      _result = null;
+      _phase = CanonicalDriverPresentationPhase.rejected;
     } else if (result.outcome == CanonicalDriverOutcome.expired) {
+      _unknown = false;
       _result = null;
       _phase = CanonicalDriverPresentationPhase.expired;
     } else if (result.outcome == CanonicalDriverOutcome.stale) {
+      _unknown = false;
       _result = null;
       _stale = true;
       _phase = CanonicalDriverPresentationPhase.stale;
@@ -613,8 +681,25 @@ final class CanonicalDriverPresentationController extends ChangeNotifier {
     }
   }
 
+  // Single-flight, bounded automatic reads. Manual checks stay available
+  // after exhaustion. No path here can create a key or invoke a command.
+  void _scheduleRecovery() {
+    if (!_accepting ||
+        !view.canReconcile ||
+        _recoveryReads >= 3 ||
+        _retry?.isActive == true) {
+      return;
+    }
+    _retry = Timer(Duration(milliseconds: 400 << _recoveryReads), () {
+      if (!view.canReconcile) return;
+      _recoveryReads++;
+      unawaited(reconcile());
+    });
+  }
+
   Future<void> reconcile() async {
     if (!view.canReconcile) return;
+    _retry?.cancel();
     _decisionPending = true;
     final generation = ++_generation;
     try {
@@ -632,16 +717,18 @@ final class CanonicalDriverPresentationController extends ChangeNotifier {
         _retainUnknown();
         return;
       }
-      // Only this explicit, command-correlated canonical recovery can clear it.
+      // Only a command-correlated canonical read can clear uncertainty.
       if (result.outcome == CanonicalDriverOutcome.accepted ||
-          result.outcome == CanonicalDriverOutcome.declined) {
+          result.outcome == CanonicalDriverOutcome.declined ||
+          result.outcome == CanonicalDriverOutcome.rejected ||
+          result.outcome == CanonicalDriverOutcome.expired ||
+          result.outcome == CanonicalDriverOutcome.stale) {
         await _resolveDecision(result, generation: generation, recovery: true);
       }
     } on Object {
       _retainUnknown();
     } finally {
-      _decisionPending = false;
-      _publish();
+      _finishDecision();
     }
   }
 
@@ -652,6 +739,8 @@ final class CanonicalDriverPresentationController extends ChangeNotifier {
   void dispose() {
     if (_disposed) return;
     _disposed = true;
+    _retry?.cancel();
+    _refreshRetry?.cancel();
     _generation++;
     _result = null;
     _pinnedTrip = null;

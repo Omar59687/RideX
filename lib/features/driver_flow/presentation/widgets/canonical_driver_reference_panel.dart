@@ -161,6 +161,8 @@ String _message(CanonicalDriverPresentationPhase? phase) => switch (phase) {
       CanonicalDriverPresentationPhase.recoveryRequired =>
         'Completion outcome requires canonical recovery. Actions unavailable.',
       CanonicalDriverPresentationPhase.declined => 'Canonical offer declined.',
+      CanonicalDriverPresentationPhase.rejected =>
+        'Offer rejected or cancelled. No Trip assigned by this offer.',
       CanonicalDriverPresentationPhase.pending => 'Checking original decision.',
       CanonicalDriverPresentationPhase.unknown =>
         'Outcome unknown. No automatic replay.',

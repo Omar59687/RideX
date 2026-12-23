@@ -138,7 +138,7 @@ final class DriverHomeRuntime extends ChangeNotifier {
     final offer = presentation.view.offer;
     return offer != null &&
             _sameOffer(offer, _detailsOffer) &&
-            DateTime.now().toUtc().isBefore(offer.expiresAt)
+            !offer.expiredAt(DateTime.now())
         ? _details
         : null;
   }

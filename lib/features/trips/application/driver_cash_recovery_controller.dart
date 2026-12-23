@@ -53,6 +53,21 @@ final class DriverCashRecoveryController extends ChangeNotifier
   DriverCashRecoveryState get state =>
       source.isCurrent ? _state : DriverCashRecoveryState.authorizationRevoked;
 
+  /// Returns recovery only for the requested Trip. The session-wide aggregate
+  /// remains available for the recovery workflow, while an active Trip with no
+  /// journal command cannot inherit an older Trip's receipt result.
+  DriverCashRecoveryState stateForTrip(String? tripId) {
+    if (tripId == null) return state;
+    if (!source.isCurrent) return DriverCashRecoveryState.authorizationRevoked;
+    final key = tripId.toLowerCase();
+    final outcome = _outcomes[key];
+    if (outcome != null) return outcome;
+    return _state == DriverCashRecoveryState.checkingCanonicalTrip &&
+            _commands.containsKey(key)
+        ? _state
+        : DriverCashRecoveryState.noPendingRecovery;
+  }
+
   // Retained canonical facts are distinct from the latest reconciliation result.
   // Neither a later failed read nor a different Trip can replace these facts.
   Map<String, CanonicalTripEvidence> get canonicalEvidence =>

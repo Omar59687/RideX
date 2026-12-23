@@ -138,20 +138,38 @@ final class SupabaseCanonicalDriverPort
           .select(_offerColumns)
           .eq('driver_id', owner.driverId!)
           .eq('status', 'offered')
-          .gt('expires_at', after.toUtc().toIso8601String())
+          .gt('expires_at', 'now')
           .order('expires_at', ascending: true)
           .order('id', ascending: true)
           .limit(CanonicalDriverOfferDiscoveryPort.rowLimit);
       _check(owner, session);
-      return rows;
+      // PostgreSQL resolves 'now' in the authenticated SELECT. Device wall
+      // time is neither an expiry authority nor a reason to extend a lease.
+      return [
+        for (final row in rows) {...row, '_serverLive': true}
+      ];
     } on Object {
       throw StateError('Canonical Driver discovery is unavailable.');
     }
   }
 
   @override
-  Future<Map<String, Object?>?> readOffer(String offerId) =>
-      _read('driver_match_offers', _offerColumns, 'id', offerId);
+  Future<Map<String, Object?>?> readOffer(String offerId) async {
+    final owner = currentOwner;
+    final session = sessionIdentity;
+    _check(owner, session);
+    final row =
+        await _read('driver_match_offers', _offerColumns, 'id', offerId, true);
+    if (row != null) return {...row, '_serverLive': row['status'] == 'offered'};
+    // A filtered read alone proves nothing. Verify the exact owned row again
+    // to distinguish a passed deadline from lost access or a racing commit.
+    _check(owner, session);
+    final late =
+        await _read('driver_match_offers', _offerColumns, 'id', offerId);
+    _check(owner, session);
+    return late == null ? null : {...late, '_serverLive': false};
+  }
+
   @override
   Future<Map<String, Object?>?> readBooking(String bookingId) => _read(
         'booking_requests',
@@ -171,6 +189,7 @@ final class SupabaseCanonicalDriverPort
     String columns, [
     String? column,
     String? id,
+    bool liveOrTerminal = false,
   ]) async {
     final owner = currentOwner;
     final session = sessionIdentity;
@@ -181,6 +200,9 @@ final class SupabaseCanonicalDriverPort
     // locator; the repository verifies its relationship to the owned offer.
     if (table != 'booking_requests') {
       query = query.eq('driver_id', owner.driverId!);
+    }
+    if (liveOrTerminal) {
+      query = query.or('status.neq.offered,expires_at.gt.now');
     }
     if (column != null) query = query.eq(column, id!);
     try {
@@ -313,11 +335,20 @@ final class SupabaseCanonicalDriverPort
       final latest = await readOffer(id).timeout(const Duration(seconds: 4));
       _check(owner, session);
       final expiry = DateTime.tryParse(latest?['expires_at'] as String? ?? '');
-      if (latest?['status'] != 'offered' ||
-          latest?['version'] != version ||
-          expiry == null ||
-          !DateTime.now().toUtc().isBefore(expiry)) {
+      if (latest == null ||
+          latest['id'] != id ||
+          latest['driver_id'] != owner.driverId ||
+          expiry == null) {
         throw StateError('Original offer is no longer actionable.');
+      }
+      if (latest['status'] == 'expired' ||
+          (latest['status'] == 'offered' &&
+              !(latest['_serverLive'] as bool? ??
+                  DateTime.now().toUtc().isBefore(expiry)))) {
+        throw const OfferExpiredBeforeDispatch();
+      }
+      if (latest['status'] != 'offered' || latest['version'] != version) {
+        throw StateError('Original offer changed.');
       }
     }
     return _command(

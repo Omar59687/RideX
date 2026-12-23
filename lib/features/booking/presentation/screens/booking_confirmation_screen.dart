@@ -348,9 +348,9 @@ class _BookingConfirmationScreenState
                                               ? 'الأجرة المثبتة: ${(handoff.quote.fixedFareFils / 1000).toStringAsFixed(2)} د.أ'
                                               : 'Locked fare: ${formatFareFils(handoff.quote.fixedFareFils)}',
                                           style: TextStyle(
-                                            fontSize: 17,
+                                            fontSize: 18,
                                             fontWeight: FontWeight.w800,
-                                            color: palette.ink,
+                                            color: palette.iris,
                                             fontFeatures: const [
                                               FontFeature.tabularFigures(),
                                             ],
@@ -413,10 +413,19 @@ class _BookingConfirmationScreenState
                               if (handoff.isConfirmed) ...[
                                 const SizedBox(height: 14),
                                 Text(
-                                  riderCashMatchingIntegrationEnabled && retired
-                                      ? (isArabic
-                                          ? 'تستخدم المطابقة هذا الحجز النقدي المؤكد ومرجع الأجرة المثبت المحفوظ.'
-                                          : 'Matching uses this confirmed Cash booking and its saved canonical fare reference.')
+                                  riderCashMatchingIntegrationEnabled
+                                      ? (retired
+                                          ? (isArabic
+                                              ? 'تستخدم المطابقة هذا الحجز النقدي المؤكد ومرجع الأجرة المثبت المحفوظ.'
+                                              : 'Matching uses this confirmed Cash booking and its saved canonical fare reference.')
+                                          : (handoff.booking.paymentMethod ==
+                                                  PaymentMethod.cash
+                                              ? (isArabic
+                                                  ? 'تم تأكيد حجزك النقدي. يمكنك الآن البحث عن سائق قريب.'
+                                                  : 'Your Cash booking is confirmed. You can now find a nearby driver.')
+                                              : (isArabic
+                                                  ? 'تم تأكيد حجزك. البحث المباشر متاح حالياً للرحلات النقدية فقط.'
+                                                  : 'Your booking is confirmed. Live matching is currently available for Cash rides only.')))
                                       : (isArabic
                                           ? 'تم تأكيد حجزك. البحث المباشر عن سائق غير متاح حالياً.'
                                           : 'Your booking is confirmed. Live driver matching is not available yet.'),
@@ -437,8 +446,7 @@ class _BookingConfirmationScreenState
                             label: isArabic
                                 ? 'تأكيد الحجز الأصلي'
                                 : 'Confirm original booking',
-                            onPressed: () =>
-                                unawaited(_resolve(confirm: true)),
+                            onPressed: () => unawaited(_resolve(confirm: true)),
                           ),
                         if (handoff.isConfirmed &&
                             !retired &&
@@ -447,8 +455,7 @@ class _BookingConfirmationScreenState
                             label: isArabic
                                 ? 'إنهاء المرجع لبدء حجز جديد'
                                 : 'Resolve evidence for another booking',
-                            onPressed: () =>
-                                unawaited(_resolve(retire: true)),
+                            onPressed: () => unawaited(_resolve(retire: true)),
                           ),
                         if (handoff.isConfirmed &&
                             handoff.booking.paymentMethod ==

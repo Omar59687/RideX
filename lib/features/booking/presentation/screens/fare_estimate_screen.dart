@@ -19,6 +19,7 @@ import 'package:ridex/core/providers/repositories_providers.dart';
 import 'package:ridex/core/providers/session_providers.dart';
 import 'package:ridex/core/providers/route_providers.dart';
 import 'package:ridex/core/repositories/fare_repository.dart';
+import 'package:ridex/features/booking/application/rider_booking_integration_gate.dart';
 import 'package:ridex/features/booking/presentation/providers/rider_payment_selection_provider.dart';
 import 'package:ridex/features/booking/presentation/screens/payment_method_screen.dart';
 import 'package:ridex/core/widgets/app_button.dart';
@@ -55,8 +56,18 @@ String _paymentDisplayLabel(PaymentMethod method) {
 }
 
 const _referenceMonthLabels = [
-  'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
-  'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
+  'Jan',
+  'Feb',
+  'Mar',
+  'Apr',
+  'May',
+  'Jun',
+  'Jul',
+  'Aug',
+  'Sep',
+  'Oct',
+  'Nov',
+  'Dec',
 ];
 
 /// Presentation-only label for a rider's recovered confirmed booking.
@@ -67,8 +78,7 @@ const _referenceMonthLabels = [
 /// RLS-protected canonical state.
 String _recoveredBookingLabel(ConfirmedBookingReference reference) {
   final created = reference.command.createdAt.toLocal();
-  final date =
-      '${_referenceMonthLabels[created.month - 1]} ${created.day}';
+  final date = '${_referenceMonthLabels[created.month - 1]} ${created.day}';
   return 'View recovered booking '
       '· ${formatFareFils(reference.quote.fixedFareFils)} · $date';
 }
@@ -891,7 +901,8 @@ class _FareEstimateScreenState extends ConsumerState<FareEstimateScreen> {
                                 : _paymentDisplayLabel(paymentSelection),
                           ),
                           _SummaryRow(
-                            label: isArabic ? 'البطاقة والمحفظة' : 'Card & Wallet',
+                            label:
+                                isArabic ? 'البطاقة والمحفظة' : 'Card & Wallet',
                             value: isArabic ? 'غير متاح' : 'Unavailable',
                           ),
                         ],
@@ -928,324 +939,445 @@ class _FareEstimateScreenState extends ConsumerState<FareEstimateScreen> {
                         ),
                     ],
                     const SizedBox(height: 8),
-            if (isDemo)
-              FareSummaryCard(
-                title: 'Demo fare',
-                total: demoFare,
-                note:
-                    'Demo fare — a deterministic placeholder, not a backend quote. It stays fixed for the route shown.',
-              )
-            else if (_lockUnresolved ||
-                recoveryBlocked ||
-                (pending != null && !lockedQuote))
-              Card(
-                child: Padding(
-                  padding: const EdgeInsets.all(AppSpacing.lg),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(recoveryBlocked
-                          ? 'Fare recovery blocked'
-                          : 'Fare lock pending'),
-                      const SizedBox(height: AppSpacing.sm),
-                      Text(recoveryBlocked
-                          ? 'We cannot confirm this booking. Changes are paused; '
-                              'no replacement booking has been created.'
-                          : 'The fare lock is not confirmed yet. Retry to check '
-                              'the same booking before making changes.'),
-                      if (ownerAvailable && _failure != null)
-                        Text(_fareFailureMessage(_failure!)),
-                      if (!_loading &&
-                          (pending != null || storageBlocked) &&
-                          session.status == SessionStatus.authenticated &&
-                          session.role == RideRole.rider &&
-                          repository is FareLockRecoveryRepository) ...[
-                        const SizedBox(height: AppSpacing.md),
-                        AppButton(
-                            label: 'Check fare status',
-                            onPressed: () => unawaited(_checkCanonicalLock())),
-                      ],
-                      if (!recoveryBlocked && !_loading) ...[
-                        const SizedBox(height: AppSpacing.md),
-                        AppButton(
-                          label: 'Retry fare lock',
-                          onPressed: () => unawaited(_retryLock()),
+                    if (isDemo)
+                      FareSummaryCard(
+                        title: 'Demo fare',
+                        total: demoFare,
+                        note:
+                            'Demo fare — a deterministic placeholder, not a backend quote. It stays fixed for the route shown.',
+                      )
+                    else if (_lockUnresolved ||
+                        recoveryBlocked ||
+                        (pending != null && !lockedQuote))
+                      Container(
+                        padding: const EdgeInsets.all(14),
+                        decoration: BoxDecoration(
+                          color: palette.surface,
+                          borderRadius: BorderRadius.circular(18),
+                          border: Border.all(color: palette.line),
                         ),
-                      ],
-                    ],
-                  ),
-                ),
-              )
-            else if (!_canonicalRecovered && (!routeReady || vehicle == null))
-              Text(
-                'Select a route and ride to request the authoritative fare.',
-                style: Theme.of(context).textTheme.bodySmall,
-              )
-            else if (usableQuote != null && _failure == null)
-              Column(children: [
-                if (_canonicalRecovered)
-                  const Text('Recovered the fare for your original booking. '
-                      'Current route selections may differ.'),
-                if (lockedQuote)
-                  const Text('Your locked fare is protected. Review your '
-                      'original booking to continue. Replacement remains paused.'),
-                if (lockedQuote &&
-                    !_canonicalRecovered &&
-                    _requestKey != _quoteKey(draft, result, paymentSelection))
-                  const Text('This fare belongs to your original booking. '
-                      'Current route selections may differ.'),
-                _AuthoritativeFareCard(quote: usableQuote),
-              ])
-            else if (staleQuote)
-              _ExpiredFareCard(
-                onRequote: () {
-                  if (!mounted ||
-                      _loading ||
-                      _lockUnresolved ||
-                      _bookingConflict ||
-                      _lockSuspended ||
-                      ref.read(pendingFareLockStorageBlockedProvider) ||
-                      !_hasBookingOwner ||
-                      _quote?.id != quote.id ||
-                      _quote?.quoteVersion != quote.quoteVersion ||
-                      _quote?.status == FareQuoteStatus.locked) {
-                    return;
-                  }
-                  final currentDraft = ref.read(bookingControllerProvider);
-                  final currentRoute = ref.read(routeControllerProvider);
-                  _captureRequestKey(
-                      currentDraft, currentRoute.resultFor(currentDraft));
-                  _quote = null;
-                  _failure = null;
-                  unawaited(_refresh());
-                },
-              )
-            else if (_failure != null)
-              _FareErrorCard(
-                failure: _failure!,
-                onRetry: () {
-                  // Idempotent at the UI-state level: a retained stale callback
-                  // never issues work while another attempt is in flight and
-                  // never discards a confirmed locked quote.
-                  if (!mounted ||
-                      _loading ||
-                      _lockUnresolved ||
-                      _bookingConflict ||
-                      _lockSuspended ||
-                      ref.read(pendingFareLockStorageBlockedProvider) ||
-                      !_hasBookingOwner ||
-                      _failure == null) {
-                    return;
-                  }
-                  if (_quote?.status == FareQuoteStatus.locked) return;
-                  // Re-read live state: a retained callback must not reuse a
-                  // stale draft or route snapshot.
-                  final currentDraft = ref.read(bookingControllerProvider);
-                  final currentRoute = ref.read(routeControllerProvider);
-                  _captureRequestKey(
-                    currentDraft,
-                    currentRoute.resultFor(currentDraft),
-                  );
-                  _quote = null;
-                  _failure = null;
-                  unawaited(_refresh());
-                },
-              )
-            else
-              const Card(
-                child: Padding(
-                  padding: EdgeInsets.all(AppSpacing.lg),
-                  child: Row(
-                    children: [
-                      SizedBox(
-                        width: 20,
-                        height: 20,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      ),
-                      SizedBox(width: AppSpacing.md),
-                      Expanded(
-                        child: Text('Requesting the authoritative fare…'),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            const SizedBox(height: AppSpacing.md),
-            AppButton(
-              label: isDemo
-                  ? 'Confirm & find a driver'
-                  : lockedQuote
-                      ? 'Fare locked'
-                      : _loading
-                          ? 'Please wait...'
-                          : 'Lock fare',
-              onPressed: ready
-                  ? () async {
-                      if (isDemo) {
-                        // Revalidate the live method: a callback captured
-                        // while Cash was selected must not continue after the
-                        // rider has switched to Card.
-                        if (ref.read(riderPaymentSelectionProvider) !=
-                            PaymentMethod.cash) {
-                          return;
-                        }
-                        await ref
-                            .read(bookingControllerProvider.notifier)
-                            .estimateFare();
-                        if (!mounted) return;
-                        // The selection can change while the estimate is in
-                        // flight; recheck before any navigation.
-                        if (ref.read(riderPaymentSelectionProvider) !=
-                            PaymentMethod.cash) {
-                          return;
-                        }
-                        if (context.mounted) context.push('/rider/searching');
-                        return;
-                      }
-
-                      final booking = _booking;
-                      final currentQuote = usableQuote;
-                      if (!mounted ||
-                          _loading ||
-                          _lockUnresolved ||
-                          _bookingConflict ||
-                          _lockSuspended ||
-                          !_hasBookingOwner ||
-                          _failure != null ||
-                          booking == null ||
-                          currentQuote == null) {
-                        return;
-                      }
-                      // Rapid taps can reuse a stale closure before the rebuild
-                      // lands: re-check live state so a second lock is never
-                      // issued for an already-locked or already-replaced quote.
-                      final liveQuote = _quote;
-                      if (liveQuote == null ||
-                          liveQuote.id != currentQuote.id ||
-                          liveQuote.status == FareQuoteStatus.locked) {
-                        return;
-                      }
-                      if (!currentQuote.isUsableAt(DateTime.now())) {
-                        setState(() => _failure = FareFailure.expired);
-                        return;
-                      }
-                      setState(() {
-                        _loading = true;
-                        _failure = null;
-                        // The commit outcome is unknown from the moment the
-                        // request is sent.
-                        _lockUnresolved = true;
-                      });
-                      // Durability first: persistence completes before the
-                      // potentially committing RPC. A persistence failure is
-                      // a known non-commit, so nothing is dispatched and
-                      // uncertainty is NOT recorded. F3: recheck ownership
-                      // immediately before the committing RPC.
-                      final staged = await _tryStagePendingLock(
-                        booking,
-                        currentQuote,
-                      );
-                      if (!mounted || !_hasBookingOwner) return;
-                      if (staged == null) {
-                        setState(() {
-                          _failure = FareFailure.unavailable;
-                          _loading = false;
-                          _lockUnresolved = false;
-                        });
-                        return;
-                      }
-                      if (!_hasBookingOwner) return;
-                      try {
-                        final locked = await repository.lockQuote(
-                          bookingRequestId: booking.bookingRequestId,
-                          fareQuoteId: currentQuote.id,
-                          expectedBookingVersion: booking.version,
-                          expectedQuoteVersion: currentQuote.quoteVersion,
-                        );
-                        if (!mounted || !_hasBookingOwner) return;
-                        setState(() {
-                          _quote = locked;
-                          // The committed lock bumps the booking version
-                          // server-side (see 026); retain it so later draft
-                          // updates use the fresh version instead of
-                          // conflicting.
-                          _booking = FareBookingRef(
-                            bookingRequestId: booking.bookingRequestId,
-                            version: booking.version + 1,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                Icon(
+                                  recoveryBlocked
+                                      ? Icons.pause_circle_outline_rounded
+                                      : Icons.lock_clock_outlined,
+                                  size: 20,
+                                  color: recoveryBlocked
+                                      ? palette.coral
+                                      : palette.iris,
+                                ),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: Text(
+                                    recoveryBlocked
+                                        ? 'Fare recovery blocked'
+                                        : 'Fare lock pending',
+                                    style: TextStyle(
+                                      fontSize: 15.5,
+                                      fontWeight: FontWeight.w800,
+                                      color: palette.ink,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: AppSpacing.sm),
+                            Text(
+                              recoveryBlocked
+                                  ? 'We cannot confirm this booking. Changes are paused; '
+                                      'no replacement booking has been created.'
+                                  : 'The fare lock is not confirmed yet. Retry to check '
+                                      'the same booking before making changes.',
+                              style: TextStyle(
+                                fontSize: 13,
+                                height: 1.4,
+                                color: palette.secondary,
+                              ),
+                            ),
+                            if (ownerAvailable && _failure != null) ...[
+                              const SizedBox(height: 6),
+                              Text(
+                                _fareFailureMessage(_failure!),
+                                style: TextStyle(
+                                  fontSize: 12.5,
+                                  height: 1.4,
+                                  color: palette.coral,
+                                ),
+                              ),
+                            ],
+                            if (!recoveryBlocked && !_loading) ...[
+                              const SizedBox(height: AppSpacing.md),
+                              AppButton(
+                                label: 'Retry fare lock',
+                                onPressed: () => unawaited(_retryLock()),
+                              ),
+                            ],
+                            if (!_loading &&
+                                (pending != null || storageBlocked) &&
+                                session.status == SessionStatus.authenticated &&
+                                session.role == RideRole.rider &&
+                                repository is FareLockRecoveryRepository) ...[
+                              SizedBox(
+                                  height:
+                                      !recoveryBlocked ? 10 : AppSpacing.md),
+                              if (!recoveryBlocked)
+                                _SecondaryHeritageButton(
+                                  label: 'Check fare status',
+                                  icon: Icons.refresh_rounded,
+                                  onPressed: () =>
+                                      unawaited(_checkCanonicalLock()),
+                                )
+                              else
+                                AppButton(
+                                  label: 'Check fare status',
+                                  onPressed: () =>
+                                      unawaited(_checkCanonicalLock()),
+                                ),
+                            ],
+                          ],
+                        ),
+                      )
+                    else if (!_canonicalRecovered &&
+                        (!routeReady || vehicle == null))
+                      Text(
+                        'Select a route and ride to request the authoritative fare.',
+                        style: Theme.of(context).textTheme.bodySmall,
+                      )
+                    else if (usableQuote != null && _failure == null)
+                      Column(children: [
+                        if (_canonicalRecovered)
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 8),
+                            child: _InlineStatusNote(
+                              icon: Icons.restore_rounded,
+                              text:
+                                  'Recovered the fare for your original booking. '
+                                  'Current route selections may differ.',
+                              palette: palette,
+                            ),
+                          ),
+                        if (lockedQuote)
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 8),
+                            child: _InlineStatusNote(
+                              icon: Icons.lock_outline_rounded,
+                              text:
+                                  'Your locked fare is protected. Review your '
+                                  'original booking to continue. Replacement remains paused.',
+                              palette: palette,
+                            ),
+                          ),
+                        if (lockedQuote &&
+                            !_canonicalRecovered &&
+                            _requestKey !=
+                                _quoteKey(draft, result, paymentSelection))
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 8),
+                            child: _InlineStatusNote(
+                              icon: Icons.info_outline_rounded,
+                              text:
+                                  'This fare belongs to your original booking. '
+                                  'Current route selections may differ.',
+                              palette: palette,
+                            ),
+                          ),
+                        _AuthoritativeFareCard(quote: usableQuote),
+                      ])
+                    else if (staleQuote)
+                      _ExpiredFareCard(
+                        onRequote: () {
+                          if (!mounted ||
+                              _loading ||
+                              _lockUnresolved ||
+                              _bookingConflict ||
+                              _lockSuspended ||
+                              ref.read(pendingFareLockStorageBlockedProvider) ||
+                              !_hasBookingOwner ||
+                              _quote?.id != quote.id ||
+                              _quote?.quoteVersion != quote.quoteVersion ||
+                              _quote?.status == FareQuoteStatus.locked) {
+                            return;
+                          }
+                          final currentDraft =
+                              ref.read(bookingControllerProvider);
+                          final currentRoute =
+                              ref.read(routeControllerProvider);
+                          _captureRequestKey(currentDraft,
+                              currentRoute.resultFor(currentDraft));
+                          _quote = null;
+                          _failure = null;
+                          unawaited(_refresh());
+                        },
+                      )
+                    else if (_failure != null)
+                      _FareErrorCard(
+                        failure: _failure!,
+                        onRetry: () {
+                          // Idempotent at the UI-state level: a retained stale callback
+                          // never issues work while another attempt is in flight and
+                          // never discards a confirmed locked quote.
+                          if (!mounted ||
+                              _loading ||
+                              _lockUnresolved ||
+                              _bookingConflict ||
+                              _lockSuspended ||
+                              ref.read(pendingFareLockStorageBlockedProvider) ||
+                              !_hasBookingOwner ||
+                              _failure == null) {
+                            return;
+                          }
+                          if (_quote?.status == FareQuoteStatus.locked) return;
+                          // Re-read live state: a retained callback must not reuse a
+                          // stale draft or route snapshot.
+                          final currentDraft =
+                              ref.read(bookingControllerProvider);
+                          final currentRoute =
+                              ref.read(routeControllerProvider);
+                          _captureRequestKey(
+                            currentDraft,
+                            currentRoute.resultFor(currentDraft),
                           );
-                          _lockUnresolved = false;
-                          _loading = false;
-                        });
-                        // Retain protection through booking confirmation.
-                        // Real matching is Phase 7. Do not pass a backend quote
-                        // into the deterministic MockTrips search flow.
-                      } on FareException catch (error) {
-                        if (!mounted || !_hasBookingOwner) return;
-                        setState(() {
-                          _recordLockFailure(error.failure, replay: false);
-                        });
-                      }
-                    }
-                  : null,
-            ),
-            if (!isDemo && lockedQuote && quote != null && rider != null) ...[
-              const SizedBox(height: AppSpacing.sm),
-              AppButton(
-                label: 'Review payment method',
-                variant: AppButtonVariant.secondary,
-                onPressed: () => context.pushNamed<void>(
-                  RouteNames.paymentMethod,
-                  extra: PaymentMethodRouteData(
-                    quote: quote,
-                    riderId: rider.id,
-                  ),
-                ),
-              ),
-            ],
-            if (!isDemo) ...[
-              for (final reference
-                  in ref.watch(confirmedBookingReferencesProvider))
-                if (reference.command.riderId == session.user?.id)
-                  AppButton(
-                      label: _recoveredBookingLabel(reference),
-                      onPressed: () => context.push<void>(Uri(
+                          _quote = null;
+                          _failure = null;
+                          unawaited(_refresh());
+                        },
+                      )
+                    else
+                      Container(
+                        padding: const EdgeInsets.all(14),
+                        decoration: BoxDecoration(
+                          color: palette.surface,
+                          borderRadius: BorderRadius.circular(18),
+                          border: Border.all(color: palette.line),
+                        ),
+                        child: Row(
+                          children: [
+                            SizedBox(
+                              width: 20,
+                              height: 20,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: palette.iris,
+                              ),
+                            ),
+                            const SizedBox(width: AppSpacing.md),
+                            Expanded(
+                              child: Text(
+                                'Requesting the authoritative fare…',
+                                style: TextStyle(
+                                  fontSize: 13.5,
+                                  color: palette.secondary,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    const SizedBox(height: 14),
+                    AppButton(
+                      label: isDemo
+                          ? 'Confirm & find a driver'
+                          : lockedQuote
+                              ? 'Fare locked'
+                              : _loading
+                                  ? 'Please wait...'
+                                  : 'Lock fare',
+                      onPressed: ready
+                          ? () async {
+                              if (isDemo) {
+                                // Revalidate the live method: a callback captured
+                                // while Cash was selected must not continue after the
+                                // rider has switched to Card.
+                                if (ref.read(riderPaymentSelectionProvider) !=
+                                    PaymentMethod.cash) {
+                                  return;
+                                }
+                                await ref
+                                    .read(bookingControllerProvider.notifier)
+                                    .estimateFare();
+                                if (!mounted) return;
+                                // The selection can change while the estimate is in
+                                // flight; recheck before any navigation.
+                                if (ref.read(riderPaymentSelectionProvider) !=
+                                    PaymentMethod.cash) {
+                                  return;
+                                }
+                                if (context.mounted)
+                                  context.push('/rider/searching');
+                                return;
+                              }
+
+                              final booking = _booking;
+                              final currentQuote = usableQuote;
+                              if (!mounted ||
+                                  _loading ||
+                                  _lockUnresolved ||
+                                  _bookingConflict ||
+                                  _lockSuspended ||
+                                  !_hasBookingOwner ||
+                                  _failure != null ||
+                                  booking == null ||
+                                  currentQuote == null) {
+                                return;
+                              }
+                              // Rapid taps can reuse a stale closure before the rebuild
+                              // lands: re-check live state so a second lock is never
+                              // issued for an already-locked or already-replaced quote.
+                              final liveQuote = _quote;
+                              if (liveQuote == null ||
+                                  liveQuote.id != currentQuote.id ||
+                                  liveQuote.status == FareQuoteStatus.locked) {
+                                return;
+                              }
+                              if (!currentQuote.isUsableAt(DateTime.now())) {
+                                setState(() => _failure = FareFailure.expired);
+                                return;
+                              }
+                              setState(() {
+                                _loading = true;
+                                _failure = null;
+                                // The commit outcome is unknown from the moment the
+                                // request is sent.
+                                _lockUnresolved = true;
+                              });
+                              // Durability first: persistence completes before the
+                              // potentially committing RPC. A persistence failure is
+                              // a known non-commit, so nothing is dispatched and
+                              // uncertainty is NOT recorded. F3: recheck ownership
+                              // immediately before the committing RPC.
+                              final staged = await _tryStagePendingLock(
+                                booking,
+                                currentQuote,
+                              );
+                              if (!mounted || !_hasBookingOwner) return;
+                              if (staged == null) {
+                                setState(() {
+                                  _failure = FareFailure.unavailable;
+                                  _loading = false;
+                                  _lockUnresolved = false;
+                                });
+                                return;
+                              }
+                              if (!_hasBookingOwner) return;
+                              try {
+                                final locked = await repository.lockQuote(
+                                  bookingRequestId: booking.bookingRequestId,
+                                  fareQuoteId: currentQuote.id,
+                                  expectedBookingVersion: booking.version,
+                                  expectedQuoteVersion:
+                                      currentQuote.quoteVersion,
+                                );
+                                if (!mounted || !_hasBookingOwner) return;
+                                setState(() {
+                                  _quote = locked;
+                                  // The committed lock bumps the booking version
+                                  // server-side (see 026); retain it so later draft
+                                  // updates use the fresh version instead of
+                                  // conflicting.
+                                  _booking = FareBookingRef(
+                                    bookingRequestId: booking.bookingRequestId,
+                                    version: booking.version + 1,
+                                  );
+                                  _lockUnresolved = false;
+                                  _loading = false;
+                                });
+                                // Retain protection through booking confirmation.
+                                // Real matching is Phase 7. Do not pass a backend quote
+                                // into the deterministic MockTrips search flow.
+                              } on FareException catch (error) {
+                                if (!mounted || !_hasBookingOwner) return;
+                                setState(() {
+                                  _recordLockFailure(error.failure,
+                                      replay: false);
+                                });
+                              }
+                            }
+                          : null,
+                    ),
+                    if (!isDemo &&
+                        lockedQuote &&
+                        quote != null &&
+                        rider != null) ...[
+                      const SizedBox(height: 10),
+                      _SecondaryHeritageButton(
+                        label: 'Review payment method',
+                        icon: Icons.payments_outlined,
+                        onPressed: () => context.pushNamed<void>(
+                          RouteNames.paymentMethod,
+                          extra: PaymentMethodRouteData(
+                            quote: quote,
+                            riderId: rider.id,
+                          ),
+                        ),
+                      ),
+                    ],
+                    if (!isDemo) ...[
+                      for (final reference
+                          in ref.watch(confirmedBookingReferencesProvider))
+                        if (reference.command.riderId == session.user?.id) ...[
+                          const SizedBox(height: 10),
+                          _SecondaryHeritageButton(
+                            label: _recoveredBookingLabel(reference),
+                            icon: Icons.receipt_long_outlined,
+                            onPressed: () => context.push<void>(Uri(
                               path: '/rider/confirmation',
                               queryParameters: {
                                 'booking': reference.command.bookingRequestId
-                              }).toString())),
-              if (pending != null &&
-                  pending.riderId == session.user?.id &&
-                  session.status == SessionStatus.authenticated &&
-                  session.role == RideRole.rider &&
-                  repository is BookingConfirmationRepository)
-                AppButton(
-                    label: 'Review original booking',
-                    onPressed: () async {
-                      if (!mounted ||
-                          _handoffNavigation ||
-                          !identical(
-                              ref.read(sessionControllerProvider), session) ||
-                          ref
-                                  .read(pendingFareLockControllerProvider)
-                                  ?.hasSameLockIdentity(pending) !=
-                              true) {
-                        return;
-                      }
-                      _handoffNavigation = true;
-                      try {
-                        await context.push<void>('/rider/confirmation');
-                      } finally {
-                        if (mounted) _handoffNavigation = false;
-                      }
-                    }),
-              const SizedBox(height: AppSpacing.sm),
-              const Text(
-                'You can review and confirm your original locked booking. Live driver matching is not '
-                'available yet; no driver request or payment is made here.',
-                textAlign: TextAlign.center,
-              ),
-            ],
-          ],
+                              },
+                            ).toString()),
+                          ),
+                        ],
+                      if (pending != null &&
+                          pending.riderId == session.user?.id &&
+                          session.status == SessionStatus.authenticated &&
+                          session.role == RideRole.rider &&
+                          repository is BookingConfirmationRepository) ...[
+                        const SizedBox(height: 10),
+                        AppButton(
+                          label: 'Review original booking',
+                          onPressed: () async {
+                            if (!mounted ||
+                                _handoffNavigation ||
+                                !identical(ref.read(sessionControllerProvider),
+                                    session) ||
+                                ref
+                                        .read(pendingFareLockControllerProvider)
+                                        ?.hasSameLockIdentity(pending) !=
+                                    true) {
+                              return;
+                            }
+                            _handoffNavigation = true;
+                            try {
+                              await context.push<void>('/rider/confirmation');
+                            } finally {
+                              if (mounted) _handoffNavigation = false;
+                            }
+                          },
+                        ),
+                      ],
+                      const SizedBox(height: 12),
+                      Text(
+                        riderCashMatchingIntegrationEnabled
+                            ? (isArabic
+                                ? 'أجرة نقدية ثابتة. ثبّت أجرتك للبحث عن سائق قريب.'
+                                : 'Fixed Cash fare. Lock your fare to find a nearby driver.')
+                            : (isArabic
+                                ? 'يمكنك مراجعة وتأكيد حجزك المثبت الأصلي. البحث المباشر عن سائق غير متاح حالياً؛ ولا يتم إرسال طلب سائق أو دفع هنا.'
+                                : 'You can review and confirm your original locked booking. Live driver matching is not '
+                                    'available yet; no driver request or payment is made here.'),
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          height: 1.4,
+                          color: palette.secondary,
+                        ),
+                      ),
+                    ],
+                  ],
                 ),
               ),
             ],
@@ -1404,6 +1536,107 @@ class _AuthoritativeFareCard extends StatelessWidget {
   }
 }
 
+class _SecondaryHeritageButton extends StatelessWidget {
+  const _SecondaryHeritageButton({
+    required this.label,
+    required this.onPressed,
+    this.icon,
+  });
+
+  final String label;
+  final VoidCallback? onPressed;
+  final IconData? icon;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = HeritageHomePalette.of(context);
+    return Semantics(
+      button: true,
+      enabled: onPressed != null,
+      label: label,
+      child: SizedBox(
+        width: double.infinity,
+        child: OutlinedButton(
+          onPressed: onPressed,
+          style: OutlinedButton.styleFrom(
+            backgroundColor: palette.surface,
+            foregroundColor: palette.iris,
+            disabledForegroundColor: palette.secondary,
+            minimumSize: const Size(44, 50),
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            side: BorderSide(color: palette.line),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(14),
+            ),
+            textStyle: const TextStyle(
+              fontSize: 13.5,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (icon != null) ...[
+                Icon(icon, size: 17, color: palette.iris),
+                const SizedBox(width: 7),
+              ],
+              Flexible(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _InlineStatusNote extends StatelessWidget {
+  const _InlineStatusNote({
+    required this.icon,
+    required this.text,
+    required this.palette,
+  });
+
+  final IconData icon;
+  final String text;
+  final HeritageHomePalette palette;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: BoxDecoration(
+        color: palette.soft,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: palette.line),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(icon, size: 16, color: palette.iris),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              text,
+              style: TextStyle(
+                fontSize: 12.5,
+                height: 1.35,
+                color: palette.ink,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class _ExpiredFareCard extends StatelessWidget {
   const _ExpiredFareCard({required this.onRequote});
 
@@ -1411,23 +1644,38 @@ class _ExpiredFareCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(AppSpacing.lg),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text('Fare quote expired', style: theme.textTheme.titleLarge),
-            const SizedBox(height: AppSpacing.sm),
-            const Text(
-              'This quote is no longer valid, so no total is shown. '
-              'Request a new fare to continue.',
+    final palette = HeritageHomePalette.of(context);
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: palette.surface,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: palette.line),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Fare quote expired',
+            style: TextStyle(
+              fontSize: 15.5,
+              fontWeight: FontWeight.w800,
+              color: palette.ink,
             ),
-            const SizedBox(height: AppSpacing.md),
-            AppButton(label: 'Request a new fare', onPressed: onRequote),
-          ],
-        ),
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          Text(
+            'This quote is no longer valid, so no total is shown. '
+            'Request a new fare to continue.',
+            style: TextStyle(
+              fontSize: 13,
+              height: 1.4,
+              color: palette.secondary,
+            ),
+          ),
+          const SizedBox(height: AppSpacing.md),
+          AppButton(label: 'Request a new fare', onPressed: onRequote),
+        ],
       ),
     );
   }
@@ -1444,20 +1692,37 @@ class _FareErrorCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(AppSpacing.lg),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text('Fare unavailable', style: theme.textTheme.titleLarge),
-            const SizedBox(height: AppSpacing.sm),
-            Text(_fareFailureMessage(failure)),
-            const SizedBox(height: AppSpacing.md),
-            AppButton(label: 'Retry fare request', onPressed: onRetry),
-          ],
-        ),
+    final palette = HeritageHomePalette.of(context);
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: palette.surface,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: palette.line),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Fare unavailable',
+            style: TextStyle(
+              fontSize: 15.5,
+              fontWeight: FontWeight.w800,
+              color: palette.ink,
+            ),
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          Text(
+            _fareFailureMessage(failure),
+            style: TextStyle(
+              fontSize: 13,
+              height: 1.4,
+              color: palette.secondary,
+            ),
+          ),
+          const SizedBox(height: AppSpacing.md),
+          AppButton(label: 'Retry fare request', onPressed: onRetry),
+        ],
       ),
     );
   }
@@ -1471,18 +1736,27 @@ class _FareFilsRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    final palette = HeritageHomePalette.of(context);
     return Row(
       children: [
         Expanded(
           child: Text(
             label,
-            style: theme.textTheme.bodyMedium?.copyWith(
-              color: theme.colorScheme.onSurfaceVariant,
+            style: TextStyle(
+              fontSize: 13,
+              color: palette.secondary,
             ),
           ),
         ),
-        Text(value, style: theme.textTheme.bodyMedium),
+        Text(
+          value,
+          style: TextStyle(
+            fontSize: 13,
+            fontWeight: FontWeight.w600,
+            color: palette.ink,
+            fontFeatures: const [FontFeature.tabularFigures()],
+          ),
+        ),
       ],
     );
   }

@@ -27,6 +27,7 @@ enum CanonicalDriverOutcome {
   observed,
   accepted,
   declined,
+  rejected,
   expired,
   stale,
   unauthorized,
@@ -35,12 +36,19 @@ enum CanonicalDriverOutcome {
   unsupported,
 }
 
+/// Raised only before RPC handoff, after the durable reservation and an
+/// exact authenticated deadline check. Transport failures cannot imply this.
+final class OfferExpiredBeforeDispatch implements Exception {
+  const OfferExpiredBeforeDispatch();
+}
+
 enum CanonicalOfferDecision { accept, decline }
 
 /// Minimal canonical identity. No fabricated journey, fare, or UI projection.
 final class CanonicalDriverOffer {
   CanonicalDriverOffer._(Map<String, Object?> row)
-      : id = _id(row['id']),
+      : _serverLive = row['_serverLive'] as bool?,
+        id = _id(row['id']),
         driverId = _id(row['driver_id']),
         bookingId = _id(row['booking_request_id']),
         quoteId = _id(row['fare_quote_id']),
@@ -58,6 +66,12 @@ final class CanonicalDriverOffer {
   final int version;
   final DateTime? offeredAt;
   final DateTime expiresAt;
+  final bool? _serverLive;
+
+  bool expiredAt(DateTime now) =>
+      status == 'expired' ||
+      (status == 'offered' &&
+          !(_serverLive ?? now.toUtc().isBefore(expiresAt)));
 
   static DateTime? _optionalDate(Object? value) {
     if (value is! String || value.trim().isEmpty) return null;
@@ -140,7 +154,27 @@ final class CanonicalDriverRepository {
   final Map<String, CanonicalDriverOffer> _offers = {};
   final Map<String, CanonicalDriverTrip> _trips = {};
   final Set<String> _staleOffers = {};
+  final Set<String> _closedOffers = {};
   final Set<String> _staleTrips = {};
+
+  // Only a definitive negative result permits a different offer. The original
+  // identity remains retired for this owner, in addition to the durable journal.
+  bool releaseResolvedOffer(String id) {
+    final attempt = _attempt;
+    if (!_current ||
+        attempt?.offer.id != id ||
+        attempt?.pending != null ||
+        !const {
+          CanonicalDriverOutcome.declined,
+          CanonicalDriverOutcome.expired,
+          CanonicalDriverOutcome.rejected
+        }.contains(attempt?.result?.outcome)) {
+      return false;
+    }
+    _closedOffers.add(id);
+    _attempt = null;
+    return true;
+  }
 
   bool get _current {
     try {
@@ -428,6 +462,9 @@ final class CanonicalDriverRepository {
         idempotencyKey.length > 200) {
       return Future.value(_result(CanonicalDriverOutcome.unavailable));
     }
+    if (_closedOffers.contains(observed.id)) {
+      return Future.value(_result(CanonicalDriverOutcome.stale));
+    }
     final existing = _attempt;
     if (existing != null) {
       if (existing.matches(observed, decision, idempotencyKey)) {
@@ -450,6 +487,13 @@ final class CanonicalDriverRepository {
     try {
       await _authorize();
       final offer = await _offer(attempt.offer.id);
+      if (offer._sameJourney(attempt.offer) && offer.expiredAt(_clock())) {
+        return _result(CanonicalDriverOutcome.expired);
+      }
+      if (offer._sameJourney(attempt.offer) &&
+          (offer.status == 'cancelled' || offer.status == 'declined')) {
+        return _result(CanonicalDriverOutcome.rejected);
+      }
       if (!offer._sameJourney(attempt.offer) ||
           offer.version != attempt.offer.version ||
           offer.status != 'offered') {
@@ -472,7 +516,7 @@ final class CanonicalDriverRepository {
         return _result(CanonicalDriverOutcome.unsupported);
       }
       await _authorize();
-      if (!_clock().toUtc().isBefore(offer.expiresAt)) {
+      if (offer.expiredAt(_clock())) {
         return _result(CanonicalDriverOutcome.expired);
       }
       _check();
@@ -483,6 +527,10 @@ final class CanonicalDriverRepository {
                 ? _port.acceptOffer(offer.id, offer.version, attempt.key)
                 : _port.declineOffer(offer.id, offer.version, attempt.key))
             .timeout(commandTimeout);
+      } on OfferExpiredBeforeDispatch {
+        _check();
+        attempt.dispatched = false;
+        return _result(CanonicalDriverOutcome.expired);
       } on Object {
         // Timeout/network/server conflict may race a committed write. No replay.
       }
@@ -521,14 +569,28 @@ final class CanonicalDriverRepository {
         offer.version <= attempt.offer.version) {
       return _result(CanonicalDriverOutcome.unknown);
     }
-    final row = await _read(() => _port.readTripForBooking(offer.bookingId));
+    if (offer.status == 'expired' ||
+        offer.status == 'cancelled' ||
+        (offer.status == 'declined' &&
+            attempt.decision == CanonicalOfferDecision.accept)) {
+      await _authorize();
+      return _result(offer.status == 'expired'
+          ? CanonicalDriverOutcome.expired
+          : CanonicalDriverOutcome.rejected);
+    }
+    final pinned = attempt.tripId;
+    final row = await _read(() => pinned == null
+        ? _port.readTripForBooking(offer.bookingId)
+        : _port.readTrip(pinned));
     if (offer.status == 'accepted' && row != null) {
       final trip = _trip(row);
-      if (trip.bookingId != offer.bookingId ||
+      if ((pinned != null && trip.id != pinned) ||
+          trip.bookingId != offer.bookingId ||
           trip.quoteId != offer.quoteId ||
           trip.vehicleId != offer.vehicleId) {
         return _result(CanonicalDriverOutcome.unknown);
       }
+      attempt.tripId = trip.id;
       await _authorize();
       return _result(CanonicalDriverOutcome.accepted, offer: offer, trip: trip);
     }
@@ -551,6 +613,7 @@ final class _OfferAttempt {
   final CanonicalOfferDecision decision;
   final String key;
   bool dispatched = false;
+  String? tripId;
   Future<CanonicalDriverResult>? pending;
   CanonicalDriverResult? result;
   bool matches(CanonicalDriverOffer other, CanonicalOfferDecision action,

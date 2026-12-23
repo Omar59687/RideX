@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:ridex/core/models/booking_handoff.dart';
 import 'package:ridex/core/models/driver_trip_completion.dart';
 import 'package:ridex/core/models/fare_quote.dart';
@@ -74,7 +75,11 @@ class _CanonicalRideSearchingScreenState
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    _foreground = state == AppLifecycleState.resumed;
+    final resumed = state == AppLifecycleState.resumed;
+    _foreground = resumed;
+    if (resumed && mounted && ModalRoute.of(context)?.isCurrent == true) {
+      unawaited(_controller.refresh(allowMatching: false));
+    }
   }
 
   late RiderSearchController _controller;
@@ -99,11 +104,6 @@ class _CanonicalRideSearchingScreenState
     final interval = widget.assignmentPollInterval;
     if (interval != null && interval >= const Duration(seconds: 2)) {
       _assignmentPoll = Timer.periodic(interval, (timer) {
-        if (timer.tick * interval.inMilliseconds >=
-            widget.softTimeout.inMilliseconds) {
-          timer.cancel();
-          return;
-        }
         if (!_foreground ||
             !mounted ||
             ModalRoute.of(context)?.isCurrent != true ||
@@ -272,8 +272,8 @@ class _CanonicalRideSearchingScreenState
         : (isArabic ? 'الوجهة' : 'Destination');
     final stopsSuffix =
         draft.stops.isNotEmpty ? ' (+${draft.stops.length})' : '';
-    final vehicleName = draft.vehicleType?.name ??
-        (isArabic ? 'اقتصادي' : 'Economy');
+    final vehicleName =
+        draft.vehicleType?.name ?? (isArabic ? 'اقتصادي' : 'Economy');
 
     final confirmedRef = widget.readConfirmedReference?.call() ??
         _confirmedReferenceFor(ref, widget.bookingRequestId);
@@ -331,8 +331,6 @@ class _CanonicalRideSearchingScreenState
               booking.bookingRequestId.toLowerCase() ==
                   widget.bookingRequestId.toLowerCase();
 
-          final canPop = ModalRoute.of(context)?.isCurrent == true &&
-              Navigator.of(context).canPop();
           final showRecoveryActions = !isSearching ||
               state.matchingFailure != null ||
               _isAutomatedWidgetTest;
@@ -482,8 +480,9 @@ class _CanonicalRideSearchingScreenState
                               children: [
                                 _CanonicalPulseDot(
                                   controller: _pulseController,
-                                  color:
-                                      isSearching ? palette.iris : palette.coral,
+                                  color: isSearching
+                                      ? palette.iris
+                                      : palette.coral,
                                   haloColor: isSearching
                                       ? palette.soft
                                       : palette.coral.withValues(alpha: 0.2),
@@ -583,9 +582,7 @@ class _CanonicalRideSearchingScreenState
                                     ),
                                     const SizedBox(height: 2),
                                     Text(
-                                      isArabic
-                                          ? 'الدفع نقداً'
-                                          : 'Cash payment',
+                                      isArabic ? 'الدفع نقداً' : 'Cash payment',
                                       style: TextStyle(
                                         fontSize: 12.5,
                                         color: palette.secondary,
@@ -625,14 +622,14 @@ class _CanonicalRideSearchingScreenState
                             const SizedBox(height: 8),
                             AppButton(
                               key: const ValueKey('canonical-matching-retry'),
-                              label: state.phase ==
-                                      RiderSearchPhase.noCandidates
-                                  ? (isArabic
-                                      ? 'إعادة البحث'
-                                      : 'Check candidates again')
-                                  : (isArabic
-                                      ? 'متابعة البحث'
-                                      : 'Continue matching'),
+                              label:
+                                  state.phase == RiderSearchPhase.noCandidates
+                                      ? (isArabic
+                                          ? 'إعادة البحث'
+                                          : 'Check candidates again')
+                                      : (isArabic
+                                          ? 'متابعة البحث'
+                                          : 'Continue matching'),
                               onPressed: _controller.canRetryMatching
                                   ? () => unawaited(_controller.retryMatching())
                                   : null,
@@ -691,22 +688,33 @@ class _CanonicalRideSearchingScreenState
                             ),
                           ),
 
-                          if (showRecoveryActions && canPop) ...[
+                          if (showRecoveryActions) ...[
                             const SizedBox(height: 10),
                             AppButton(
                               key: const ValueKey('canonical-search-back'),
                               label: 'Back to booking',
                               variant: AppButtonVariant.secondary,
-                              onPressed: () {
-                                final route = ModalRoute.of(context);
-                                final navigator = Navigator.of(context);
-                                if (mounted &&
-                                    route?.isCurrent == true &&
-                                    identical(route?.navigator, navigator) &&
-                                    navigator.canPop()) {
-                                  navigator.pop();
-                                }
-                              },
+                              onPressed: ModalRoute.of(context)?.isCurrent ==
+                                      true
+                                  ? () {
+                                      if (!mounted) return;
+                                      final route = ModalRoute.of(context);
+                                      final navigator = Navigator.of(context);
+                                      if (route?.isCurrent != true ||
+                                          !identical(
+                                              route?.navigator, navigator)) {
+                                        return;
+                                      }
+                                      if (navigator.canPop()) {
+                                        navigator.pop();
+                                      } else {
+                                        context.go(
+                                          '/rider/confirmation?booking='
+                                          '${Uri.encodeQueryComponent(widget.bookingRequestId)}',
+                                        );
+                                      }
+                                    }
+                                  : null,
                             ),
                           ],
 
@@ -729,12 +737,6 @@ class _CanonicalRideSearchingScreenState
                               ),
                               label: _assignmentLabel(state),
                             ),
-                            if (!canPop)
-                              const AppButton(
-                                key: ValueKey('canonical-search-back'),
-                                label: 'Back to booking',
-                                variant: AppButtonVariant.secondary,
-                              ),
                           ],
                         ],
                       ),

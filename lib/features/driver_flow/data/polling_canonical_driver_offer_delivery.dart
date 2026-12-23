@@ -190,12 +190,14 @@ final class PollingCanonicalDriverOfferDelivery
       }
       _seen[observation.id] = observation;
       if (observation.status != 'offered' ||
-          !_clock().toUtc().isBefore(observation.expiresAt)) {
+          (!observation.serverLive &&
+              !_clock().toUtc().isBefore(observation.expiresAt))) {
         _terminal.add(observation.id);
         continue;
       }
       if (_terminal.contains(observation.id) ||
-          observation.offeredAt.isAfter(_clock().toUtc())) {
+          (!observation.serverLive &&
+              observation.offeredAt.isAfter(_clock().toUtc()))) {
         throw const FormatException('Retired or future offer');
       }
       candidates.add(observation);
@@ -209,14 +211,16 @@ final class PollingCanonicalDriverOfferDelivery
     final offer = candidates.single;
     final fingerprint = '${offer.id}:${offer.version}';
     _expiryTimer?.cancel();
-    _expiryTimer = Timer(offer.expiresAt.difference(_clock().toUtc()), () {
-      _terminal.add(offer.id);
-      if (!_current) {
-        dispose();
-      } else {
-        _disconnect();
-      }
-    });
+    _expiryTimer = offer.serverLive
+        ? null
+        : Timer(offer.expiresAt.difference(_clock().toUtc()), () {
+            _terminal.add(offer.id);
+            if (!_current) {
+              dispose();
+            } else {
+              _disconnect();
+            }
+          });
     if (!_connected) {
       _connected = true;
       _events.add(CanonicalDriverConnectionHint(_revision++, connected: true));
@@ -258,10 +262,12 @@ final class _OfferObservation {
     this.version,
     this.offeredAt,
     this.expiresAt,
+    this.serverLive,
   );
   final String id, identity, status;
   final int version;
   final DateTime offeredAt, expiresAt;
+  final bool serverLive;
 
   bool sameIdentity(_OfferObservation other) => identity == other.identity;
 
@@ -319,6 +325,7 @@ final class _OfferObservation {
       version,
       offered,
       expires,
+      row['_serverLive'] == true,
     );
   }
 }
