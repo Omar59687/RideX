@@ -109,10 +109,12 @@ void main() {
 }
 
 const _googleMapAdapterFiles = {
+  'lib/core/widgets/google_admin_operations_map.dart',
   'lib/core/widgets/google_current_location_map.dart',
   'lib/core/widgets/google_location_selection_map.dart',
   'lib/core/widgets/google_rider_live_map_renderer.dart',
   'lib/core/widgets/google_canonical_driver_map.dart',
+  'lib/core/widgets/google_driver_journey_map.dart',
 };
 
 const _geolocatorAdapterFiles = {
@@ -125,6 +127,7 @@ const _supabaseInfrastructureFiles = {
   'lib/core/providers/driver_tracking_providers.dart',
   'lib/core/providers/repositories_providers.dart',
   'lib/core/repositories/canonical_payment_repository.dart',
+  'lib/core/repositories/supabase_home_availability_repository.dart',
   'lib/core/repositories/supabase_driver_completion_source.dart',
   'lib/core/repositories/canonical_trip_reconciliation_repository.dart',
   // A05 uses only session-bound, participant-RLS SELECTs; no matching RPCs.
@@ -135,6 +138,12 @@ const _supabaseInfrastructureFiles = {
   'lib/core/repositories/supabase_rider_trip_tracking_repository.dart',
   'lib/core/repositories/supabase_rider_trip_cancellation_repository.dart',
   'lib/core/repositories/supabase_admin_payment_reader.dart',
+  // Admin and Driver account repositories own their Supabase clients.
+  'lib/core/repositories/supabase_admin_console.dart',
+  'lib/core/repositories/supabase_admin_directory.dart',
+  'lib/core/repositories/supabase_admin_trip_finance.dart',
+  'lib/core/repositories/supabase_admin_operations_reader.dart',
+  'lib/core/repositories/supabase_driver_account_repository.dart',
   'lib/core/repositories/rider_canonical_trip_detail_repository.dart',
   'lib/core/repositories/supabase_auth_repository.dart',
   'lib/core/repositories/supabase_driver_trip_completion_repository.dart',
@@ -146,13 +155,18 @@ const _supabaseInfrastructureFiles = {
   'lib/core/repositories/supabase_driver_trip_history_repository.dart',
   'lib/core/repositories/supabase_rider_history_summary_repository.dart',
   'lib/features/rider_payments/data/supabase_rider_financial_reader.dart',
+  'lib/features/driver_application/data/become_driver_repository.dart',
   'lib/core/services/driver_location/supabase_driver_location_service.dart',
   'lib/core/services/driver_location/supabase_driver_tracking_connection.dart',
   'lib/core/services/fare/supabase_fare_lock_reader.dart',
   'lib/core/services/places/supabase_place_service.dart',
   'lib/core/services/routes/supabase_route_service.dart',
   'lib/core/services/supabase/auth_service.dart',
+  'lib/core/services/supabase/password_recovery_service.dart',
   'lib/core/services/supabase/profile_service.dart',
+  'lib/core/services/supabase/rider_avatar_repository.dart',
+  'lib/features/p9_backend/supabase_notification_realtime.dart',
+  'lib/features/rider_home/data/supabase_saved_places_storage.dart',
   'lib/core/services/supabase/supabase_client_provider.dart',
   'lib/core/services/supabase/supabase_initialization_provenance.dart',
   // P7-D02/D04: authenticated, read-only Realtime infrastructure adapters.

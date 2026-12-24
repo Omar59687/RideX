@@ -128,13 +128,14 @@ select set_config('request.jwt.claim.role', 'authenticated', true);
 select is((select status::text from public.payment_attempts where idempotency_key='r06-retirement-original-authorization'),
   'pending', 'late completion rejection preserves Attempt state');
 
--- Existing Rider cancellation remains available and unchanged for ordinary Trips.
-select lives_ok(
+-- P8 security hardening requires trusted reconciliation for pending auth.
+select throws_ok(
   $$select public.rider_cancel_trip('22400000-0000-0000-0000-000000000001', 1, 'normal_test_cancel')$$,
-  'ordinary Rider cancellation keeps its existing contract');
+  '55000', 'Unresolved authorization requires trusted reconciliation before cancellation.',
+  'ordinary cancellation blocks while Card authorization is unresolved');
 select is((select card_status::text from public.payments
   where trip_id='22400000-0000-0000-0000-000000000001'),
-  'paymentCancelled', 'ordinary Card cancellation still reconciles Payment');
+  'cardPaymentPending', 'blocked cancellation preserves pending Card Payment');
 
 select * from finish();
 rollback;

@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:ridex/core/models/booking_handoff.dart';
 import 'package:ridex/app/theme/app_spacing.dart';
@@ -38,6 +39,7 @@ class CanonicalRideSearchingScreen extends ConsumerStatefulWidget {
         riderCashMatchingIntegrationEnabled ? const Duration(seconds: 2) : null,
     this.softTimeout = const Duration(seconds: 90),
     this.readDeadline = const Duration(seconds: 15),
+    this.restored = false,
   });
 
   final String bookingRequestId;
@@ -50,6 +52,7 @@ class CanonicalRideSearchingScreen extends ConsumerStatefulWidget {
   final Duration? assignmentPollInterval;
   final Duration softTimeout;
   final Duration readDeadline;
+  final bool restored;
 
   @override
   ConsumerState<CanonicalRideSearchingScreen> createState() =>
@@ -63,7 +66,11 @@ class _CanonicalRideSearchingScreenState
   bool _foreground = true;
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    _foreground = state == AppLifecycleState.resumed;
+    final resumed = state == AppLifecycleState.resumed;
+    _foreground = resumed;
+    if (resumed && mounted && ModalRoute.of(context)?.isCurrent == true) {
+      unawaited(_controller.refresh(allowMatching: false));
+    }
   }
 
   late RiderSearchController _controller;
@@ -81,8 +88,7 @@ class _CanonicalRideSearchingScreenState
     final interval = widget.assignmentPollInterval;
     if (interval != null && interval >= const Duration(seconds: 2)) {
       _assignmentPoll = Timer.periodic(interval, (timer) {
-        if (timer.tick * interval.inMilliseconds >=
-            widget.softTimeout.inMilliseconds) {
+        if (_controller.state.phase == RiderSearchPhase.timedOut) {
           timer.cancel();
           return;
         }
@@ -263,6 +269,11 @@ class _CanonicalRideSearchingScreenState
           return ListView(
             children: [
               const SizedBox(height: AppSpacing.lg),
+              if (widget.restored) ...[
+                const Text('Recovered active Booking',
+                    key: ValueKey('recovered-booking-label')),
+                Text('Booking: ${widget.bookingRequestId}'),
+              ],
               Semantics(
                 liveRegion: true,
                 child: Text(
@@ -343,16 +354,20 @@ class _CanonicalRideSearchingScreenState
                 key: const ValueKey('canonical-search-back'),
                 label: 'Back to booking',
                 variant: AppButtonVariant.secondary,
-                onPressed: ModalRoute.of(context)?.isCurrent == true &&
-                        Navigator.of(context).canPop()
+                onPressed: ModalRoute.of(context)?.isCurrent == true
                     ? () {
+                        if (!mounted) return;
                         final route = ModalRoute.of(context);
                         final navigator = Navigator.of(context);
-                        if (mounted &&
-                            route?.isCurrent == true &&
-                            identical(route?.navigator, navigator) &&
-                            navigator.canPop()) {
+                        if (route?.isCurrent != true ||
+                            !identical(route?.navigator, navigator)) {
+                          return;
+                        }
+                        if (navigator.canPop()) {
                           navigator.pop();
+                        } else {
+                          context.go('/rider/confirmation?booking='
+                              '${Uri.encodeQueryComponent(widget.bookingRequestId)}');
                         }
                       }
                     : null,
@@ -379,12 +394,15 @@ class _CanonicalRideSearchingScreenState
         trip.bookingRequestId.toLowerCase() !=
             widget.bookingRequestId.toLowerCase() ||
         trip.riderId.toLowerCase() != _pinnedRiderId?.toLowerCase() ||
-        trip.paymentMethod.name != 'cash') return;
+        trip.paymentMethod.name != 'cash') {
+      return;
+    }
     _navigatedTripId = trip.tripId;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted &&
-          identical(ref.read(sessionControllerProvider), _controllerSession))
+          identical(ref.read(sessionControllerProvider), _controllerSession)) {
         callback(trip);
+      }
     });
   }
 }
@@ -451,9 +469,12 @@ Future<String?> _showCancellationReasonDialog(
                     key: ValueKey('cancellation-reason-$reason'),
                     title: Text(reason),
                     value: reason,
+                    // RadioGroup is not available on the supported Flutter 3.27 SDK.
+                    // ignore: deprecated_member_use
                     groupValue: selected,
                     contentPadding: EdgeInsets.zero,
                     dense: true,
+                    // ignore: deprecated_member_use
                     onChanged: (value) {
                       if (value == null) return;
                       setState(() => selected = value);

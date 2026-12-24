@@ -48,6 +48,8 @@ For Rider V2 work, read `CURRENT_STATUS.md` before implementation. Do not scan t
 
 Urban Aurora sources are under `references/UI/`. The structural token authority is `references/UI/tokens/ridex-v2-tokens.json`. Translate references into native Flutter; never embed the HTML or use a WebView.
 
+For all Rider, Driver, and Admin Heritage UI implementations, strictly follow [`docs/RIDEX_UI_FIDELITY_RULES.md`](docs/RIDEX_UI_FIDELITY_RULES.md) using approved prototype checkpoint `4badc883599cb092c8fce4782f16a975bceccf98` as the implementation specification.
+
 ## Commands
 
 ```powershell

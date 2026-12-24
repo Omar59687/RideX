@@ -125,18 +125,21 @@ void main() {
     final original = Supabase.instance.client.auth.currentSession!;
     final result = await port.readOfferedRows(f.now);
     expect(result.single['id'], f.offerId);
+    expect(result.single['_serverLive'], isTrue);
     final request = requests.single;
     expect(request.$1, 'GET');
     expect(request.$2.path, '/rest/v1/driver_match_offers');
     expect(request.$4, 'Bearer ${original.accessToken}');
     expect(request.$2.queryParameters['driver_id'], 'eq.${f.driverId}');
     expect(request.$2.queryParameters['status'], 'eq.offered');
-    expect(request.$2.queryParameters['expires_at'],
-        'gt.${f.now.toIso8601String()}');
+    expect(request.$2.queryParameters['expires_at'], 'gt.now');
     expect(request.$2.queryParameters['order'],
         'expires_at.asc.nullslast,id.asc.nullslast');
     expect(request.$2.queryParameters['limit'], '2');
-    expect(request.$2.queryParameters['select'], contains('offered_at'));
+    final selectedOfferColumns =
+        request.$2.queryParameters['select']!.split(',');
+    expect(selectedOfferColumns.where((column) => column == 'offered_at'),
+        hasLength(1));
   });
 
   test('discovery after application logout sends no query', () async {
@@ -163,6 +166,13 @@ void main() {
     final offerRequest =
         requests.firstWhere((r) => r.$2.path.endsWith('driver_match_offers'));
     expect(offerRequest.$2.queryParameters['id'], 'eq.${f.offerId}');
+    expect(offerRequest.$2.queryParameters['or'],
+        '(status.neq.offered,expires_at.gt.now)');
+    final booking =
+        requests.firstWhere((r) => r.$2.path.endsWith('booking_requests'));
+    expect(booking.$2.queryParameters['id'], 'eq.${f.bookingId}');
+    expect(booking.$2.queryParameters['select'], contains('fixed_fare_fils'));
+    expect(booking.$2.queryParameters['select'], isNot(contains('rider_note')));
   });
 
   test(

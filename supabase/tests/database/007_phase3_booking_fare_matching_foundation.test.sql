@@ -282,7 +282,7 @@ select lives_ok(
 );
 select is((select status::text from public.booking_requests where rider_id = '40000000-0000-0000-0000-000000000001'), 'searching', 'first offer starts the matching window');
 select is((select version from public.booking_requests where rider_id = '40000000-0000-0000-0000-000000000001'), 5, 'starting matching advances the booking aggregate version');
-select is((select expires_at - offered_at from public.driver_match_offers where driver_id = '40000000-0000-0000-0000-000000000011'), interval '15 seconds', 'matching offer expires in exactly fifteen seconds');
+select is((select expires_at - offered_at from public.driver_match_offers where driver_id = '40000000-0000-0000-0000-000000000011'), interval '45 seconds', 'matching offer expires in exactly forty-five seconds');
 select lives_ok(
   $$select public.backend_create_driver_match_offer(
     (select id from public.booking_requests where rider_id = '40000000-0000-0000-0000-000000000001'),

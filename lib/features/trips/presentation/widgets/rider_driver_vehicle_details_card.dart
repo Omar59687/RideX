@@ -11,16 +11,14 @@ import 'package:ridex/core/models/driver_trip_completion.dart';
 class RiderDriverVehicleDetailsDisplay {
   RiderDriverVehicleDetailsDisplay({
     String? driverName,
-    double? ratingAverage,
-    int? ratingCount,
+    this.ratingAverage,
+    this.ratingCount,
     String? vehicleMake,
     String? vehicleModel,
     String? vehicleColor,
     String? registrationPlate,
     this.seatCapacity,
   })  : driverName = _optionalText(driverName, 'driverName', 200),
-        ratingAverage = ratingAverage,
-        ratingCount = ratingCount,
         vehicleMake = _optionalText(vehicleMake, 'vehicleMake', 100),
         vehicleModel = _optionalText(vehicleModel, 'vehicleModel', 100),
         vehicleColor = _optionalText(vehicleColor, 'vehicleColor', 50),
@@ -30,18 +28,20 @@ class RiderDriverVehicleDetailsDisplay {
           32,
           minimumLength: 3,
         ) {
-    if ((ratingAverage == null) != (ratingCount == null)) {
+    final average = ratingAverage;
+    final count = ratingCount;
+    if ((average == null) != (count == null)) {
       throw ArgumentError(
           'ratingAverage and ratingCount must be provided together.');
     }
-    if (ratingAverage != null &&
-        (!ratingAverage.isFinite || ratingAverage < 0 || ratingAverage > 5)) {
-      throw ArgumentError.value(ratingAverage, 'ratingAverage');
+    if (average != null && (!average.isFinite || average < 0 || average > 5)) {
+      throw ArgumentError.value(average, 'ratingAverage');
     }
-    if (ratingCount != null && ratingCount < 0) {
-      throw ArgumentError.value(ratingCount, 'ratingCount');
+    if (count != null && count < 0) {
+      throw ArgumentError.value(count, 'ratingCount');
     }
-    if (seatCapacity != null && (seatCapacity! < 1 || seatCapacity! > 12)) {
+    final capacity = seatCapacity;
+    if (capacity != null && (capacity < 1 || capacity > 12)) {
       throw ArgumentError.value(seatCapacity, 'seatCapacity');
     }
   }

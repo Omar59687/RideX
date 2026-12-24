@@ -17,7 +17,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 /// notification is followed by a full RLS read; no payload is projected into
 /// Rider-visible Trip state.
 final class SupabaseRiderTripTrackingRepository
-    implements RiderTripTrackingRepository {
+    implements RiderTripTrackingRepository, RiderActiveTripDiscoveryRepository {
   SupabaseRiderTripTrackingRepository(
     this._client, {
     required TripRealtimeAdapter realtime,
@@ -28,6 +28,42 @@ final class SupabaseRiderTripTrackingRepository
   final SupabaseClient _client;
   final TripRealtimeAdapter _realtime;
   final SessionState Function() _readSession;
+
+  @override
+  Future<RiderAssignedTrip?> findActiveTrip() async {
+    final owner = _captureOwner();
+    try {
+      await _verifyProfile(owner);
+      final rows = await _client
+          .from('trips')
+          .select('id')
+          .eq('rider_id', owner.riderId)
+          .inFilter('status', const [
+            'accepted',
+            'driverArriving',
+            'driverArrived',
+            'inProgress',
+          ])
+          .order('created_at', ascending: false)
+          .limit(2);
+      _requireCurrent(owner);
+      if (rows.length > 1) throw const _TripReadFailure();
+      if (rows.isEmpty) return null;
+      final id = rows.single['id'];
+      if (id is! String || !isCanonicalTripId(id)) {
+        throw const _TripReadFailure();
+      }
+      final trip = await _readTrip(id, owner);
+      _requireCurrent(owner);
+      if (trip == null || trip.isTerminal) return null;
+      return trip;
+    } on _SessionReplaced {
+      rethrow;
+    } on Object {
+      _requireCurrent(owner);
+      rethrow;
+    }
+  }
 
   @override
   Future<RiderAssignedTrip?> findByBooking({
@@ -113,7 +149,7 @@ final class SupabaseRiderTripTrackingRepository
 
     final stopRows = await _client
         .from('trip_stops')
-        .select('id,trip_id,sequence,location,label')
+        .select('id,trip_id,sequence,location,label,reached_at,reached_by')
         .eq('trip_id', tripId)
         .order('sequence');
     _requireCurrent(owner);
@@ -121,7 +157,8 @@ final class SupabaseRiderTripTrackingRepository
 
     final vehicle = await _client
         .from('vehicles')
-        .select('id,driver_id,make,model,color,registration_plate,seat_capacity')
+        .select(
+            'id,driver_id,make,model,color,registration_plate,seat_capacity')
         .eq('id', canonicalVehicleId)
         .eq('driver_id', canonicalDriverId)
         .maybeSingle();
@@ -291,7 +328,17 @@ RiderTripPlace _stop(Map<String, dynamic> row, String tripId) {
   }
   final place = _place(row['location']);
   final label = row['label'];
-  return RiderTripPlace(point: place.point, label: label is String ? label : null);
+  final reachedAt = row['reached_at'];
+  final reachedBy = row['reached_by'];
+  if ((reachedAt == null) != (reachedBy == null)) {
+    throw const _TripReadFailure();
+  }
+  return RiderTripPlace(
+    point: place.point,
+    label: label is String ? label : null,
+    sequence: row['sequence'] as int,
+    reached: reachedAt != null,
+  );
 }
 
 String _string(Map<String, dynamic> row, String field) {

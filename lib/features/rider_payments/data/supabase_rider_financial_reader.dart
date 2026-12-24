@@ -5,7 +5,6 @@ import 'package:ridex/core/models/payment_method.dart';
 import 'package:ridex/core/models/ride_role.dart';
 import 'package:ridex/core/models/session_status.dart';
 import 'package:ridex/core/providers/session_providers.dart';
-import 'package:ridex/core/services/supabase/supabase_client_provider.dart';
 import 'package:ridex/features/rider_payments/models/rider_checkout_state.dart';
 import 'package:ridex/features/rider_payments/models/rider_receipt_state.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -127,7 +126,8 @@ final class SupabaseRiderFinancialReader
         await _verifyRiderProfile(owner);
         return null;
       }
-      final trip = _parseTrip(row, requestedTripId: tripId, riderId: owner.riderId);
+      final trip =
+          _parseTrip(row, requestedTripId: tripId, riderId: owner.riderId);
       await _verifyRiderProfile(owner);
       _requireCurrent(owner);
       _observedTrip = _ObservedTrip(
@@ -401,7 +401,8 @@ final class SupabaseRiderFinancialReader
     String tripId,
   ) async {
     _requireCurrent(owner);
-    final row = await _transport.readTrip(tripId: tripId, riderId: owner.riderId);
+    final row =
+        await _transport.readTrip(tripId: tripId, riderId: owner.riderId);
     _requireCurrent(owner);
     return row;
   }
@@ -541,7 +542,9 @@ final class SupabaseRiderFinancialReader
         RiderCheckoutTripReadFailure.unauthorized,
       );
     }
-    if (error is FormatException || error is TypeError || error is ArgumentError) {
+    if (error is FormatException ||
+        error is TypeError ||
+        error is ArgumentError) {
       return const RiderCheckoutTripReadException(
         RiderCheckoutTripReadFailure.invalidResponse,
       );
@@ -570,7 +573,9 @@ final class SupabaseRiderFinancialReader
         RiderCheckoutPaymentReadFailure.unauthorized,
       );
     }
-    if (error is FormatException || error is TypeError || error is ArgumentError) {
+    if (error is FormatException ||
+        error is TypeError ||
+        error is ArgumentError) {
       return const RiderCheckoutPaymentReadException(
         RiderCheckoutPaymentReadFailure.invalidResponse,
       );

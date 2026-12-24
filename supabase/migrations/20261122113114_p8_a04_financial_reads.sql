@@ -1,4 +1,4 @@
-﻿begin;
+begin;
 -- A missing row, unauthorized actor, and inconsistent Payment link all return
 -- no row. Receipt evidence is returned only when every canonical link agrees.
 create function public.user_trip_financial_read_v1(target_trip_id uuid)

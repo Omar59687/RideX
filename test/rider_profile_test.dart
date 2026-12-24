@@ -11,7 +11,6 @@ import 'package:ridex/core/models/ride_role.dart';
 import 'package:ridex/core/providers/repositories_providers.dart';
 import 'package:ridex/core/repositories/auth_repository.dart';
 import 'package:ridex/core/repositories/profile_repository.dart';
-import 'package:ridex/core/widgets/settings_row.dart';
 import 'package:ridex/features/profile/presentation/screens/driver_profile_screen.dart';
 import 'package:ridex/features/profile/presentation/screens/rider_profile_screen.dart';
 
@@ -33,11 +32,11 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text(_repositoryUser.name), findsOneWidget);
-    expect(find.text(_repositoryUser.email), findsNWidgets(2));
-    expect(find.text('RideX rider'), findsOneWidget);
+    expect(find.text(_repositoryUser.email), findsOneWidget);
+    expect(find.text('Member since'), findsOneWidget);
   });
 
-  testWidgets('unsupported profile actions are disabled and clearly labelled',
+  testWidgets('supported account routes work and payment methods stay disabled',
       (tester) async {
     await _setLargeTestSurface(tester);
     await tester.pumpWidget(
@@ -49,21 +48,19 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('Saved places'), findsOneWidget);
+    expect(find.text('Saved'), findsOneWidget);
+    expect(find.text('Activity'), findsOneWidget);
     expect(find.text('Payment methods'), findsOneWidget);
-    expect(find.text('RideX Rewards'), findsOneWidget);
-    expect(find.text('Coming soon'), findsNWidgets(6));
+    expect(find.text('Cash only'), findsOneWidget);
     expect(
       tester
           .widget<IconButton>(find.byKey(const Key('profile-edit')))
           .onPressed,
-      isNull,
+      isNotNull,
     );
-
-    final disabledRows = tester
-        .widgetList<SettingsRow>(find.byType(SettingsRow))
-        .where((row) => !row.enabled);
-    expect(disabledRows, hasLength(3));
+    await tester.tap(find.text('Saved'));
+    await tester.pumpAndSettle();
+    expect(find.text('Saved places route'), findsOneWidget);
   });
 
   testWidgets('profile sign out uses the session controller and opens sign in',
@@ -82,12 +79,14 @@ void main() {
 
     await tester.tap(find.byKey(const Key('profile-sign-out')));
     await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('profile-confirm-sign-out')));
+    await tester.pumpAndSettle();
 
     expect(authRepository.didSignOut, isTrue);
     expect(find.text('Sign in route'), findsOneWidget);
   });
 
-  testWidgets('driver profile remains on the existing driver presentation',
+  testWidgets('Driver profile fails closed without a canonical account reader',
       (tester) async {
     await tester.pumpWidget(
       ProviderScope(
@@ -104,9 +103,9 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('Driver profile'), findsOneWidget);
-    expect(find.text('Approved driver · 4.9 rating'), findsOneWidget);
-    expect(find.text('Toyota Camry · 652-UKW'), findsOneWidget);
+    expect(find.text('Account'), findsWidgets);
+    expect(find.text('Driver profile could not be verified.'), findsOneWidget);
+    expect(find.text('Toyota Camry · 652-UKW'), findsNothing);
     expect(find.byKey(const Key('profile-content')), findsNothing);
   });
 }
@@ -136,6 +135,10 @@ Widget _riderProfileApp({
       GoRoute(
         path: '/rider/home',
         builder: (_, __) => const Scaffold(body: Text('Home route')),
+      ),
+      GoRoute(
+        path: '/rider/saved-places',
+        builder: (_, __) => const Scaffold(body: Text('Saved places route')),
       ),
       GoRoute(
         path: '/history',
@@ -199,6 +202,7 @@ class _TestAuthRepository implements AuthRepository {
     required String name,
     required String email,
     required String password,
+    String? phone,
   }) async =>
       user;
 

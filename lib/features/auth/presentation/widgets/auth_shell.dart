@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import 'package:ridex/app/l10n/l10n_extensions.dart';
 import 'package:ridex/app/theme/app_radii.dart';
 import 'package:ridex/app/theme/app_spacing.dart';
 import 'package:ridex/app/theme/ridex_theme.dart';
@@ -12,19 +13,47 @@ class AuthShell extends StatelessWidget {
     required this.subtitle,
     required this.child,
     this.showBack = true,
+    this.onBack,
+    this.topBanner,
+    this.overline,
+    this.trailing,
     this.footer,
+    this.useCard = false,
   });
 
   final String title;
   final String subtitle;
   final Widget child;
   final bool showBack;
+  final VoidCallback? onBack;
+  final Widget? topBanner;
+  final String? overline;
+  final Widget? trailing;
   final Widget? footer;
+  final bool useCard;
+
+  void _handleBack(BuildContext context) {
+    if (onBack != null) {
+      onBack!();
+      return;
+    }
+    final router = GoRouter.maybeOf(context);
+    if (router != null) {
+      if (router.canPop()) {
+        router.pop();
+      } else {
+        router.go('/welcome');
+      }
+      return;
+    }
+    Navigator.maybePop(context);
+  }
 
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
-    final aurora = context.rideXTheme;
+    final heritage = context.rideXTheme;
+    final l10n = context.l10n;
 
     return Scaffold(
       body: SafeArea(
@@ -35,166 +64,119 @@ class AuthShell extends StatelessWidget {
                 : constraints.maxWidth < 360
                     ? AppSpacing.md
                     : AppSpacing.lg;
-            return Stack(
-              children: [
-                Positioned(
-                  top: -100,
-                  right: -90,
-                  child: IgnorePointer(
-                    child: Container(
-                      width: 260,
-                      height: 260,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        gradient: RadialGradient(
-                          colors: [
-                            aurora.routeLive.withValues(alpha: .22),
-                            colors.surface.withValues(alpha: 0),
+
+            final bodyContent = useCard
+                ? DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: colors.surface,
+                      borderRadius: BorderRadius.circular(AppRadii.sheet),
+                      border: Border.all(color: colors.outline),
+                      boxShadow: heritage.cardShadows,
+                    ),
+                    child: Padding(
+                      padding: EdgeInsets.all(
+                        constraints.maxWidth < 360
+                            ? AppSpacing.md
+                            : AppSpacing.lg,
+                      ),
+                      child: child,
+                    ),
+                  )
+                : child;
+
+            return SingleChildScrollView(
+              padding: EdgeInsets.fromLTRB(
+                horizontal,
+                AppSpacing.sm,
+                horizontal,
+                constraints.maxWidth < 360 ? AppSpacing.sm : AppSpacing.xl,
+              ),
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 520),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      SizedBox(
+                        height: 48,
+                        child: Row(
+                          children: [
+                            if (showBack)
+                              IconButton(
+                                tooltip: l10n.back,
+                                onPressed: () => _handleBack(context),
+                                icon: const Icon(
+                                    Icons.arrow_back_ios_new_rounded,
+                                    size: 20),
+                              )
+                            else
+                              const SizedBox(width: 4),
+                            const SizedBox(width: AppSpacing.xs),
+                            Expanded(
+                              child: Align(
+                                alignment: AlignmentDirectional.centerEnd,
+                                child: FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  alignment: AlignmentDirectional.centerEnd,
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      if (trailing != null) ...[
+                                        trailing!,
+                                        const SizedBox(width: AppSpacing.sm),
+                                      ],
+                                      const RideXHeritageWordmark(fontSize: 22),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ),
                           ],
                         ),
                       ),
-                    ),
-                  ),
-                ),
-                SingleChildScrollView(
-                  padding: EdgeInsets.fromLTRB(
-                    horizontal,
-                    AppSpacing.sm,
-                    horizontal,
-                    AppSpacing.xl,
-                  ),
-                  child: Center(
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 560),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          SizedBox(
-                            height: 48,
-                            child: Row(
-                              children: [
-                                if (showBack)
-                                  IconButton(
-                                    tooltip: 'Back',
-                                    onPressed: () => context.canPop()
-                                        ? context.pop()
-                                        : context.go('/sign-in'),
-                                    icon: const Icon(Icons.arrow_back_rounded),
-                                  )
-                                else
-                                  const SizedBox(width: 8),
-                                const Spacer(),
-                                const RideXBrand(
-                                  width: 92,
-                                  height: 30,
-                                ),
-                              ],
-                            ),
-                          ),
-                          const SizedBox(height: AppSpacing.xl),
-                          _RouteSignal(
-                            color: aurora.routeLive,
-                            destinationColor: colors.tertiary,
-                          ),
-                          const SizedBox(height: AppSpacing.md),
-                          Text(
-                            title,
-                            style: Theme.of(context).textTheme.displaySmall,
-                          ),
-                          const SizedBox(height: AppSpacing.sm),
-                          Text(
-                            subtitle,
-                            style: Theme.of(context).textTheme.bodyLarge,
-                          ),
-                          const SizedBox(height: AppSpacing.xl),
-                          DecoratedBox(
-                            decoration: BoxDecoration(
-                              color: colors.surface,
-                              borderRadius:
-                                  BorderRadius.circular(AppRadii.sheet),
-                              border: Border.all(color: colors.outline),
-                              boxShadow: aurora.cardShadows,
-                            ),
-                            child: Padding(
-                              padding: EdgeInsets.all(
-                                constraints.maxWidth < 360
-                                    ? AppSpacing.md
-                                    : AppSpacing.xl,
-                              ),
-                              child: child,
-                            ),
-                          ),
-                          if (footer != null) ...[
-                            const SizedBox(height: AppSpacing.md),
-                            Center(child: footer!),
-                          ],
-                        ],
+                      if (topBanner != null) ...[
+                        const SizedBox(height: AppSpacing.md),
+                        topBanner!,
+                      ],
+                      const SizedBox(height: AppSpacing.lg),
+                      if (overline != null) ...[
+                        Text(
+                          overline!,
+                          style:
+                              Theme.of(context).textTheme.labelSmall?.copyWith(
+                                    color: colors.primary,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                        ),
+                        const SizedBox(height: AppSpacing.xs),
+                      ],
+                      Text(
+                        title,
+                        style: Theme.of(context).textTheme.displaySmall,
                       ),
-                    ),
+                      const SizedBox(height: AppSpacing.xs),
+                      Text(
+                        subtitle,
+                        style: Theme.of(context).textTheme.bodyMedium,
+                      ),
+                      const SizedBox(height: AppSpacing.lg),
+                      bodyContent,
+                      if (footer != null) ...[
+                        SizedBox(
+                          height: constraints.maxWidth < 360
+                              ? AppSpacing.sm
+                              : AppSpacing.md,
+                        ),
+                        Center(child: footer!),
+                      ],
+                    ],
                   ),
                 ),
-              ],
+              ),
             );
           },
         ),
       ),
     );
   }
-}
-
-class _RouteSignal extends StatelessWidget {
-  const _RouteSignal({
-    required this.color,
-    required this.destinationColor,
-  });
-
-  final Color color;
-  final Color destinationColor;
-
-  @override
-  Widget build(BuildContext context) {
-    return Semantics(
-      label: 'RideX route',
-      image: true,
-      child: SizedBox(
-        width: 116,
-        height: 32,
-        child: CustomPaint(
-          painter: _RouteSignalPainter(color, destinationColor),
-        ),
-      ),
-    );
-  }
-}
-
-class _RouteSignalPainter extends CustomPainter {
-  const _RouteSignalPainter(this.color, this.destinationColor);
-
-  final Color color;
-  final Color destinationColor;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final paint = Paint()
-      ..color = color
-      ..strokeWidth = 3
-      ..strokeCap = StrokeCap.round
-      ..style = PaintingStyle.stroke;
-    final path = Path()
-      ..moveTo(8, size.height - 6)
-      ..cubicTo(34, size.height - 6, 34, 6, 58, 6)
-      ..cubicTo(78, 6, 80, size.height - 8, size.width - 8, size.height - 8);
-    canvas.drawPath(path, paint);
-    canvas.drawCircle(Offset(8, size.height - 6), 5, Paint()..color = color);
-    canvas.drawCircle(
-      Offset(size.width - 8, size.height - 8),
-      5,
-      Paint()..color = destinationColor,
-    );
-  }
-
-  @override
-  bool shouldRepaint(covariant _RouteSignalPainter oldDelegate) =>
-      oldDelegate.color != color ||
-      oldDelegate.destinationColor != destinationColor;
 }

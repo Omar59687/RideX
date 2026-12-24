@@ -73,8 +73,23 @@ void main() {
     final androidManifest = _read('android/app/src/main/AndroidManifest.xml');
     expect(androidGradle, contains('getProperty("MAPS_API_KEY", "")'));
     expect(androidGradle, contains('manifestPlaceholders["MAPS_API_KEY"]'));
+    expect(androidGradle, contains('dartDefines.get("GOOGLE_MAPS_ENABLED")'));
+    expect(androidGradle, contains('mapsKeyConfigured &&'));
+    expect(androidGradle, contains('manifestPlaceholders["MAPS_ENABLED"]'));
     expect(androidManifest, contains(r'android:value="${MAPS_API_KEY}"'));
+    expect(androidManifest, contains('com.ridex.maps.ENABLED'));
+    expect(androidManifest, contains(r'android:value="${MAPS_ENABLED}"'));
     expect(androidManifest, isNot(matches(_literalMapsKeyPattern)));
+    final androidActivity =
+        _read('android/app/src/main/kotlin/com/ridex/app/MainActivity.kt');
+    expect(androidActivity,
+        contains('metadata.getBoolean("com.ridex.maps.ENABLED"'));
+    expect(androidActivity,
+        contains('metadata.getString("com.google.android.geo.API_KEY")'));
+    expect(
+        androidActivity,
+        contains(
+            'return enabled && normalizedKey.isNotEmpty() && !isPlaceholder'));
 
     final iosInfo = _read('ios/Runner/Info.plist');
     expect(iosInfo, contains(r'$(GOOGLE_MAPS_API_KEY)'));
@@ -87,6 +102,10 @@ void main() {
       contains("String.fromEnvironment('SUPABASE_PUBLISHABLE_KEY'"),
     );
     expect(envConfig, contains("bool.fromEnvironment('GOOGLE_MAPS_ENABLED'"));
+    expect(envConfig, contains("String.fromEnvironment('GOOGLE_MAPS_API_KEY'"));
+    expect(envConfig,
+        contains('googleMapsEnabled && _hasUsableMapsKey(googleMapsApiKey)'));
+    expect(envConfig, contains("key.contains('replace_with')"));
 
     final placesFunction = _read('supabase/functions/places/index.ts');
     expect(

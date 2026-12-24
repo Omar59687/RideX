@@ -65,6 +65,32 @@ void main() {
       role: RideRole.admin,
     );
 
+    test('legacy Rider preview paths remain closed in every backend mode', () {
+      final session = SessionState.fromUser(rider);
+      for (final entry in {
+        '/rider/searching': '/rider/home',
+        '/rider/trip': '/rider/home',
+        '/rider/completed': '/rider/home',
+        '/rider/rating': '/rider/home',
+      }.entries) {
+        expect(redirectForLocation(entry.key, session, backendConfigured: true),
+            entry.value);
+        expect(
+            redirectForLocation(entry.key, session, backendConfigured: false),
+            entry.value);
+      }
+      expect(redirectForLocation('/notifications', session), isNull);
+      for (final path in [
+        '/rider/rating/11111111-1111-4111-8111-111111111111',
+        '/rider/canonical-trip',
+        '/history',
+        '/rider/profile-help',
+      ]) {
+        expect(redirectForLocation(path, session, backendConfigured: true),
+            isNull);
+      }
+    });
+
     for (final location in ['/rider/cash-searching', '/rider/canonical-trip']) {
       test('$location remains Rider-only with integration default off', () {
         expect(redirectForLocation(location, SessionState.fromUser(rider)),
@@ -116,6 +142,7 @@ void main() {
       final session = SessionState.fromUser(rider);
 
       expect(redirectForLocation('/rider/home', session), isNull);
+      expect(redirectForLocation('/rider/driver-application', session), isNull);
       expect(redirectForLocation('/rider/payment-method', session), isNull);
       expect(redirectForLocation('/rider/canonical-payment', session), isNull);
       expect(
@@ -126,6 +153,7 @@ void main() {
         isNull,
       );
       expect(redirectForLocation('/history', session), isNull);
+      expect(nextTripRouteForRole(RideRole.rider), '/rider/home');
       expect(redirectForLocation('/driver/trip', session), '/rider/home');
       expect(redirectForLocation('/driver/canonical-trip', session),
           '/rider/home');
@@ -147,6 +175,7 @@ void main() {
       expect(redirectForLocation('/driver/canonical-trip', session), isNull);
       expect(redirectForLocation('/driver/completed', session), isNull);
       expect(redirectForLocation('/history', session), isNull);
+      expect(nextTripRouteForRole(RideRole.driver), '/driver/home');
       expect(redirectForLocation('/rider/trip', session), '/driver/home');
       expect(redirectForLocation('/rider/payment-method', session),
           '/driver/home');
@@ -216,7 +245,8 @@ void main() {
       expect(redirectForLocation('/account-blocked', session), isNull);
     });
 
-    test('admins stay in the protected placeholder and cannot open app flows',
+    test(
+        'admins stay in the protected Admin workspace and cannot open app flows',
         () {
       final session = SessionState.fromUser(admin);
 

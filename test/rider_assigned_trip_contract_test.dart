@@ -95,6 +95,19 @@ void main() {
       );
     });
 
+    test('retains canonical ordered stop progression evidence', () {
+      final reached =
+          RiderTripPlace(point: _point(), sequence: 1, reached: true);
+      final upcoming = RiderTripPlace(
+          point: _point(latitude: 31.96), sequence: 2, reached: false);
+      expect(reached.sequence, 1);
+      expect(reached.reached, isTrue);
+      expect(upcoming.sequence, 2);
+      expect(upcoming.reached, isFalse);
+      expect(() => RiderTripPlace(point: _point(), sequence: 4),
+          throwsArgumentError);
+    });
+
     test('rejects identical pickup and destination coordinates', () {
       final samePoint = _point();
       expect(

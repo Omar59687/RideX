@@ -18,15 +18,82 @@ void main() {
     final page = await adapter.listApplications('admin-1', limit: 1);
     expect(page.items.single.driverUserId, 'driver-1');
     expect(page.nextCursor?.id, 'driver-1');
-    expect(transport.lastName, 'admin_list_driver_applications');
+    expect(transport.lastName, 'admin_list_driver_applications_with_details');
+    expect(transport.lastParams, {
+      'requested_status': 'pending',
+      'requested_limit': 1,
+      'cursor_created_at': null,
+      'cursor_driver_id': null,
+    });
   });
 
   test('submits versioned decision and returns persisted result', () async {
-    transport.result = _application('driver-1', status: 'approved');
-    final result =
-        await adapter.decideApplication('admin-1', 'driver-1', 4, 'approve');
+    transport.responses = {
+      'admin_decide_driver_application': {'user_id': 'driver-1', 'version': 5},
+      'admin_get_driver_application': _application(
+        'driver-1',
+        status: 'approved',
+        version: 5,
+      ),
+    };
+    final result = await adapter.decideApplication(
+      'admin-1',
+      'driver-1',
+      4,
+      'approve',
+    );
     expect(result.status, 'approved');
-    expect(transport.lastParams?['expected_profile_version'], 4);
+    expect(result.version, 5);
+    expect(transport.calls, [
+      'admin_decide_driver_application',
+      'admin_get_driver_application',
+    ]);
+    expect(transport.lastParams?['target_driver_user_id'], 'driver-1');
+  });
+
+  test('does not read a decision after the Admin session changes', () async {
+    final pending = Completer<Object?>();
+    transport.pending = pending;
+    final decision = adapter.decideApplication(
+      'admin-1',
+      'driver-1',
+      4,
+      'approve',
+    );
+    transport.sessionId = 'replacement-session';
+    pending.complete({'user_id': 'driver-1', 'version': 5});
+    await expectLater(
+      decision,
+      throwsA(
+        isA<AdminAdapterException>().having(
+          (e) => e.failure,
+          'failure',
+          AdminFailure.expired,
+        ),
+      ),
+    );
+    expect(transport.calls, ['admin_decide_driver_application']);
+  });
+
+  test('rejects an unconfirmed decision projection', () async {
+    transport.responses = {
+      'admin_decide_driver_application': {'user_id': 'driver-1', 'version': 5},
+      'admin_get_driver_application': _application(
+        'driver-1',
+        status: 'pending',
+        version: 5,
+      ),
+    };
+    await expectLater(
+      adapter.decideApplication('admin-1', 'driver-1', 4, 'approve'),
+      throwsA(
+        isA<AdminAdapterException>().having(
+          (e) => e.failure,
+          'failure',
+          AdminFailure.stale,
+        ),
+      ),
+    );
   });
 
   test('maps stale writes and rejects invalid decision input', () async {
@@ -89,7 +156,9 @@ void main() {
   });
 }
 
-Map<String, dynamic> _application(String id, {String status = 'pending'}) => {
+Map<String, dynamic> _application(String id,
+        {String status = 'pending', int version = 1}) =>
+    {
       'driver_user_id': id,
       'display_name': 'Driver',
       'email': 'driver@example.test',
@@ -97,7 +166,7 @@ Map<String, dynamic> _application(String id, {String status = 'pending'}) => {
       'rejection_reason': null,
       'created_at': '2026-12-03T10:00:00Z',
       'updated_at': '2026-12-03T10:00:00Z',
-      'version': 1,
+      'version': version,
     };
 
 Map<String, dynamic> _trip(String id) => {
@@ -121,16 +190,19 @@ final class _AdminTransport implements AdminTransport {
   bool hasValidSession = true;
   Object? result = <Map<String, dynamic>>[];
   Object? error;
+  Map<String, Object?> responses = {};
+  final calls = <String>[];
   Completer<Object?>? pending;
   String? lastName;
   Map<String, dynamic>? lastParams;
 
   @override
   Future<Object?> rpc(String name, [Map<String, dynamic>? params]) async {
+    calls.add(name);
     lastName = name;
     lastParams = params;
     if (pending != null) return pending!.future;
     if (error case final failure?) throw failure;
-    return result;
+    return responses[name] ?? result;
   }
 }

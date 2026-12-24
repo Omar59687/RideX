@@ -3,13 +3,15 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:ridex/core/models/session_status.dart';
 import 'package:ridex/core/providers/session_providers.dart';
 import 'package:ridex/features/p9_backend/p9_integration_providers.dart';
-import 'package:ridex/features/p9_rider/rider_profile_help_screen.dart';
+import 'package:ridex/features/p9_rider/heritage_help_support_screen.dart';
 import 'package:ridex/features/p9_rider/rider_workspace_controller.dart';
 
-/// Authenticated composition for the feature-local Rider profile/help screen.
+/// Authenticated composition for the Rider Help & Support screen (Option A).
 /// Route guards prevent other roles; this scope rechecks the live app session.
 final class P9RiderProfileHelpRoute extends ConsumerWidget {
-  const P9RiderProfileHelpRoute({super.key});
+  const P9RiderProfileHelpRoute({super.key, this.initialTripId});
+
+  final String? initialTripId;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -19,9 +21,12 @@ final class P9RiderProfileHelpRoute extends ConsumerWidget {
     if (session.status != SessionStatus.authenticated ||
         user == null ||
         repository == null) {
-      return Scaffold(
-        appBar: AppBar(title: Text('Profile & Help')),
-        body: Center(child: Text('Profile and help are unavailable.')),
+      return const Scaffold(
+        body: SafeArea(
+          child: Center(
+            child: Text('Help & support is unavailable without an active Rider session.'),
+          ),
+        ),
       );
     }
 
@@ -33,9 +38,7 @@ final class P9RiderProfileHelpRoute extends ConsumerWidget {
         riderWorkspaceSessionProvider.overrideWith((ref) => user.id),
         riderProfileHelpRepositoryProvider.overrideWith((ref) => repository),
       ],
-      child: RiderProfileHelpScreen(
-        onSignOut: () => ref.read(sessionControllerProvider.notifier).signOut(),
-      ),
+      child: HeritageHelpSupportScreen(initialTripId: initialTripId),
     );
   }
 }

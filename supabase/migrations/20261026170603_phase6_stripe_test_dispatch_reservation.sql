@@ -1,4 +1,4 @@
-﻿begin;
+begin;
 
 -- Separate preparation evidence: never advances Payment/Attempt state or proves authorization.
 create table private.stripe_test_dispatch_reservations (

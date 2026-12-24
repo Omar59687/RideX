@@ -1,4 +1,4 @@
-﻿begin;
+begin;
 create extension if not exists pgtap with schema extensions;
 select no_plan();
 select is((select enabled from private.p8_card_matching_gate),false,'Card gate remains OFF');

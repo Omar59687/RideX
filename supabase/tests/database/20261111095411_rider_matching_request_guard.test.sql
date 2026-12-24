@@ -2,6 +2,8 @@ begin;
 select plan(27);
 insert into auth.users(id,email,raw_user_meta_data)
 values ('11111111-1111-4111-8111-111111111111','guard@example.test','{"role":"rider","display_name":"Guard Rider"}');
+insert into auth.users(id,email,raw_user_meta_data)
+values ('99999999-9999-4999-8999-999999999999','foreign-session@example.test','{}');
 insert into auth.sessions values
  ('22222222-2222-4222-8222-222222222222','11111111-1111-4111-8111-111111111111',null),
  ('33333333-3333-4333-8333-333333333333','99999999-9999-4999-8999-999999999999',null),

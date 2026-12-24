@@ -84,7 +84,8 @@ select
   'economy',
   case when sequence_number in (2, 4, 5) then 'card'::public.payment_method
     else 'cash'::public.payment_method end
-from generate_series(1, 8) as sequence_number;
+from generate_series(1, 11) as sequence_number
+where sequence_number <> 9;
 
 insert into public.fare_quotes (
   id, booking_request_id, rider_id, status, pickup, destination,
@@ -98,9 +99,10 @@ select
   2000, 600, 'economy', '{"fixed_fare_fils":2000}', 2000,
   (select id from public.pricing_configurations where is_active and vehicle_type_code = 'economy'),
   1, 1, now()
-from generate_series(1, 8) as sequence_number
+from generate_series(1, 11) as sequence_number
 join public.booking_requests as booking
-  on booking.id = ('c7200000-0000-0000-0000-' || lpad(sequence_number::text, 12, '0'))::uuid;
+  on booking.id = ('c7200000-0000-0000-0000-' || lpad(sequence_number::text, 12, '0'))::uuid
+where sequence_number <> 9;
 
 update public.booking_requests as booking
 set fare_quote_id = ('c7300000-0000-0000-0000-' || right(booking.id::text, 12))::uuid
@@ -236,6 +238,75 @@ select is(
   'Cash completion replay cannot duplicate the Receipt'
 );
 
+-- Y08: three ordered stops are persisted by the authorized Driver RPC. The
+-- table's existing bounded/contiguous constraints reject a fourth stop.
+insert into test_trips values (10, pg_temp.assign_trip(10));
+select pg_temp.driver_transition((select trip_id from test_trips where sequence_number = 10), 'driverArriving', 1, '017-stop-arriving');
+select pg_temp.driver_transition((select trip_id from test_trips where sequence_number = 10), 'driverArrived', 2, '017-stop-arrived');
+select pg_temp.driver_transition((select trip_id from test_trips where sequence_number = 10), 'inProgress', 3, '017-stop-progress');
+select set_config('ridex.trip_stop_mutation', 'on', true);
+insert into public.trip_stops (trip_id, sequence, location, label) values
+  ((select trip_id from test_trips where sequence_number = 10), 1, '{"latitude":31.91,"longitude":35.91}', 'Stop one'),
+  ((select trip_id from test_trips where sequence_number = 10), 2, '{"latitude":31.92,"longitude":35.92}', 'Stop two'),
+  ((select trip_id from test_trips where sequence_number = 10), 3, '{"latitude":31.93,"longitude":35.93}', 'Stop three');
+select throws_ok(
+  format($$insert into public.trip_stops (trip_id, sequence, location) values (%L, 4, '{"latitude":31.94,"longitude":35.94}')$$,
+    (select trip_id from test_trips where sequence_number = 10)),
+  '23514', null, 'A fourth intermediate stop is rejected'
+);
+select throws_ok(
+  format($$select public.driver_reach_trip_stop(%L, 2, 4, '017-stop-two-first')$$,
+    (select trip_id from test_trips where sequence_number = 10)),
+  '55000', 'Stops must be confirmed in order.', 'Driver cannot skip the first stop'
+);
+select pg_temp.as_user('c7000000-0000-0000-0000-000000000001');
+select throws_ok(
+  format($$select public.driver_reach_trip_stop(%L, 1, 4, '017-rider-stop')$$,
+    (select trip_id from test_trips where sequence_number = 10)),
+  '42501', 'Only an approved, non-blocked Driver can confirm Trip stops.',
+  'Rider cannot confirm a Driver stop'
+);
+select pg_temp.as_user('c7000000-0000-0000-0000-000000000002');
+select lives_ok(
+  format($$select public.driver_reach_trip_stop(%L, 1, 4, '017-stop-one')$$,
+    (select trip_id from test_trips where sequence_number = 10)),
+  'Driver confirms the first stop canonically'
+);
+select is(
+  (select reached_by from public.trip_stops where trip_id = (select trip_id from test_trips where sequence_number = 10) and sequence = 1),
+  'c7000000-0000-0000-0000-000000000002'::uuid,
+  'Stop confirmation records the authorized Driver'
+);
+select lives_ok(
+  format($$select public.driver_reach_trip_stop(%L, 1, 4, '017-stop-one')$$,
+    (select trip_id from test_trips where sequence_number = 10)),
+  'Lost response retry with the same key returns the canonical command result'
+);
+select throws_ok(
+  format($$select public.driver_reach_trip_stop(%L, 1, 5, '017-stop-one-duplicate')$$,
+    (select trip_id from test_trips where sequence_number = 10)),
+  '55000', 'Stop was already reached.', 'A second command cannot progress a reached stop'
+);
+select lives_ok(format($$select public.driver_reach_trip_stop(%L, 2, 5, '017-stop-two')$$,
+  (select trip_id from test_trips where sequence_number = 10)), 'Driver confirms the second stop');
+select lives_ok(format($$select public.driver_reach_trip_stop(%L, 3, 6, '017-stop-three')$$,
+  (select trip_id from test_trips where sequence_number = 10)), 'Driver confirms the third stop');
+select lives_ok(format($$select pg_temp.driver_transition(%L, 'completed', 7, '017-stop-complete')$$,
+  (select trip_id from test_trips where sequence_number = 10)), 'Trip completes after all stops are reached');
+
+insert into test_trips values (11, pg_temp.assign_trip(11));
+select pg_temp.driver_transition((select trip_id from test_trips where sequence_number = 11), 'driverArriving', 1, '017-one-arriving');
+select pg_temp.driver_transition((select trip_id from test_trips where sequence_number = 11), 'driverArrived', 2, '017-one-arrived');
+select pg_temp.driver_transition((select trip_id from test_trips where sequence_number = 11), 'inProgress', 3, '017-one-progress');
+select set_config('ridex.trip_stop_mutation', 'on', true);
+insert into public.trip_stops (trip_id, sequence, location, label)
+values ((select trip_id from test_trips where sequence_number = 11), 1,
+  '{"latitude":31.94,"longitude":35.94}', 'Only stop');
+select lives_ok(format($$select public.driver_reach_trip_stop(%L, 1, 4, '017-only-stop')$$,
+  (select trip_id from test_trips where sequence_number = 11)), 'Single-stop Trip advances canonically');
+select lives_ok(format($$select pg_temp.driver_transition(%L, 'completed', 5, '017-only-complete')$$,
+  (select trip_id from test_trips where sequence_number = 11)), 'Single-stop Trip completes after its stop');
+
 -- Card offers are retained as fixtures, but cannot create lifecycle Trips in
 -- the Cash-only scope. Verify exact rejection and absence of partial records.
 select throws_ok(
@@ -273,10 +344,20 @@ select throws_ok(
 select is((select count(*) from public.payments where booking_request_id = 'c7200000-0000-0000-0000-000000000005'), 0::bigint, 'third rejected Card offer creates no Payment');
 
 insert into test_trips values (6, pg_temp.assign_trip(6));
+select set_config('ridex.trip_stop_mutation', 'on', true);
+insert into public.trip_stops (trip_id, sequence, location, label)
+values ((select trip_id from test_trips where sequence_number = 6), 1,
+  '{"latitude":31.95,"longitude":35.95}', 'Cancelled pending stop');
 select pg_temp.as_user('c7000000-0000-0000-0000-000000000003');
 select public.admin_terminate_trip(
   (select trip_id from test_trips where sequence_number = 6),
   1, 'cancelledByAdmin', 'safety_review'
+);
+select is(
+  (select reached_at from public.trip_stops
+   where trip_id = (select trip_id from test_trips where sequence_number = 6)),
+  null::timestamptz,
+  'Cancelled Trip preserves an unconfirmed stop without fabricating progression'
 );
 select is(
   (select cash_status::text from public.payments

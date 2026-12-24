@@ -1,8 +1,12 @@
 import 'package:ridex/core/models/driver_trip_completion.dart';
+import 'package:ridex/core/models/fare_quote.dart';
 import 'package:ridex/core/models/payment_method.dart';
 
-/// The subset actually returned by `user_trip_history_v1`. This intentionally
-/// does not pretend the RPC contains booking, route, fare, or Rider fields.
+/// Canonical Rider trip history record returned by `user_trip_history_v1` and
+/// participant-RLS `trips` / `trip_stops` / `fare_quotes` reads.
+///
+/// Optional fields are populated strictly from authoritative backend columns
+/// when present and never fabricated.
 final class RiderHistorySummary {
   RiderHistorySummary({
     required this.tripId,
@@ -14,13 +18,24 @@ final class RiderHistorySummary {
     required this.paymentMethod,
     this.pickupLabel,
     this.destinationLabel,
-  }) {
+    this.fareFils,
+    this.currency,
+    this.routeDistanceMeters,
+    this.routeDurationSeconds,
+    this.completedAt,
+    this.vehicleTypeCode,
+    List<String> stopLabels = const [],
+    this.fareBreakdown,
+  }) : stopLabels = List.unmodifiable(stopLabels) {
     if (!isCanonicalTripId(tripId) ||
         version < 1 ||
         (paymentId != null && !isCanonicalTripId(paymentId!)) ||
         (paymentVersion != null && paymentVersion! < 1) ||
         ((paymentId == null) != (paymentVersion == null)) ||
-        (paymentId != null && paymentMethod == null)) {
+        (paymentId != null && paymentMethod == null) ||
+        (fareFils != null && fareFils! < 0) ||
+        (routeDistanceMeters != null && routeDistanceMeters! < 0) ||
+        (routeDurationSeconds != null && routeDurationSeconds! < 0)) {
       throw const FormatException('Invalid Rider history summary.');
     }
   }
@@ -33,8 +48,18 @@ final class RiderHistorySummary {
   final int? paymentVersion;
   final PaymentMethod? paymentMethod;
 
-  /// Exact participant-scoped Trip reads only.
-  final String? pickupLabel, destinationLabel;
+  /// Participant-scoped Trip fields (`public.trips`, `public.trip_stops`,
+  /// `public.fare_quotes`).
+  final String? pickupLabel;
+  final String? destinationLabel;
+  final int? fareFils;
+  final String? currency;
+  final int? routeDistanceMeters;
+  final int? routeDurationSeconds;
+  final DateTime? completedAt;
+  final String? vehicleTypeCode;
+  final List<String> stopLabels;
+  final FareBreakdown? fareBreakdown;
 }
 
 final class RiderHistorySummaryCursor {

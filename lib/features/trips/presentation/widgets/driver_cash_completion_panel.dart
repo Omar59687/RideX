@@ -4,10 +4,13 @@ import 'package:ridex/core/providers/driver_cash_completion_providers.dart';
 import 'package:ridex/features/trips/application/driver_cash_completion_controller.dart';
 import 'package:ridex/features/trips/application/driver_cash_recovery_controller.dart';
 
-/// Canonical-screen panel. Intentionally not mounted on the MockTrip
-/// route. Accepts no Trip ID/version/key or caller-supplied success evidence.
+/// Canonical-screen panel. Intentionally not mounted on the MockTrip route.
+/// The active Trip ID scopes presentation only; it grants no completion or
+/// receipt authority and accepts no version, key, or success evidence.
 class DriverCashCompletionPanel extends ConsumerWidget {
-  const DriverCashCompletionPanel({super.key});
+  const DriverCashCompletionPanel({super.key, this.tripId});
+
+  final String? tripId;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -24,29 +27,34 @@ class DriverCashCompletionPanel extends ConsumerWidget {
   }
 
   Widget _content(DriverCashCompletionController? controller) {
-    final state = controller?.state ?? DriverCashCompletionState.unavailable;
-    final text = switch (state) {
-      DriverCashCompletionState.unavailable =>
-        'Canonical Cash completion is unavailable.',
-      DriverCashCompletionState.ready => 'Ready to complete',
-      DriverCashCompletionState.processing => 'Processing',
-      DriverCashCompletionState.completedReceiptVerified =>
-        'Trip completed. Receipt verified.',
-      DriverCashCompletionState.completedReceiptUnverified =>
-        'Trip completed. Receipt unverified; reconciliation required.',
-      DriverCashCompletionState.unresolved =>
-        'Unresolved - reconciliation required. Do not retry completion.',
-      DriverCashCompletionState.authorizationLost =>
-        'Authorization lost. Completion is unavailable.',
-      DriverCashCompletionState.storageFailure =>
-        'Durable storage unavailable. Reconciliation required before another attempt.',
-      DriverCashCompletionState.networkFailure =>
-        'Network verification unavailable. Reconciliation required before another attempt.',
-    };
+    final state = controller?.stateForTrip(tripId) ??
+        DriverCashCompletionState.unavailable;
+    final text = controller?.belongsToDifferentTrip(tripId) == true
+        ? 'No Cash completion outcome for this Trip.'
+        : switch (state) {
+            DriverCashCompletionState.unavailable =>
+              'Canonical Cash completion is unavailable.',
+            DriverCashCompletionState.ready => 'Ready to complete',
+            DriverCashCompletionState.processing => 'Processing',
+            DriverCashCompletionState.completedReceiptVerified =>
+              'Trip completed. Receipt verified.',
+            DriverCashCompletionState.completedReceiptUnverified =>
+              'Trip completed. Receipt unverified; reconciliation required.',
+            DriverCashCompletionState.unresolved =>
+              'Unresolved - reconciliation required. Do not retry completion.',
+            DriverCashCompletionState.authorizationLost =>
+              'Authorization lost. Completion is unavailable.',
+            DriverCashCompletionState.storageFailure =>
+              'Durable storage unavailable. Reconciliation required before another attempt.',
+            DriverCashCompletionState.networkFailure =>
+              'Network verification unavailable. Reconciliation required before another attempt.',
+          };
     final recovery = controller?.recovery;
-    final recoveryText = switch (recovery?.state) {
+    final recoveryText = switch (recovery?.stateForTrip(tripId)) {
       null => 'Cash recovery is unavailable.',
-      DriverCashRecoveryState.noPendingRecovery => 'No pending recovery.',
+      DriverCashRecoveryState.noPendingRecovery => tripId == null
+          ? 'No pending recovery.'
+          : 'No pending recovery for this Trip.',
       DriverCashRecoveryState.checkingCanonicalTrip =>
         'Checking canonical Trip status.',
       DriverCashRecoveryState.completionVerifiedReceiptVerified =>

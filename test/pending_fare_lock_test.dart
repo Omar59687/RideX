@@ -72,6 +72,29 @@ void main() {
       expect(restored.createdAt.isUtc, isTrue);
     });
 
+    test('preserves diagnostic preview fare and reads older commands', () {
+      final command = PendingFareLock(
+        bookingRequestId: 'booking-1',
+        expectedBookingVersion: 2,
+        fareQuoteId: 'quote-1',
+        expectedQuoteVersion: 3,
+        riderId: 'rider-1',
+        status: PendingLockRecoveryStatus.uncertain,
+        createdAt: DateTime.utc(2026, 10, 10, 12),
+        displayedPreviewFareFils: 4200,
+      );
+      expect(
+        PendingFareLock.fromJson(command.toJson()).displayedPreviewFareFils,
+        4200,
+      );
+      final older = Map<String, dynamic>.from(testCommand().toJson())
+        ..remove('displayed_preview_fare_fils');
+      expect(
+        PendingFareLock.fromJson(older).displayedPreviewFareFils,
+        isNull,
+      );
+    });
+
     test('rejects empty identities and non-positive versions', () {
       expect(() => testCommand(riderId: '  '), throwsArgumentError);
       expect(

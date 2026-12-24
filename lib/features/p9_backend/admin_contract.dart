@@ -15,6 +15,7 @@ final class AdminDriverApplication {
     required this.createdAt,
     required this.updatedAt,
     required this.version,
+    this.applicationDetails = const {},
   });
 
   final String driverUserId;
@@ -25,6 +26,7 @@ final class AdminDriverApplication {
   final DateTime createdAt;
   final DateTime updatedAt;
   final int version;
+  final Map<String, dynamic> applicationDetails;
 }
 
 final class AdminTripRecord {

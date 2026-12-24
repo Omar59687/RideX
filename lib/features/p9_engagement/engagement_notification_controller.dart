@@ -1,4 +1,7 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
+import 'package:ridex/features/p9_backend/supabase_notification_realtime.dart';
 
 import 'engagement_notification_contract.dart';
 import 'engagement_notification_pagination.dart';
@@ -17,13 +20,29 @@ class EngagementNotificationController extends ChangeNotifier {
     required EngagementNotificationRepository repository,
     required EngagementRole role,
     Future<int> Function(EngagementRole role)? totalUnreadCountLoader,
+    NotificationRealtimeSubscription? realtimeSubscription,
   })  : _repository = repository,
         _role = role,
-        _totalUnreadCountLoader = totalUnreadCountLoader;
+        _totalUnreadCountLoader = totalUnreadCountLoader,
+        _realtimeSubscription = realtimeSubscription;
 
   final EngagementNotificationRepository _repository;
   final EngagementRole _role;
   final Future<int> Function(EngagementRole role)? _totalUnreadCountLoader;
+  final NotificationRealtimeSubscription? _realtimeSubscription;
+
+  bool _pendingSilentRefresh = false;
+
+  bool get isRealtimeActive => _realtimeSubscription?.isActive ?? false;
+
+  /// Starts foreground Realtime listening (idempotent). Incoming signals
+  /// always trigger [refreshSilent], keeping RPCs authoritative.
+  void startRealtime() {
+    if (_disposed) return;
+    _realtimeSubscription?.start(() {
+      unawaited(refreshSilent());
+    });
+  }
 
   int? totalUnreadCount;
 
@@ -115,6 +134,7 @@ class EngagementNotificationController extends ChangeNotifier {
       }
 
       status = NotificationViewStatus.ready;
+      startRealtime();
     } on EngagementException catch (error) {
       if (!_isCurrent(generation)) return;
 
@@ -133,6 +153,76 @@ class EngagementNotificationController extends ChangeNotifier {
       if (_isCurrent(generation)) {
         _busy = false;
         _notify();
+        if (_pendingSilentRefresh) {
+          _pendingSilentRefresh = false;
+          unawaited(refreshSilent());
+        }
+      }
+    }
+  }
+
+  /// Authoritative background refresh triggered by foreground Realtime events
+  /// or connectivity recovery. Re-reads from the RPCs, merges without
+  /// duplicates, and updates [totalUnreadCount] without flickering the UI.
+  Future<void> refreshSilent() async {
+    if (_disposed) return;
+    if (_busy) {
+      _pendingSilentRefresh = true;
+      return;
+    }
+
+    final generation = ++_generation;
+    _busy = true;
+
+    try {
+      final List<EngagementNotification> freshPage;
+      String? refreshedCursor = nextCursor;
+
+      if (_repository is PagedEngagementNotificationRepository) {
+        final page = await _repository.listPage(role: _role, pageSize: 10);
+        if (!_isCurrent(generation)) return;
+        freshPage = page.items;
+        if (notifications.length <= page.items.length) {
+          refreshedCursor = page.nextCursor;
+        }
+      } else {
+        freshPage = await _repository.listNotifications(_role);
+        if (!_isCurrent(generation)) return;
+      }
+
+      final freshIds = freshPage.map((e) => e.id).toSet();
+      final preservedTail = notifications
+          .where((existing) => !freshIds.contains(existing.id))
+          .toList(growable: false);
+      notifications = List.unmodifiable([...freshPage, ...preservedTail]);
+      nextCursor = refreshedCursor;
+
+      if (_totalUnreadCountLoader != null) {
+        final count = await _totalUnreadCountLoader(_role);
+        if (!_isCurrent(generation)) return;
+        if (count >= 0) {
+          totalUnreadCount = count;
+        }
+      }
+
+      failure = null;
+      status = NotificationViewStatus.ready;
+    } on EngagementException catch (error) {
+      if (!_isCurrent(generation)) return;
+      if (error.failure == EngagementFailure.sessionExpired ||
+          error.failure == EngagementFailure.unauthorized) {
+        _handleFailure(error.failure);
+      }
+    } catch (_) {
+      // Preserve last known ready state on transient silent-refresh errors.
+    } finally {
+      if (_isCurrent(generation)) {
+        _busy = false;
+        _notify();
+        if (_pendingSilentRefresh) {
+          _pendingSilentRefresh = false;
+          unawaited(refreshSilent());
+        }
       }
     }
   }
@@ -332,6 +422,7 @@ class EngagementNotificationController extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     ++_generation;
+    _realtimeSubscription?.dispose();
     super.dispose();
   }
 }

@@ -40,7 +40,14 @@ Map<String, Object?> tripRow() => {
       'vehicle_id': vehicleId,
       'status': 'accepted',
       'version': 1,
-      'payment_method': 'cash'
+      'payment_method': 'cash',
+      'pickup': {'label': 'Pickup', 'latitude': 31.95, 'longitude': 35.91},
+      'destination': {
+        'label': 'Destination',
+        'latitude': 31.96,
+        'longitude': 35.92
+      },
+      'trip_stops': []
     };
 
 class FakeCanonicalDriverPort implements CanonicalDriverPort {
@@ -111,6 +118,13 @@ class FakeCanonicalDriverPort implements CanonicalDriverPort {
   Future<Object?> declineOffer(String id, int version, String key) async {
     calls.add(('decline', id, version, key));
     return onCommand?.call('decline');
+  }
+
+  @override
+  Future<Object?> reachTripStop(
+      String id, int sequence, int version, String key) async {
+    calls.add(('stop-$sequence', id, version, key));
+    return onCommand?.call('stop-$sequence');
   }
 
   void accept() {

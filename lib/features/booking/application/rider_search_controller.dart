@@ -489,7 +489,9 @@ class RiderSearchController extends ChangeNotifier {
     if (repository == null ||
         !_isCurrent(generation) ||
         _matchingAttempted ||
-        _matchingInProgress) return;
+        _matchingInProgress) {
+      return;
+    }
     final readReference = _readConfirmedReference;
     final reference = readReference?.call();
     final riderId = _ownerSession.user?.id;
@@ -536,8 +538,10 @@ class RiderSearchController extends ChangeNotifier {
         reference,
         expectedBookingVersion: booking.version,
       );
-      if (!_isCurrent(generation) || operation != _matchingOperationGeneration)
+      if (!_isCurrent(generation) ||
+          operation != _matchingOperationGeneration) {
         return;
+      }
       _matchingRequestOutstanding = false;
       _matchingTimer?.cancel();
       _matchingTimer = null;
@@ -565,8 +569,10 @@ class RiderSearchController extends ChangeNotifier {
         await _requestRefresh();
       }
     } on RiderMatchingException catch (error) {
-      if (!_isCurrent(generation) || operation != _matchingOperationGeneration)
+      if (!_isCurrent(generation) ||
+          operation != _matchingOperationGeneration) {
         return;
+      }
       _matchingRequestOutstanding = false;
       _matchingTimer?.cancel();
       _matchingTimer = null;
@@ -574,8 +580,10 @@ class RiderSearchController extends ChangeNotifier {
       _matchingFailure = error.failure;
       _set(_currentView(_state.phase, booking: booking));
     } on Object {
-      if (!_isCurrent(generation) || operation != _matchingOperationGeneration)
+      if (!_isCurrent(generation) ||
+          operation != _matchingOperationGeneration) {
         return;
+      }
       _matchingRequestOutstanding = false;
       _matchingTimer?.cancel();
       _matchingTimer = null;

@@ -96,7 +96,7 @@ void main() {
     await tester.pump();
 
     expect(
-      find.text('Map selection is unavailable. Search still works.'),
+      find.text('Map unavailable · Search still works'),
       findsOneWidget,
     );
     expect(tester.takeException(), isNull);

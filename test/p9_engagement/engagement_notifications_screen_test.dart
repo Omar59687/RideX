@@ -58,7 +58,7 @@ void main() {
       repository: makeRepository(),
     );
 
-    expect(find.text('Rider Notifications'), findsOneWidget);
+    expect(find.text('Notifications'), findsOneWidget);
     expect(find.text('Driver assigned'), findsOneWidget);
     expect(find.text('New ride request'), findsNothing);
     expect(find.text('Unread total unavailable'), findsOneWidget);

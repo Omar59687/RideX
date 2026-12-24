@@ -1,12 +1,15 @@
 import 'dart:async';
+import 'dart:developer' as developer;
 
 import '../domain/driver_trip_transition_policy.dart';
 
 import 'package:ridex/core/models/driver_authority.dart';
 import 'package:ridex/core/models/driver_availability.dart';
 import 'package:ridex/core/models/driver_trip_completion.dart';
+import 'package:ridex/core/models/location_point.dart';
 import 'package:ridex/core/repositories/driver_eligibility_repository.dart';
 import 'package:ridex/features/driver_flow/domain/driver_flow_contract.dart';
+import 'canonical_driver_offer_discovery_port.dart';
 
 /// Borrowed, authenticated access. IDs locate rows; they never grant access.
 /// Implementations must use the same normal-user client for eligibility, reads
@@ -21,12 +24,50 @@ abstract interface class CanonicalDriverPort
   Future<Map<String, Object?>?> readTripForBooking(String bookingId);
   Future<Object?> acceptOffer(String offerId, int version, String key);
   Future<Object?> declineOffer(String offerId, int version, String key);
+  Future<Object?> reachTripStop(
+      String tripId, int sequence, int version, String key);
+}
+
+abstract interface class DriverHomePort
+    implements CanonicalDriverPort, CanonicalDriverOfferDiscoveryPort {
+  Future<DriverOfferDetails?> readOfferDetails(CanonicalDriverOffer offer);
+  Future<void> setAvailability(DriverFlowAvailability expected, bool online);
+  Future<void> dispose();
+}
+
+final class DriverOfferDetails {
+  const DriverOfferDetails({
+    required this.pickup,
+    required this.destination,
+    required this.pickupPoint,
+    required this.destinationPoint,
+    required this.fareFils,
+  });
+
+  final String pickup;
+  final String destination;
+  final LocationPoint pickupPoint;
+  final LocationPoint destinationPoint;
+  final int fareFils;
+}
+
+final class CanonicalTripStop {
+  const CanonicalTripStop(
+      {required this.sequence,
+      required this.label,
+      required this.reached,
+      required this.point});
+  final int sequence;
+  final String? label;
+  final bool reached;
+  final LocationPoint point;
 }
 
 enum CanonicalDriverOutcome {
   observed,
   accepted,
   declined,
+  rejected,
   expired,
   stale,
   unauthorized,
@@ -35,18 +76,128 @@ enum CanonicalDriverOutcome {
   unsupported,
 }
 
+/// Raised only before RPC handoff, after the durable reservation and an
+/// exact authenticated deadline check. Transport failures cannot imply this.
+final class OfferExpiredBeforeDispatch implements Exception {
+  const OfferExpiredBeforeDispatch();
+}
+
 enum CanonicalOfferDecision { accept, decline }
 
-/// Minimal canonical identity. No fabricated journey, fare, or UI projection.
+/// Never log locators, route data, RPC payloads, keys or error text.
+enum OfferTiming {
+  created,
+  discovered,
+  displayed,
+  accept,
+  response,
+  responseLost
+}
+
+void recordOfferTiming(OfferTiming event, DateTime instant) {
+  developer.log('${event.name} ${instant.toUtc().toIso8601String()}',
+      name: 'RideX.offer');
+}
+
+final class OfferContext {
+  OfferContext._(
+    this.pickup,
+    this.destination,
+    this.stops,
+    this.fare,
+    this.pickupPoint,
+    this.destinationPoint,
+    this.fareFils,
+  );
+  final String? pickup, destination, fare;
+  final List<String> stops;
+  final LocationPoint? pickupPoint, destinationPoint;
+  final int? fareFils;
+
+  static OfferContext? fromBooking(
+      CanonicalDriverOffer offer, Map<String, Object?>? row) {
+    if (row == null ||
+        row['id'] != offer.bookingId ||
+        row['fare_quote_id'] != offer.quoteId ||
+        row['payment_method'] != 'cash' ||
+        row['status'] != 'searching') {
+      return null;
+    }
+    String? label(Object? value) {
+      if (value is Map) value = value['label'];
+      if (value is! String || value.trim().isEmpty || value.length > 200) {
+        return null;
+      }
+      return value.trim();
+    }
+
+    LocationPoint? point(Object? value) {
+      if (value is! Map ||
+          value['latitude'] is! num ||
+          value['longitude'] is! num) {
+        return null;
+      }
+      final latitude = (value['latitude'] as num).toDouble();
+      final longitude = (value['longitude'] as num).toDouble();
+      if (!latitude.isFinite ||
+          !longitude.isFinite ||
+          latitude < -90 ||
+          latitude > 90 ||
+          longitude < -180 ||
+          longitude > 180) {
+        return null;
+      }
+      return LocationPoint(latitude: latitude, longitude: longitude);
+    }
+
+    final ordered = <int, String>{};
+    final stops = row['booking_stops'];
+    if (stops is List && stops.length <= 3) {
+      for (final stop in stops.whereType<Map>()) {
+        final sequence = stop['sequence'];
+        final text = label(stop['location']) ?? label(stop['label']);
+        if (sequence is int && sequence >= 1 && sequence <= 3 && text != null) {
+          ordered[sequence] = text;
+        }
+      }
+    }
+    final quote = row['quote'];
+    String? fare;
+    int? fareFils;
+    if (quote is Map &&
+        quote['id'] == offer.quoteId &&
+        quote['booking_request_id'] == offer.bookingId &&
+        quote['currency'] == 'JOD') {
+      final fils = quote['fixed_fare_fils'];
+      if (fils is int && fils >= 0) {
+        fareFils = fils;
+        fare = '${(fils / 1000).toStringAsFixed(3)} JOD';
+      }
+    }
+    return OfferContext._(
+        label(row['pickup']),
+        label(row['destination']),
+        List.unmodifiable([
+          for (final index in ordered.keys.toList()..sort()) ordered[index]!
+        ]),
+        fare,
+        point(row['pickup']),
+        point(row['destination']),
+        fareFils);
+  }
+}
+
 final class CanonicalDriverOffer {
   CanonicalDriverOffer._(Map<String, Object?> row)
-      : id = _id(row['id']),
+      : _serverLive = row['_serverLive'] as bool?,
+        id = _id(row['id']),
         driverId = _id(row['driver_id']),
         bookingId = _id(row['booking_request_id']),
         quoteId = _id(row['fare_quote_id']),
         vehicleId = _id(row['vehicle_id']),
         version = _version(row['version']),
         status = _text(row['status']),
+        offeredAt = row['offered_at'] == null ? null : _date(row['offered_at']),
         expiresAt = _date(row['expires_at']) {
     if (!{'offered', 'accepted', 'declined', 'expired', 'cancelled'}
         .contains(status)) {
@@ -55,7 +206,15 @@ final class CanonicalDriverOffer {
   }
   final String id, driverId, bookingId, quoteId, vehicleId, status;
   final int version;
+  final DateTime? offeredAt;
   final DateTime expiresAt;
+  final bool? _serverLive;
+  OfferContext? _context;
+  OfferContext? get context => _context;
+  bool expiredAt(DateTime now) =>
+      status == 'expired' ||
+      (status == 'offered' &&
+          !(_serverLive ?? now.toUtc().isBefore(expiresAt)));
 
   bool _sameJourney(CanonicalDriverOffer other) =>
       id == other.id &&
@@ -76,7 +235,12 @@ final class CanonicalDriverTrip {
         vehicleId = _id(row['vehicle_id']),
         version = _version(row['version']),
         status =
-            DriverTripLifecycleStatus.fromBackendValue(_text(row['status'])) {
+            DriverTripLifecycleStatus.fromBackendValue(_text(row['status'])),
+        stops = _tripStops(row['trip_stops']),
+        pickupLabel = _locationText(row['pickup']),
+        destinationLabel = _locationText(row['destination']),
+        pickupPoint = _locationPoint(row['pickup']),
+        destinationPoint = _locationPoint(row['destination']) {
     if (row['payment_method'] != 'cash') {
       throw const FormatException('Only canonical Cash reads are supported.');
     }
@@ -84,6 +248,72 @@ final class CanonicalDriverTrip {
   final String id, driverId, riderId, bookingId, quoteId, vehicleId;
   final int version;
   final DriverTripLifecycleStatus status;
+  final List<CanonicalTripStop> stops;
+  final String? pickupLabel, destinationLabel;
+  final LocationPoint pickupPoint, destinationPoint;
+}
+
+String? _locationLabel(Object? value) {
+  if (value is Map) {
+    final label = value['label'];
+    if (label is String && label.trim().isNotEmpty) return label.trim();
+  }
+  return null;
+}
+
+String? _locationText(Object? value) {
+  final label = _locationLabel(value);
+  if (label != null) return label;
+  if (value is Map && value['latitude'] is num && value['longitude'] is num) {
+    return '${(value['latitude'] as num).toStringAsFixed(5)}, '
+        '${(value['longitude'] as num).toStringAsFixed(5)}';
+  }
+  return null;
+}
+
+LocationPoint _locationPoint(Object? value) {
+  if (value is! Map ||
+      value['latitude'] is! num ||
+      value['longitude'] is! num) {
+    throw const FormatException('Invalid canonical Trip location.');
+  }
+  return LocationPoint(
+    latitude: (value['latitude'] as num).toDouble(),
+    longitude: (value['longitude'] as num).toDouble(),
+  );
+}
+
+List<CanonicalTripStop> _tripStops(Object? raw) {
+  if (raw == null) return const [];
+  if (raw is! List || raw.length > 3) {
+    throw const FormatException('Invalid Trip stops.');
+  }
+  final rows = raw.whereType<Map>().toList()
+    ..sort((a, b) =>
+        (a['sequence'] as int? ?? 0).compareTo(b['sequence'] as int? ?? 0));
+  if (rows.length != raw.length) {
+    throw const FormatException('Invalid Trip stops.');
+  }
+  final result = <CanonicalTripStop>[];
+  for (var index = 0; index < rows.length; index++) {
+    final row = rows[index];
+    if (row['sequence'] != index + 1) {
+      throw const FormatException('Trip stops are not contiguous.');
+    }
+    final reachedAt = row['reached_at'];
+    final reachedBy = row['reached_by'];
+    if ((reachedAt == null) != (reachedBy == null)) {
+      throw const FormatException('Invalid stop confirmation.');
+    }
+    final label = row['label'] ?? _locationText(row['location']);
+    result.add(CanonicalTripStop(
+      sequence: index + 1,
+      label: label is String ? label : null,
+      reached: reachedAt != null,
+      point: _locationPoint(row['location']),
+    ));
+  }
+  return List.unmodifiable(result);
 }
 
 /// Revocable point-in-time read, not a UI authorization lease. A future host
@@ -133,6 +363,27 @@ final class CanonicalDriverRepository {
   final Map<String, CanonicalDriverOffer> _offers = {};
   final Map<String, CanonicalDriverTrip> _trips = {};
   final Set<String> _staleOffers = {};
+  final Set<String> _closedOffers = {};
+
+  // Only a definitive negative result permits a different offer. The original
+  // identity remains retired for this owner, in addition to the durable journal.
+  bool releaseResolvedOffer(String id) {
+    final attempt = _attempt;
+    if (!_current ||
+        attempt?.offer.id != id ||
+        attempt?.pending != null ||
+        !const {
+          CanonicalDriverOutcome.declined,
+          CanonicalDriverOutcome.expired,
+          CanonicalDriverOutcome.rejected
+        }.contains(attempt?.result?.outcome)) {
+      return false;
+    }
+    _closedOffers.add(id);
+    _attempt = null;
+    return true;
+  }
+
   final Set<String> _staleTrips = {};
 
   bool get _current {
@@ -267,6 +518,18 @@ final class CanonicalDriverRepository {
       final availability = await _availability();
       final offer =
           offerId == null ? null : await _offer(offerId.toLowerCase());
+      if (offer != null &&
+          offer.status == 'offered' &&
+          !offer.expiredAt(_clock()) &&
+          availability.bookingId == offer.bookingId &&
+          availability.vehicleId == offer.vehicleId) {
+        try {
+          final booking = await _read(() => _port.readBooking(offer.bookingId));
+          offer._context = OfferContext.fromBooking(offer, booking);
+        } on Object {
+          _check(); // Context is optional, authority is not.
+        }
+      }
       await _authorize();
       return _result(CanonicalDriverOutcome.observed,
           availability: availability, offer: offer);
@@ -292,6 +555,30 @@ final class CanonicalDriverRepository {
     } on Object catch (error) {
       return _failure(error);
     }
+  }
+
+  Future<CanonicalDriverResult> reachTripStop(
+      CanonicalDriverTrip trip, int sequence, String key) async {
+    try {
+      _check();
+      if (trip.driverId != _owner.driverId?.toLowerCase() ||
+          sequence < 1 ||
+          sequence > trip.stops.length ||
+          trip.status != DriverTripLifecycleStatus.inProgress ||
+          trip.stops.take(sequence - 1).any((stop) => !stop.reached) ||
+          trip.stops[sequence - 1].reached) {
+        return _result(CanonicalDriverOutcome.rejected);
+      }
+      await _authorize();
+      await (_port
+          .reachTripStop(trip.id, sequence, trip.version, key)
+          .timeout(commandTimeout));
+      _check();
+    } on Object {
+      // A response can be lost after commit. Reconcile this exact Trip once;
+      // this method never replays the mutation.
+    }
+    return readTrip(trip.id);
   }
 
   /// Scope health hints to this exact SDK/authority lifetime; never a lease.
@@ -421,6 +708,9 @@ final class CanonicalDriverRepository {
         idempotencyKey.length > 200) {
       return Future.value(_result(CanonicalDriverOutcome.unavailable));
     }
+    if (_closedOffers.contains(observed.id)) {
+      return Future.value(_result(CanonicalDriverOutcome.stale));
+    }
     final existing = _attempt;
     if (existing != null) {
       if (existing.matches(observed, decision, idempotencyKey)) {
@@ -443,6 +733,13 @@ final class CanonicalDriverRepository {
     try {
       await _authorize();
       final offer = await _offer(attempt.offer.id);
+      if (offer._sameJourney(attempt.offer) && offer.expiredAt(_clock())) {
+        return _result(CanonicalDriverOutcome.expired);
+      }
+      if (offer._sameJourney(attempt.offer) &&
+          (offer.status == 'cancelled' || offer.status == 'declined')) {
+        return _result(CanonicalDriverOutcome.rejected);
+      }
       if (!offer._sameJourney(attempt.offer) ||
           offer.version != attempt.offer.version ||
           offer.status != 'offered') {
@@ -465,18 +762,26 @@ final class CanonicalDriverRepository {
         return _result(CanonicalDriverOutcome.unsupported);
       }
       await _authorize();
-      if (!_clock().toUtc().isBefore(offer.expiresAt)) {
+      if (offer.expiredAt(_clock())) {
         return _result(CanonicalDriverOutcome.expired);
       }
       _check();
       attempt.dispatched = true;
+      final accepting = attempt.decision == CanonicalOfferDecision.accept;
+      if (accepting) recordOfferTiming(OfferTiming.accept, _clock());
       try {
         // RPC response is an acknowledgement only, never assignment authority.
         await (attempt.decision == CanonicalOfferDecision.accept
                 ? _port.acceptOffer(offer.id, offer.version, attempt.key)
                 : _port.declineOffer(offer.id, offer.version, attempt.key))
             .timeout(commandTimeout);
+        if (accepting) recordOfferTiming(OfferTiming.response, _clock());
+      } on OfferExpiredBeforeDispatch {
+        _check();
+        attempt.dispatched = false;
+        return _result(CanonicalDriverOutcome.expired);
       } on Object {
+        if (accepting) recordOfferTiming(OfferTiming.responseLost, _clock());
         // Timeout/network/server conflict may race a committed write. No replay.
       }
       _check();
@@ -488,7 +793,7 @@ final class CanonicalDriverRepository {
     }
   }
 
-  /// Read-only recovery of the original attempt. Absence/RLS filtering, expiry,
+  /// Read-only recovery of the original attempt. Absence/RLS filtering, local time,
   /// another offer, or an RPC reply alone never proves a negative outcome.
   Future<CanonicalDriverResult> reconcile() async {
     final attempt = _attempt;
@@ -514,14 +819,28 @@ final class CanonicalDriverRepository {
         offer.version <= attempt.offer.version) {
       return _result(CanonicalDriverOutcome.unknown);
     }
-    final row = await _read(() => _port.readTripForBooking(offer.bookingId));
+    if (offer.status == 'expired' ||
+        offer.status == 'cancelled' ||
+        (offer.status == 'declined' &&
+            attempt.decision == CanonicalOfferDecision.accept)) {
+      await _authorize();
+      return _result(offer.status == 'expired'
+          ? CanonicalDriverOutcome.expired
+          : CanonicalDriverOutcome.rejected);
+    }
+    final pinned = attempt.tripId;
+    final row = await _read(() => pinned == null
+        ? _port.readTripForBooking(offer.bookingId)
+        : _port.readTrip(pinned));
     if (offer.status == 'accepted' && row != null) {
       final trip = _trip(row);
-      if (trip.bookingId != offer.bookingId ||
+      if ((pinned != null && trip.id != pinned) ||
+          trip.bookingId != offer.bookingId ||
           trip.quoteId != offer.quoteId ||
           trip.vehicleId != offer.vehicleId) {
         return _result(CanonicalDriverOutcome.unknown);
       }
+      attempt.tripId = trip.id;
       await _authorize();
       return _result(CanonicalDriverOutcome.accepted, offer: offer, trip: trip);
     }
@@ -544,6 +863,7 @@ final class _OfferAttempt {
   final CanonicalOfferDecision decision;
   final String key;
   bool dispatched = false;
+  String? tripId;
   Future<CanonicalDriverResult>? pending;
   CanonicalDriverResult? result;
   bool matches(CanonicalDriverOffer other, CanonicalOfferDecision action,

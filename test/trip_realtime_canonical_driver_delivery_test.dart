@@ -34,6 +34,43 @@ void main() {
     expect(source.activeSubscriptions, 0);
   });
 
+  test('Rider cancellation becomes a canonical Driver Trip refresh hint',
+      () async {
+    final source = _FakeTripRealtimeSource(userId: _driver);
+    final delivery = TripRealtimeCanonicalDriverDelivery(
+      source: source,
+      tripId: _trip,
+      assignedDriverId: _driver,
+    );
+    final seen = _SignalLog();
+    final subscription =
+        delivery.signals.listen(seen.add, onError: seen.addError);
+    addTearDown(subscription.cancel);
+
+    await seen.waitFor((signal) => signal is CanonicalDriverTripHint);
+    source.trip = TripRealtimeTrip(
+      tripId: _trip,
+      riderId: _rider,
+      driverId: _driver,
+      status: DriverTripLifecycleStatus.cancelledByRider,
+      version: 2,
+    );
+    source.events.add(const TripRealtimeChangeSignal(
+      tripId: _trip,
+      source: TripRealtimeChangeSource.statusHistory,
+      statusEventSequence: 2,
+    ));
+
+    await seen.waitFor((signal) =>
+        signal is CanonicalDriverTripHint &&
+        seen.signals.whereType<CanonicalDriverTripHint>().length == 2);
+    expect(seen.signals.whereType<CanonicalDriverTripHint>(), hasLength(2));
+    expect(source.readCount, 2);
+
+    await subscription.cancel();
+    expect(source.activeSubscriptions, 0);
+  });
+
   test('a different authenticated Driver receives no Trip identifier',
       () async {
     final source = _FakeTripRealtimeSource(userId: _otherDriver);
@@ -108,6 +145,13 @@ final class _FakeTripRealtimeSource implements TripRealtimeSource {
   _FakeTripRealtimeSource({required this.userId});
 
   String? userId;
+  TripRealtimeTrip trip = TripRealtimeTrip(
+    tripId: _trip,
+    riderId: _rider,
+    driverId: _driver,
+    status: DriverTripLifecycleStatus.accepted,
+    version: 1,
+  );
   Object? sessionIdentity = Object();
   final events = StreamController<TripRealtimeSourceSignal>.broadcast();
   int readCount = 0;
@@ -130,7 +174,9 @@ final class _FakeTripRealtimeSource implements TripRealtimeSource {
       controller.onCancel = () async {
         activeSubscriptions--;
         await subscription.cancel();
-        if (!cancellationCompleted.isCompleted) cancellationCompleted.complete();
+        if (!cancellationCompleted.isCompleted) {
+          cancellationCompleted.complete();
+        }
       };
     });
   }
@@ -138,12 +184,6 @@ final class _FakeTripRealtimeSource implements TripRealtimeSource {
   @override
   Future<TripRealtimeTrip?> readCanonicalTrip(String tripId) async {
     readCount++;
-    return TripRealtimeTrip(
-      tripId: _trip,
-      riderId: _rider,
-      driverId: _driver,
-      status: DriverTripLifecycleStatus.accepted,
-      version: 1,
-    );
+    return trip;
   }
 }

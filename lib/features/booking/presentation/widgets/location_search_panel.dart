@@ -3,7 +3,7 @@ import 'package:ridex/app/theme/app_spacing.dart';
 import 'package:ridex/core/models/place_selection_state.dart';
 import 'package:ridex/core/widgets/google_maps_attribution.dart';
 
-class LocationSearchPanel extends StatelessWidget {
+class LocationSearchPanel extends StatefulWidget {
   const LocationSearchPanel({
     super.key,
     required this.endpoint,
@@ -25,33 +25,56 @@ class LocationSearchPanel extends StatelessWidget {
   final VoidCallback onRetry;
   final VoidCallback onRetryAddress;
 
+  @override
+  State<LocationSearchPanel> createState() => _LocationSearchPanelState();
+}
+
+class _LocationSearchPanelState extends State<LocationSearchPanel> {
+  final _resultsKey = GlobalKey();
+
+  @override
+  void didUpdateWidget(covariant LocationSearchPanel oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.state.predictions.isEmpty &&
+        widget.state.predictions.isNotEmpty) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || _resultsKey.currentContext == null) return;
+        Scrollable.ensureVisible(
+          _resultsKey.currentContext!,
+          alignment: 0.2,
+          duration: const Duration(milliseconds: 180),
+        );
+      });
+    }
+  }
+
   void _submitVisibleAddress() {
     // Selection clears the provider query, but the text field may still show
     // the previous address. Always submit what the Rider can actually see.
-    onChanged(controller.text);
-    onSubmitted();
+    widget.onChanged(widget.controller.text);
+    widget.onSubmitted();
   }
 
   @override
   Widget build(BuildContext context) {
-    final label = endpoint == LocationEndpoint.pickup
+    final label = widget.endpoint == LocationEndpoint.pickup
         ? 'Search pickup'
         : 'Search destination';
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         TextField(
-          key: ValueKey('${endpoint.name}-search-field'),
-          controller: controller,
-          onChanged: onChanged,
+          key: ValueKey('${widget.endpoint.name}-search-field'),
+          controller: widget.controller,
+          onChanged: widget.onChanged,
           onSubmitted: (_) => _submitVisibleAddress(),
           textInputAction: TextInputAction.search,
           decoration: InputDecoration(
             labelText: label,
             hintText: 'Place or street address',
             prefixIcon: const Icon(Icons.search_rounded),
-            suffixIcon: state.status == PlaceSearchStatus.loading ||
-                    state.status == PlaceSearchStatus.resolving
+            suffixIcon: widget.state.status == PlaceSearchStatus.loading ||
+                    widget.state.status == PlaceSearchStatus.resolving
                 ? const Padding(
                     padding: EdgeInsets.all(14),
                     child: SizedBox.square(
@@ -66,22 +89,26 @@ class LocationSearchPanel extends StatelessWidget {
                   ),
           ),
         ),
-        if (state.predictions.isNotEmpty) ...[
+        if (widget.state.predictions.isNotEmpty) ...[
           const SizedBox(height: AppSpacing.sm),
           Card(
+            key: _resultsKey,
             margin: EdgeInsets.zero,
             clipBehavior: Clip.antiAlias,
             child: Column(
               children: [
-                for (var index = 0; index < state.predictions.length; index++)
+                for (var index = 0;
+                    index < widget.state.predictions.length;
+                    index++)
                   ListTile(
-                    key: ValueKey('${endpoint.name}-prediction-$index'),
+                    key: ValueKey('${widget.endpoint.name}-prediction-$index'),
                     leading: const Icon(Icons.location_on_outlined),
-                    title: Text(state.predictions[index].primaryText),
-                    subtitle: state.predictions[index].secondaryText.isEmpty
+                    title: Text(widget.state.predictions[index].primaryText),
+                    subtitle: widget
+                            .state.predictions[index].secondaryText.isEmpty
                         ? null
-                        : Text(state.predictions[index].secondaryText),
-                    onTap: () => onPredictionSelected(index),
+                        : Text(widget.state.predictions[index].secondaryText),
+                    onTap: () => widget.onPredictionSelected(index),
                   ),
                 Padding(
                   padding: EdgeInsets.fromLTRB(
@@ -99,23 +126,24 @@ class LocationSearchPanel extends StatelessWidget {
             ),
           ),
         ],
-        if (state.message != null) ...[
+        if (widget.state.message != null) ...[
           const SizedBox(height: AppSpacing.sm),
           Row(
             children: [
               Expanded(
                 child: Text(
-                  state.message!,
-                  key: ValueKey('${endpoint.name}-search-message'),
+                  widget.state.message!,
+                  key: ValueKey('${widget.endpoint.name}-search-message'),
                   style: Theme.of(context).textTheme.bodySmall,
                 ),
               ),
-              if (state.status == PlaceSearchStatus.failure)
-                TextButton(onPressed: onRetry, child: const Text('Retry'))
-              else if (state.status == PlaceSearchStatus.selected &&
-                  state.selected?.address == 'Address unavailable')
+              if (widget.state.status == PlaceSearchStatus.failure)
                 TextButton(
-                  onPressed: onRetryAddress,
+                    onPressed: widget.onRetry, child: const Text('Retry'))
+              else if (widget.state.status == PlaceSearchStatus.selected &&
+                  widget.state.selected?.address == 'Address unavailable')
+                TextButton(
+                  onPressed: widget.onRetryAddress,
                   child: const Text('Retry address'),
                 ),
             ],

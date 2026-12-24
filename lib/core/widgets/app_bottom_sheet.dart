@@ -68,7 +68,7 @@ class AppBottomSheet extends StatelessWidget {
             ),
             const SizedBox(height: AppSpacing.md),
           ],
-          child,
+          Flexible(child: child),
         ],
       ),
     );

@@ -1,8 +1,6 @@
 create extension if not exists dblink with schema extensions;
 
 select no_plan();
-create table auth.sessions(id uuid primary key, user_id uuid not null, not_after timestamptz);
-
 create or replace function pg_temp.wait_for_lock(target_pid integer)
 returns boolean
 language plpgsql

@@ -6,6 +6,7 @@ import 'package:ridex/app/theme/app_theme.dart';
 import 'package:ridex/core/models/app_user.dart';
 import 'package:ridex/core/models/ride_role.dart';
 import 'package:ridex/core/models/rider_assigned_trip.dart';
+import 'package:ridex/core/models/driver_trip_completion.dart';
 import 'package:ridex/core/providers/session_providers.dart';
 import 'package:ridex/core/providers/rider_trip_tracking_providers.dart';
 import 'package:ridex/core/providers/trip_realtime_providers.dart';
@@ -22,7 +23,8 @@ class _Session extends SessionController {
 }
 
 class _Repository extends FakeRiderTripTrackingRepository {
-  _Repository() : super(trip: riderAssignedTripFixture());
+  _Repository({RiderAssignedTrip? trip})
+      : super(trip: trip ?? riderAssignedTripFixture());
   Completer<RiderAssignedTrip?>? pending;
   @override
   Future<RiderAssignedTrip?> findByTrip({required String tripId}) {
@@ -36,6 +38,37 @@ class _Repository extends FakeRiderTripTrackingRepository {
 }
 
 void main() {
+  testWidgets('completed canonical Trip links to owned receipt and rating',
+      (tester) async {
+    final repository = _Repository(
+      trip: riderAssignedTripFixture(
+        status: DriverTripLifecycleStatus.completed,
+      ),
+    );
+    final container = ProviderContainer(overrides: [
+      sessionControllerProvider.overrideWith(_Session.new),
+      riderTripTrackingRepositoryProvider.overrideWithValue(repository),
+      riderTripLocationAdapterProvider.overrideWithValue(null),
+    ]);
+    addTearDown(() async {
+      container.dispose();
+      await repository.close();
+    });
+    await tester.pumpWidget(UncontrolledProviderScope(
+        container: container,
+        child: MaterialApp(
+            theme: AppTheme.light(),
+            home: const CanonicalRiderTripScreen(
+                tripId: riderTripIdFixture,
+                bookingRequestId: riderBookingIdFixture))));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const ValueKey('canonical-trip-history-receipt')),
+        findsOneWidget);
+    expect(find.byKey(const ValueKey('canonical-trip-rate-driver')),
+        findsOneWidget);
+  });
+
   testWidgets(
       'stale Trip has guarded read-only recovery and displays only reread identity',
       (tester) async {
@@ -57,10 +90,16 @@ void main() {
                 tripId: riderTripIdFixture,
                 bookingRequestId: riderBookingIdFixture))));
     await tester.pumpAndSettle();
-    expect(find.text('Trip ID: $riderTripIdFixture'), findsOneWidget);
+    expect(
+        find.byKey(
+            const ValueKey('canonical-trip-verified-$riderTripIdFixture')),
+        findsOneWidget);
     repository.emitDisconnected();
     await tester.pumpAndSettle();
-    expect(find.text('Trip ID: $riderTripIdFixture'), findsNothing);
+    expect(
+        find.byKey(
+            const ValueKey('canonical-trip-verified-$riderTripIdFixture')),
+        findsNothing);
     final read = Completer<RiderAssignedTrip?>();
     repository.pending = read;
     await tester.tap(find.text('Check Trip status'));
@@ -71,8 +110,11 @@ void main() {
     expect(repository.watchCount, 1);
     read.complete(riderAssignedTripFixture());
     await tester.pumpAndSettle();
-    expect(find.text('Trip state is canonically verified.'), findsOneWidget);
-    expect(find.text('Trip ID: $riderTripIdFixture'), findsOneWidget);
+    expect(find.text('Meet at pickup'), findsOneWidget);
+    expect(
+        find.byKey(
+            const ValueKey('canonical-trip-verified-$riderTripIdFixture')),
+        findsOneWidget);
     expect(repository.watchCount, 1);
     repository.pending = null;
     repository.tripLoadError = StateError('read failed');
@@ -80,7 +122,10 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Check Trip status'));
     await tester.pumpAndSettle();
-    expect(find.text('Trip ID: $riderTripIdFixture'), findsNothing);
+    expect(
+        find.byKey(
+            const ValueKey('canonical-trip-verified-$riderTripIdFixture')),
+        findsNothing);
     expect(find.text('Check Trip status'), findsOneWidget);
     await tester.pumpWidget(const SizedBox.shrink());
   });

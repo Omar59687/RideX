@@ -107,6 +107,7 @@ def run_suite(container: str) -> None:
         "20261203140600_p9_y03_ratings.test.sql",
         "20261203150100_p9_y04_help_requests.test.sql",
         "20261203160100_p9_y05_admin_contracts.test.sql",
+        "20261221100100_p10_y13_driver_application.test.sql",
     ]
     passed = baseline = failures = 0
     for name in tests:

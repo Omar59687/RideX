@@ -9,6 +9,27 @@ const tripId = 'c1000000-0000-4000-8000-000000000001';
 const driverId = 'b1000000-0000-4000-8000-000000000001';
 
 void main() {
+  testWidgets('missing map configuration preserves canonical route fallback',
+      (tester) async {
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: GoogleCanonicalDriverMap(
+          configured: false,
+          waypoints: [
+            CanonicalTripMapWaypoint(
+              id: 'pickup',
+              title: 'Pickup',
+              point: LocationPoint(latitude: 31.95, longitude: 35.91),
+            ),
+          ],
+        ),
+      ),
+    ));
+    expect(find.byType(GoogleMap), findsNothing);
+    expect(find.textContaining('Google Maps is unavailable'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   testWidgets('expired canonical GPS never creates a Google Map or marker',
       (tester) async {
     final now = DateTime.utc(2026, 11, 11, 10);

@@ -13,6 +13,7 @@ import 'package:ridex/core/models/current_location_state.dart';
 import 'package:ridex/core/models/pending_fare_lock.dart';
 import 'package:ridex/core/services/fare/pending_fare_lock_store.dart';
 import 'package:ridex/app/theme/appearance_theme_mode_provider.dart';
+import 'package:ridex/features/onboarding/data/onboarding_preferences.dart';
 
 import 'in_memory_appearance_preferences.dart';
 
@@ -32,6 +33,8 @@ Widget buildTestApp({List<Override> overrides = const []}) {
           .overrideWithValue(const _NullPendingFareLockStore()),
       appearancePreferencesProvider
           .overrideWithValue(InMemoryAppearancePreferences()),
+      onboardingPreferencesProvider
+          .overrideWithValue(InMemoryOnboardingPreferences()),
       locationRepositoryProvider.overrideWithValue(
         const _UnavailableLocationRepository(),
       ),

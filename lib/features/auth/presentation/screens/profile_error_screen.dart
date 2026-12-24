@@ -13,6 +13,7 @@ class ProfileErrorScreen extends ConsumerWidget {
     final session = ref.watch(sessionControllerProvider);
     return AuthShell(
       showBack: false,
+      useCard: true,
       title: 'Account unavailable',
       subtitle: 'RideX could not verify the profile linked to this session.',
       child: Column(

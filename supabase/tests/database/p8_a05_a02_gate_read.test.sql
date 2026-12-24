@@ -1,4 +1,4 @@
-﻿-- A02 read-only gate/ACL probes. Does not enable Card or call a financial command.
+-- A02 read-only gate/ACL probes. Does not enable Card or call a financial command.
 begin;
 create extension if not exists pgtap with schema extensions;
 select plan(4);

@@ -361,8 +361,7 @@ void main() {
     expect(h.port.calls, hasLength(1));
     expect(h.keys, 1);
   });
-  test('expiry while command pending remains UNKNOWN despite late success',
-      () async {
+  test('expiry during acceptance cannot override a verified Trip', () async {
     await h.offer();
     final deadline = h.view.offer!.expiresAt;
     final entered = Completer<void>(), gate = Completer<void>();
@@ -378,7 +377,8 @@ void main() {
     h.controller.tick();
     gate.complete();
     await pending;
-    expect(h.view.phase, CanonicalDriverPresentationPhase.unknown);
+    expect(h.view.phase, CanonicalDriverPresentationPhase.trip);
+    expect(h.view.trip!.id, f.tripId);
     expect(h.port.calls, hasLength(1));
   });
   test(
@@ -444,12 +444,17 @@ void main() {
       await ordinaryRefresh;
       expect(
           intermediate,
-          invalidation == 'expiry-without-tick'
+          invalidation.startsWith('expiry')
               ? CanonicalDriverPresentationPhase.pending
               : CanonicalDriverPresentationPhase.unknown);
-      expect(h.view.phase, CanonicalDriverPresentationPhase.unknown);
-      expect(
-          publications, isNot(contains(CanonicalDriverPresentationPhase.trip)));
+      if (invalidation.startsWith('expiry')) {
+        expect(h.view.phase, CanonicalDriverPresentationPhase.trip);
+        expect(h.view.trip!.id, f.tripId);
+      } else {
+        expect(h.view.phase, CanonicalDriverPresentationPhase.unknown);
+        expect(publications,
+            isNot(contains(CanonicalDriverPresentationPhase.trip)));
+      }
       expect(h.port.calls, hasLength(1));
       expect(h.keys, 1);
     });

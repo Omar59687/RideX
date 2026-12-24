@@ -38,6 +38,7 @@ class StopsSection extends ConsumerStatefulWidget {
 
 class _StopsSectionState extends ConsumerState<StopsSection> {
   final _search = TextEditingController();
+  final _resultsKey = GlobalKey();
   Timer? _debounce;
   int _generation = 0;
   String _sessionToken = newPlacesSessionToken();
@@ -99,6 +100,7 @@ class _StopsSectionState extends ConsumerState<StopsSection> {
           _feedbackIsError = false;
         }
       });
+      if (predictions.isNotEmpty) _revealResults();
     } on PlaceException catch (error) {
       if (!mounted || generation != _generation) return;
       setState(() {
@@ -119,6 +121,7 @@ class _StopsSectionState extends ConsumerState<StopsSection> {
   }
 
   Future<void> _onSubmitted() async {
+    if (_searching) return;
     final query = _search.text.trim();
     if (query.length < 3) {
       setState(() {
@@ -169,6 +172,7 @@ class _StopsSectionState extends ConsumerState<StopsSection> {
   }
 
   Future<void> _onPredictionSelected(PlacePrediction prediction) async {
+    if (_searching) return;
     _debounce?.cancel();
     final generation = ++_generation;
     final sessionToken = _sessionToken;
@@ -208,6 +212,32 @@ class _StopsSectionState extends ConsumerState<StopsSection> {
         _feedbackIsError = true;
       });
     }
+  }
+
+  Future<void> _retrySearch() async {
+    if (_searching) return;
+    final query = _search.text.trim();
+    if (query.length < 3) return;
+    _debounce?.cancel();
+    final generation = ++_generation;
+    setState(() {
+      _feedback = null;
+      _feedbackIsError = false;
+      _searching = true;
+      _predictions = const [];
+    });
+    await _loadPredictions(query, generation);
+  }
+
+  void _revealResults() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || _resultsKey.currentContext == null) return;
+      Scrollable.ensureVisible(
+        _resultsKey.currentContext!,
+        alignment: 0.2,
+        duration: const Duration(milliseconds: 180),
+      );
+    });
   }
 
   void _addStop(RideLocation location) {
@@ -369,6 +399,7 @@ class _StopsSectionState extends ConsumerState<StopsSection> {
         if (_predictions.isNotEmpty) ...[
           const SizedBox(height: AppSpacing.sm),
           Card(
+            key: _resultsKey,
             margin: EdgeInsets.zero,
             clipBehavior: Clip.antiAlias,
             child: Column(
@@ -397,6 +428,13 @@ class _StopsSectionState extends ConsumerState<StopsSection> {
                 ? TextStyle(color: theme.colorScheme.error)
                 : theme.textTheme.bodySmall,
           ),
+          if (_feedbackIsError)
+            TextButton.icon(
+              key: const ValueKey('stop-search-retry'),
+              onPressed: _searching ? null : _retrySearch,
+              icon: const Icon(Icons.refresh_rounded),
+              label: const Text('Try search again'),
+            ),
         ],
       ],
     );
@@ -424,22 +462,38 @@ class _StopCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return Card(
+    final scheme = theme.colorScheme;
+    return Container(
       margin: const EdgeInsets.only(bottom: AppSpacing.sm),
+      decoration: BoxDecoration(
+        color: scheme.surfaceContainerLow,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: scheme.outline),
+      ),
       child: Padding(
-        padding: const EdgeInsets.all(AppSpacing.md),
+        padding: const EdgeInsets.all(AppSpacing.sm),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
+              crossAxisAlignment: CrossAxisAlignment.center,
               children: [
-                CircleAvatar(
-                  radius: 14,
+                Container(
+                  width: 28,
+                  height: 28,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: scheme.primaryContainer,
+                    shape: BoxShape.circle,
+                    border: Border.all(color: scheme.primary, width: 1.4),
+                  ),
                   child: Text(
                     '${index + 1}',
-                    style: theme.textTheme.labelLarge,
+                    style: theme.textTheme.labelMedium?.copyWith(
+                      color: scheme.primary,
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
                 ),
                 const SizedBox(width: AppSpacing.sm),
@@ -448,9 +502,19 @@ class _StopCard extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Text(stop.label, style: theme.textTheme.titleSmall),
-                      const SizedBox(height: AppSpacing.xxs),
-                      Text(stop.address, style: theme.textTheme.bodySmall),
+                      Text(
+                        stop.label,
+                        style: theme.textTheme.titleSmall?.copyWith(
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        stop.address,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: scheme.onSurfaceVariant,
+                        ),
+                      ),
                     ],
                   ),
                 ),
@@ -458,7 +522,11 @@ class _StopCard extends StatelessWidget {
                   key: ValueKey('stop-remove-$index'),
                   tooltip: 'Remove stop ${stop.label}',
                   onPressed: onRemove,
-                  icon: const Icon(Icons.delete_outline_rounded),
+                  icon: Icon(
+                    Icons.close_rounded,
+                    size: 18,
+                    color: scheme.error,
+                  ),
                 ),
               ],
             ),
@@ -476,7 +544,7 @@ class _StopCard extends StatelessWidget {
                       onPressed: onMoveUp,
                       icon: const Icon(
                         Icons.arrow_upward_rounded,
-                        size: 18,
+                        size: 16,
                       ),
                       label: const Text('Move up'),
                     ),
@@ -486,7 +554,7 @@ class _StopCard extends StatelessWidget {
                       onPressed: onMoveDown,
                       icon: const Icon(
                         Icons.arrow_downward_rounded,
-                        size: 18,
+                        size: 16,
                       ),
                       label: const Text('Move down'),
                     ),

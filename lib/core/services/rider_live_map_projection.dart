@@ -60,12 +60,10 @@ class RiderLiveMapProjection {
         );
 
   RiderLiveMapProjection._({
-    required DateTime Function() clock,
-    required Duration freshnessWindow,
+    required this.clock,
+    required this.freshnessWindow,
     required bool testMode,
-  })  : _clock = clock,
-        _testMode = testMode,
-        freshnessWindow = freshnessWindow {
+  }) : _testMode = testMode {
     if (freshnessWindow <= Duration.zero) {
       throw ArgumentError.value(
         freshnessWindow,
@@ -75,7 +73,7 @@ class RiderLiveMapProjection {
     }
   }
 
-  final DateTime Function() _clock;
+  final DateTime Function() clock;
   final bool _testMode;
   final Duration freshnessWindow;
   RiderLiveMapTestAuthorizationSource? _source;
@@ -141,7 +139,7 @@ class RiderLiveMapProjection {
     final previousSequence = _state.locationSequence;
     final previousRecordedAt = _state.locationRecordedAt;
     final connectionStatus = _state.connectionStatus;
-    final now = _clock().toUtc();
+    final now = clock().toUtc();
     if (!_matchesTrip(sample.tripId, trip.tripId) ||
         !_hasValidCoordinates(sample.point) ||
         sample.recordedAt.isAfter(now) ||
@@ -214,7 +212,7 @@ class RiderLiveMapProjection {
         _gpsAvailable &&
         !_awaitingFixAfterReconnect &&
         point != null &&
-        _isFresh(recordedAt!, _clock().toUtc());
+        _isFresh(recordedAt!, clock().toUtc());
     _state = RiderLiveMapState._authorized(
       lease: _renewLease(),
       locationStatus: point == null
@@ -351,7 +349,7 @@ class RiderLiveMapProjection {
     final fresh = connectionStatus == RiderLiveMapConnectionStatus.online &&
         _gpsAvailable &&
         !_awaitingFixAfterReconnect &&
-        _isFresh(recordedAt, _clock().toUtc());
+        _isFresh(recordedAt, clock().toUtc());
     final nextStatus = fresh
         ? RiderLiveMapLocationStatus.fresh
         : RiderLiveMapLocationStatus.stale;
@@ -408,7 +406,7 @@ class RiderLiveMapProjection {
     _lease?.invalidate();
     final lease = _RiderLiveMapDisplayLease(
       isAuthorized: _refreshCurrentEvidence,
-      clock: _clock,
+      clock: clock,
       freshnessWindow: freshnessWindow,
     );
     _lease = lease;

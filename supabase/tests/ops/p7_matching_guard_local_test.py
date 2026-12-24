@@ -19,7 +19,7 @@ AUTH = "select set_config('request.jwt.claims','" + json.dumps(dict(sub=RIDER, r
 
 def budget_race(container: str, base: str, rollback: bool) -> None:
     db = r06.clone(container, base)
-    r06.sql(container, db, "create table auth.sessions(id uuid primary key,user_id uuid not null,not_after timestamptz);")
+    r06.sql(container, db, "create table if not exists auth.sessions(id uuid primary key,user_id uuid not null,not_after timestamptz);")
     r06.sql(container, db, f"insert into auth.users(id,email,raw_user_meta_data) values ('{RIDER}','race@example.test','{{}}'); insert into auth.sessions values ('{SESSION}','{RIDER}',null); insert into private.rider_matching_request_budget values ('{RIDER}',clock_timestamp()+interval '2 minutes',29);")
     tag = 'matching_guard_' + uuid.uuid4().hex[:8]
     one = r06.session(container, db, tag+'_one'); two = None
@@ -48,7 +48,7 @@ def main() -> None:
     r06.build_database(container)  # independent full lexical replay
     # GoTrue owns auth.sessions; the migration replay intentionally does not create it.
     db = r06.clone(container, base)
-    r06.sql(container, db, "create table auth.sessions(id uuid primary key,user_id uuid not null,not_after timestamptz);")
+    r06.sql(container, db, "create table if not exists auth.sessions(id uuid primary key,user_id uuid not null,not_after timestamptz);")
     r06.tap(container, db, ROOT / "supabase/tests/database/20261111095411_rider_matching_request_guard.test.sql")
     budget_race(container, base, False)
     budget_race(container, base, True)

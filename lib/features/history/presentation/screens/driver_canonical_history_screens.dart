@@ -1,12 +1,20 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:ridex/core/models/payment_method.dart';
+
+import 'package:ridex/features/driver_finance/driver_finance_providers.dart';
+import 'package:ridex/features/driver_finance/driver_finance_widgets.dart';
+import 'package:ridex/features/history/data/driver_cash_records.dart';
+import 'package:ridex/features/rider_home/presentation/widgets/heritage_home_tokens.dart';
 import 'package:ridex/core/models/driver_trip_completion.dart';
 import 'package:ridex/core/models/ride_role.dart';
 import 'package:ridex/core/providers/session_providers.dart';
 import 'package:ridex/features/history/data/driver_trip_history_contract.dart';
 import 'package:ridex/features/history/history_page_size.dart';
 import 'package:ridex/features/history/presentation/providers/driver_trip_history_provider.dart';
+
+enum _HistoryFilter { all, completed, cancelled }
 
 class DriverCanonicalHistoryScreen extends ConsumerStatefulWidget {
   const DriverCanonicalHistoryScreen({super.key});
@@ -25,6 +33,7 @@ class _DriverCanonicalHistoryScreenState
   bool _loading = false;
   bool _loaded = false;
   bool _failed = false;
+  _HistoryFilter _filter = _HistoryFilter.all;
 
   @override
   void initState() {
@@ -76,7 +85,9 @@ class _DriverCanonicalHistoryScreenState
       );
       if (!mounted ||
           generation != _generation ||
-          !identical(ref.read(sessionControllerProvider), owner)) {
+          (!identical(ref.read(sessionControllerProvider), owner) ||
+              !identical(
+                  ref.read(driverTripHistoryRepositoryProvider), repository))) {
         return;
       }
       final seen = _trips.map((trip) => trip.tripId).toSet();
@@ -108,7 +119,9 @@ class _DriverCanonicalHistoryScreenState
     } on Object {
       if (!mounted ||
           generation != _generation ||
-          !identical(ref.read(sessionControllerProvider), owner)) {
+          (!identical(ref.read(sessionControllerProvider), owner) ||
+              !identical(
+                  ref.read(driverTripHistoryRepositoryProvider), repository))) {
         return;
       }
       setState(() {
@@ -146,58 +159,125 @@ class _DriverCanonicalHistoryScreenState
     });
 
     if (owner.role != RideRole.driver || owner.user?.isBlocked != false) {
-      return const _DriverHistoryShell(
-        child: Center(child: Text('Sign in as the owning Driver to continue.')),
+      return _DriverHistoryShell(
+        child: Center(
+            child: Text(driverText(
+                context,
+                'Sign in as the owning Driver to continue.',
+                'سجّل الدخول بالحساب السائق لعرض الرحلات.'))),
       );
     }
     if (repository == null) {
-      return const _DriverHistoryShell(
-        child: Center(child: Text('Trip history could not be verified.')),
+      return _DriverHistoryShell(
+        child: Center(
+            child: Text(driverText(
+                context,
+                'Trip history could not be verified.',
+                'تعذر التحقق من سجل الرحلات.'))),
       );
     }
     if (_owner != null && !identical(_owner, owner)) {
-      return const _DriverHistoryShell(
-        child: Center(child: Text('Refreshing Driver history.')),
+      return _DriverHistoryShell(
+        child: Center(
+            child: Text(driverText(context, 'Refreshing Driver history.',
+                'جارٍ تحديث سجل السائق.'))),
       );
     }
+    final filtered = _trips
+        .where((trip) => switch (_filter) {
+              _HistoryFilter.all => true,
+              _HistoryFilter.completed =>
+                trip.status == DriverTripLifecycleStatus.completed,
+              _HistoryFilter.cancelled => switch (trip.status) {
+                  DriverTripLifecycleStatus.cancelledByRider ||
+                  DriverTripLifecycleStatus.cancelledByDriver ||
+                  DriverTripLifecycleStatus.cancelledByAdmin =>
+                    true,
+                  _ => false,
+                },
+            })
+        .toList(growable: false);
+    String filterLabel(_HistoryFilter filter) => switch (filter) {
+          _HistoryFilter.all => driverText(context, 'All', 'الكل'),
+          _HistoryFilter.completed =>
+            driverText(context, 'Completed', 'مكتملة'),
+          _HistoryFilter.cancelled => driverText(context, 'Cancelled', 'ملغاة'),
+        };
     return _DriverHistoryShell(
-      child: !_loaded
-          ? const Center(child: CircularProgressIndicator())
-          : _failed && _trips.isEmpty
-              ? _RetryMessage(
-                  message: 'Driver trips could not be verified.',
-                  onRetry: _loading ? null : () => _load(reset: true),
-                )
-              : _trips.isEmpty
-                  ? const Center(child: Text('No trips found.'))
-                  : ListView.builder(
-                      itemCount:
-                          _trips.length + (_cursor != null || _failed ? 1 : 0),
-                      itemBuilder: (context, index) {
-                        if (index == _trips.length) {
-                          return Center(
-                            child: TextButton(
-                              onPressed:
-                                  _loading ? null : () => _load(reset: false),
-                              child: Text(_failed ? 'Retry' : 'Load more'),
-                            ),
-                          );
-                        }
-                        final trip = _trips[index];
-                        return ListTile(
-                          key: ValueKey('driver-history-${trip.tripId}'),
-                          title: Text(_statusLabel(trip.status)),
-                          subtitle: Text(
-                            '${trip.pickup.displayValue} → '
-                            '${trip.destination.displayValue}',
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                          trailing: Text(_dateLabel(trip.createdAt)),
-                          onTap: () => context.push('/history/${trip.tripId}'),
-                        );
-                      },
-                    ),
+      child: ListView.builder(
+        padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
+        itemCount: filtered.length + 2,
+        itemBuilder: (context, index) {
+          if (index == 0) {
+            return Padding(
+              padding: const EdgeInsets.only(bottom: 16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(driverText(
+                      context, 'Your driving history.', 'سجل رحلاتك كسائق.')),
+                  const SizedBox(height: 12),
+                  Wrap(
+                    spacing: 8,
+                    children: [
+                      for (final filter in _HistoryFilter.values)
+                        ChoiceChip(
+                          label: Text(filterLabel(filter)),
+                          selected: _filter == filter,
+                          onSelected: (_) => setState(() => _filter = filter),
+                        ),
+                    ],
+                  ),
+                ],
+              ),
+            );
+          }
+          if (index == filtered.length + 1) {
+            return Column(
+              children: [
+                if (_loading || !_loaded) const LinearProgressIndicator(),
+                if (_failed)
+                  Text(driverText(
+                      context,
+                      'Driver trips could not be verified.',
+                      'تعذر التحقق من رحلات السائق.')),
+                if (_loaded && !_loading && !_failed && filtered.isEmpty)
+                  Text(_cursor == null
+                      ? driverText(context, 'No trips found.', 'لا توجد رحلات.')
+                      : driverText(
+                          context,
+                          'No matching trips on loaded pages.',
+                          'لا توجد رحلات مطابقة في الصفحات المحملة.')),
+                if (_cursor != null || _failed)
+                  TextButton(
+                    onPressed:
+                        _loading ? null : () => _load(reset: _trips.isEmpty),
+                    child: Text(_failed
+                        ? driverText(context, 'Retry', 'إعادة المحاولة')
+                        : driverText(context, 'Load more', 'تحميل المزيد')),
+                  ),
+              ],
+            );
+          }
+          final trip = filtered[index - 1];
+          final date = _jordan(trip.createdAt);
+          final previous =
+              index > 1 ? _jordan(filtered[index - 2].createdAt) : null;
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (previous == null || !DateUtils.isSameDay(date, previous))
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8, top: 8),
+                  child: Text(
+                      MaterialLocalizations.of(context).formatShortDate(date)),
+                ),
+              _DriverHistoryCard(
+                  key: ValueKey('driver-history-${trip.tripId}'), trip: trip),
+            ],
+          );
+        },
+      ),
     );
   }
 }
@@ -233,7 +313,14 @@ class _DriverCanonicalTripDetailsScreenState
     super.dispose();
   }
 
+  @override
+  void didUpdateWidget(covariant DriverCanonicalTripDetailsScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.tripId != widget.tripId) _clearForNewOwner();
+  }
+
   Future<void> _load() async {
+    final id = widget.tripId;
     final owner = ref.read(sessionControllerProvider);
     final repository = ref.read(driverTripHistoryRepositoryProvider);
     final generation = ++_generation;
@@ -244,23 +331,28 @@ class _DriverCanonicalTripDetailsScreenState
       _failed = false;
     });
     try {
-      final trip = repository == null
-          ? null
-          : await repository.readExactTrip(widget.tripId);
+      final trip =
+          repository == null ? null : await repository.readExactTrip(id);
       if (!mounted ||
           generation != _generation ||
-          !identical(ref.read(sessionControllerProvider), owner)) {
+          (!identical(ref.read(sessionControllerProvider), owner) ||
+              !identical(
+                  ref.read(driverTripHistoryRepositoryProvider), repository))) {
         return;
       }
       setState(() {
-        _trip = trip;
+        _trip = trip?.tripId == id && trip?.driverId == owner.user?.id
+            ? trip
+            : null;
         _loading = false;
-        _failed = trip == null;
+        _failed = _trip == null;
       });
     } on Object {
       if (!mounted ||
           generation != _generation ||
-          !identical(ref.read(sessionControllerProvider), owner)) {
+          (!identical(ref.read(sessionControllerProvider), owner) ||
+              !identical(
+                  ref.read(driverTripHistoryRepositoryProvider), repository))) {
         return;
       }
       setState(() {
@@ -286,7 +378,7 @@ class _DriverCanonicalTripDetailsScreenState
   @override
   Widget build(BuildContext context) {
     final owner = ref.watch(sessionControllerProvider);
-    final repository = ref.watch(driverTripHistoryRepositoryProvider);
+    ref.watch(driverTripHistoryRepositoryProvider);
     ref.listen(sessionControllerProvider, (previous, next) {
       if (!identical(previous, next)) _clearForNewOwner();
     });
@@ -296,27 +388,35 @@ class _DriverCanonicalTripDetailsScreenState
 
     if (owner.role != RideRole.driver || owner.user?.isBlocked != false) {
       return _DriverHistoryShell(
-        title: 'Trip details',
+        title: driverText(context, 'Trip details', 'تفاصيل الرحلة'),
         backToHistory: true,
-        child: const Center(child: Text('Trip access could not be verified.')),
+        child: Center(
+            child: Text(driverText(
+                context,
+                'Trip access could not be verified.',
+                'تعذر التحقق من صلاحية عرض الرحلة.'))),
       );
     }
     if (_owner != null && !identical(_owner, owner)) {
-      return const _DriverHistoryShell(
-        title: 'Trip details',
+      return _DriverHistoryShell(
+        title: driverText(context, 'Trip details', 'تفاصيل الرحلة'),
         backToHistory: true,
-        child: Center(child: Text('Refreshing Trip details.')),
+        child: Center(
+            child: Text(driverText(context, 'Refreshing Trip details.',
+                'جارٍ تحديث تفاصيل الرحلة.'))),
       );
     }
     return _DriverHistoryShell(
-      title: 'Trip details',
+      title: driverText(context, 'Trip details', 'تفاصيل الرحلة'),
       backToHistory: true,
       child: _loading
           ? const Center(child: CircularProgressIndicator())
           : _failed || _trip == null
               ? _RetryMessage(
-                  message:
+                  message: driverText(
+                      context,
                       'Trip details could not be verified for this account.',
+                      'تعذر التحقق من تفاصيل الرحلة لهذا الحساب.'),
                   onRetry: _loading ? null : _load,
                 )
               : _DriverTripDetailContent(trip: _trip!),
@@ -324,53 +424,121 @@ class _DriverCanonicalTripDetailsScreenState
   }
 }
 
-class _DriverTripDetailContent extends StatelessWidget {
+class _DriverTripDetailContent extends ConsumerWidget {
   const _DriverTripDetailContent({required this.trip});
   final DriverTripHistoryTrip trip;
 
   @override
-  Widget build(BuildContext context) => ListView(
-        padding: const EdgeInsets.all(24),
-        children: [
-          Text('Trip ID: ${trip.tripId}'),
-          Text('Trip status: ${_statusLabel(trip.status)}'),
-          const SizedBox(height: 12),
-          Text('Created: ${_dateLabel(trip.createdAt)}'),
-          const SizedBox(height: 24),
-          const Text('Pickup'),
-          SelectableText(trip.pickup.displayValue),
-          if (trip.stops.isNotEmpty) ...[
-            const SizedBox(height: 24),
-            const Text('Stops'),
-            for (final stop in trip.stops) ...[
-              const SizedBox(height: 8),
-              Text('Stop ${stop.sequence}'),
-              SelectableText(stop.location.displayValue),
-            ],
+  Widget build(BuildContext context, WidgetRef ref) {
+    final receipt = trip.status == DriverTripLifecycleStatus.completed
+        ? ref.watch(driverCashReceiptProvider(trip.tripId))
+        : null;
+    final evidence = receipt?.isLoading == false ? receipt?.valueOrNull : null;
+    return ListView(
+      padding: const EdgeInsets.all(20),
+      children: [
+        DriverFinanceCard(
+            child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+                '${driverText(context, 'Trip status', 'حالة الرحلة')}: ${driverTripStatus(context, trip.status)}'),
+            Text(_dateLabel(trip.createdAt)),
+            if (trip.paymentMethod case final method?)
+              Text(
+                'Payment method: ${method == PaymentMethod.cash ? 'Cash' : 'Card'}',
+              ),
+            if (trip.paymentMethod == PaymentMethod.cash)
+              Text(
+                'Cash settlement and receipt details are unavailable to Drivers.',
+              ),
+            if (trip.lockedFareFils != null)
+              Text(
+                'Locked Trip fare: ${driverCashLabel(context, trip.lockedFareFils!)}',
+              ),
+            if (trip.currentFareFils != null)
+              Text(
+                'Final Trip fare: ${driverCashLabel(context, trip.currentFareFils!)}',
+              ),
+            if (trip.cashFareFils != null)
+              Text(driverText(
+                context,
+                'Trip fare is not a Driver payout.',
+                'أجرة الرحلة ليست مستحقات السائق.',
+              )),
+            const SizedBox(height: 12),
+            Text(driverText(context, 'Pickup', 'نقطة الانطلاق')),
+            SelectableText(trip.pickup.displayValue),
+            for (final stop in trip.stops)
+              ListTile(
+                title: Text(
+                    '${driverText(context, 'Stop', 'محطة')} ${stop.sequence}'),
+                subtitle: Text(stop.location.displayValue),
+              ),
+            const SizedBox(height: 12),
+            Text(driverText(context, 'Destination', 'الوجهة')),
+            SelectableText(trip.destination.displayValue),
           ],
-          const SizedBox(height: 24),
-          const Text('Destination'),
-          SelectableText(trip.destination.displayValue),
-        ],
-      );
+        )),
+        TextButton(
+          onPressed: () => context.push(Uri(
+              path: '/driver/support',
+              queryParameters: {'trip': trip.tripId}).toString()),
+          child: Text(driverText(context, 'Get help with this ride',
+              'احصل على مساعدة بشأن هذه الرحلة')),
+        ),
+        if (receipt != null)
+          DriverFinanceCard(
+              child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (receipt.isLoading)
+                const LinearProgressIndicator()
+              else if (evidence != null) ...[
+                Text(driverText(context, 'Verified receipt', 'الإيصال المؤكد')),
+                SelectableText(evidence.number),
+                Text(driverCashLabel(context, evidence.amountFils)),
+              ] else
+                Text(driverText(
+                    context,
+                    'Cash receipt unavailable or unverified',
+                    'الإيصال النقدي غير متاح أو غير مؤكد')),
+              TextButton(
+                onPressed: receipt.isLoading
+                    ? null
+                    : () =>
+                        ref.invalidate(driverCashReceiptProvider(trip.tripId)),
+                child: Text(
+                    driverText(context, 'Check receipt', 'تحقق من الإيصال')),
+              ),
+            ],
+          )),
+      ],
+    );
+  }
 }
 
 class _DriverHistoryShell extends StatelessWidget {
   const _DriverHistoryShell({
     required this.child,
-    this.title = 'Trip history',
+    this.title,
     this.backToHistory = false,
   });
   final Widget child;
-  final String title;
+  final String? title;
   final bool backToHistory;
 
   @override
   Widget build(BuildContext context) => Scaffold(
+        backgroundColor: HeritageHomePalette.of(context).bg,
+        bottomNavigationBar:
+            backToHistory ? null : const DriverFinanceNavigation(index: 2),
         appBar: AppBar(
-          title: Text(title),
+          title: Text(title ?? driverText(context, 'Activity', 'النشاط')),
           leading: IconButton(
-            tooltip: backToHistory ? 'Trip history' : 'Driver home',
+            tooltip: backToHistory
+                ? driverText(context, 'Trip history', 'سجل الرحلات')
+                : driverText(context, 'Driver home', 'صفحة السائق'),
             icon: const Icon(Icons.arrow_back),
             onPressed: () =>
                 context.go(backToHistory ? '/history' : '/driver/home'),
@@ -392,26 +560,76 @@ class _RetryMessage extends StatelessWidget {
           children: [
             Text(message, textAlign: TextAlign.center),
             if (onRetry != null)
-              TextButton(onPressed: onRetry, child: const Text('Retry')),
+              TextButton(
+                  onPressed: onRetry,
+                  child: Text(driverText(context, 'Retry', 'إعادة المحاولة'))),
           ],
         ),
       );
 }
 
-String _statusLabel(DriverTripLifecycleStatus status) => switch (status) {
-      DriverTripLifecycleStatus.accepted => 'Accepted',
-      DriverTripLifecycleStatus.driverArriving => 'Driver arriving',
-      DriverTripLifecycleStatus.driverArrived => 'Driver arrived',
-      DriverTripLifecycleStatus.inProgress => 'In progress',
-      DriverTripLifecycleStatus.completed => 'Completed',
-      DriverTripLifecycleStatus.cancelledByRider => 'Cancelled by Rider',
-      DriverTripLifecycleStatus.cancelledByDriver => 'Cancelled by Driver',
-      DriverTripLifecycleStatus.cancelledByAdmin => 'Cancelled by Admin',
-      DriverTripLifecycleStatus.failed => 'Failed',
-    };
+class _DriverHistoryCard extends ConsumerWidget {
+  const _DriverHistoryCard({required this.trip, super.key});
+  final DriverTripHistoryTrip trip;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final receipt = trip.status == DriverTripLifecycleStatus.completed
+        ? ref.watch(driverCashReceiptProvider(trip.tripId))
+        : null;
+    final evidence = receipt?.isLoading == false ? receipt?.valueOrNull : null;
+    final palette = HeritageHomePalette.of(context);
+    return DriverFinanceCard(
+      onTap: () => context.push('/history/${trip.tripId}'),
+      child: Row(
+        children: [
+          CircleAvatar(
+              backgroundColor: palette.chipBg,
+              foregroundColor: palette.iris,
+              child: const Icon(Icons.directions_car_outlined)),
+          const SizedBox(width: 12),
+          Expanded(
+              child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(trip.destination.displayValue,
+                  maxLines: 2, overflow: TextOverflow.ellipsis),
+              Text(trip.pickup.displayValue,
+                  maxLines: 1, overflow: TextOverflow.ellipsis),
+              Text(driverTripStatus(context, trip.status),
+                  style: TextStyle(
+                    color: trip.status == DriverTripLifecycleStatus.completed
+                        ? palette.aqua
+                        : palette.secondary,
+                  )),
+              if (trip.paymentMethod case final method?)
+                Text(method == PaymentMethod.cash ? 'Cash' : 'Card'),
+            ],
+          )),
+          const SizedBox(width: 8),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              if (trip.cashFareFils case final fare?)
+                Text('Trip fare: ${driverCashLabel(context, fare)}'),
+              Text(evidence == null
+                  ? '—'
+                  : driverCashLabel(context, evidence.amountFils)),
+              Text(MaterialLocalizations.of(context).formatTimeOfDay(
+                  TimeOfDay.fromDateTime(_jordan(trip.createdAt)))),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+DateTime _jordan(DateTime date) =>
+    date.toUtc().add(DriverEarningsWindow.jordanOffset);
 
 String _dateLabel(DateTime date) {
-  final local = date.toLocal();
+  final local = _jordan(date);
   final month = local.month.toString().padLeft(2, '0');
   final day = local.day.toString().padLeft(2, '0');
   return '${local.year}-$month-$day';

@@ -25,6 +25,7 @@ class PendingFareLock extends Equatable {
     required this.riderId,
     required this.status,
     required this.createdAt,
+    this.displayedPreviewFareFils,
   }) {
     if (bookingRequestId.trim().isEmpty) {
       throw ArgumentError.value(
@@ -67,6 +68,10 @@ class PendingFareLock extends Equatable {
   final PendingLockRecoveryStatus status;
   final DateTime createdAt;
 
+  /// The fare shown before the authoritative lock request. This is diagnostic
+  /// and user-confirmation context only; it is never used to price a booking.
+  final int? displayedPreviewFareFils;
+
   Map<String, dynamic> toJson() => {
         'booking_request_id': bookingRequestId,
         'expected_booking_version': expectedBookingVersion,
@@ -75,6 +80,8 @@ class PendingFareLock extends Equatable {
         'rider_id': riderId,
         'status': status.name,
         'created_at': createdAt.toUtc().toIso8601String(),
+        if (displayedPreviewFareFils != null)
+          'displayed_preview_fare_fils': displayedPreviewFareFils,
       };
 
   factory PendingFareLock.fromJson(Map<String, dynamic> json) {
@@ -100,6 +107,10 @@ class PendingFareLock extends Equatable {
       final bookingVersion = json['expected_booking_version'];
       final quoteVersion = json['expected_quote_version'];
       if (bookingVersion is! int || quoteVersion is! int) return null;
+      final previewFare = json['displayed_preview_fare_fils'];
+      if (previewFare != null && (previewFare is! int || previewFare < 0)) {
+        return null;
+      }
       return PendingFareLock(
         bookingRequestId: json['booking_request_id'] as String,
         expectedBookingVersion: bookingVersion,
@@ -108,6 +119,7 @@ class PendingFareLock extends Equatable {
         riderId: json['rider_id'] as String,
         status: PendingLockRecoveryStatus.uncertain,
         createdAt: createdAt,
+        displayedPreviewFareFils: previewFare as int?,
       );
     } on ArgumentError {
       return null;
@@ -125,6 +137,7 @@ class PendingFareLock extends Equatable {
         riderId,
         status,
         createdAt,
+        displayedPreviewFareFils,
       ];
 
   /// Identity tuple for exclusive pending-command ownership (Slice 1).

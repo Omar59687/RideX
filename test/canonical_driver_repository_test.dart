@@ -106,6 +106,86 @@ void main() {
         CanonicalDriverOutcome.stale);
     expect(port.calls, isEmpty);
   });
+  test(
+      'Driver stop progression reads ordered canonical state and dispatches once',
+      () async {
+    final stops = [
+      {
+        'sequence': 2,
+        'label': 'Second',
+        'location': {'latitude': 31.97, 'longitude': 35.93},
+        'reached_at': null,
+        'reached_by': null
+      },
+      {
+        'sequence': 1,
+        'label': 'First',
+        'location': {'latitude': 31.96, 'longitude': 35.92},
+        'reached_at': null,
+        'reached_by': null
+      },
+      {
+        'sequence': 3,
+        'label': 'Third',
+        'location': {'latitude': 31.98, 'longitude': 35.94},
+        'reached_at': null,
+        'reached_by': null
+      },
+    ];
+    port.trip = {...f.tripRow(), 'status': 'inProgress', 'trip_stops': stops};
+    final canonical = (await repository.readTrip(f.tripId)).trip!;
+    expect(canonical.stops.map((stop) => stop.sequence), [1, 2, 3]);
+    final result = await repository.reachTripStop(canonical, 2, 'stop-key');
+    expect(result.outcome, CanonicalDriverOutcome.rejected);
+    expect(port.calls, isEmpty);
+  });
+  test('lost stop response reconciles reached evidence without replay',
+      () async {
+    final stops = [
+      {
+        'sequence': 1,
+        'label': 'First',
+        'location': {'latitude': 31.96, 'longitude': 35.92},
+        'reached_at': null,
+        'reached_by': null
+      },
+      {
+        'sequence': 2,
+        'label': 'Second',
+        'location': {'latitude': 31.97, 'longitude': 35.93},
+        'reached_at': null,
+        'reached_by': null
+      },
+      {
+        'sequence': 3,
+        'label': 'Third',
+        'location': {'latitude': 31.98, 'longitude': 35.94},
+        'reached_at': null,
+        'reached_by': null
+      },
+    ];
+    port.trip = {...f.tripRow(), 'status': 'inProgress', 'trip_stops': stops};
+    final canonical = (await repository.readTrip(f.tripId)).trip!;
+    port.onCommand = (_) async {
+      port.trip = {
+        ...port.trip!,
+        'version': 2,
+        'trip_stops': [
+          {
+            ...stops[0],
+            'reached_at': f.now.toIso8601String(),
+            'reached_by': f.driverId
+          },
+          stops[1],
+          stops[2],
+        ],
+      };
+      throw StateError('response lost');
+    };
+    final result = await repository.reachTripStop(canonical, 1, 'stop-key');
+    expect(result.trip!.stops.first.reached, isTrue);
+    expect(port.calls.where((call) => call.$1 == 'stop-1'), hasLength(1));
+  });
   test('Trip version regression latches stale', () async {
     port.trip = {...f.tripRow(), 'version': 3, 'status': 'driverArrived'};
     expect((await repository.readTrip(f.tripId)).outcome,
@@ -276,12 +356,27 @@ void main() {
     expect(result.trip!.id, f.tripId);
     expect(port.calls, hasLength(1));
   });
+  test('recovery pins the verified Trip and rejects a substituted identity',
+      () async {
+    final offer = await observed();
+    port.onCommand = (_) async {
+      port.accept();
+      return null;
+    };
+    expect((await accept(offer)).trip?.id, f.tripId);
+    port.trip = {...f.tripRow(), 'id': f.otherId};
+    expect(
+        (await repository.reconcile()).outcome, CanonicalDriverOutcome.unknown);
+    expect(port.reads.where((r) => r == 'booking-trip'), hasLength(1));
+    expect(port.calls, hasLength(1));
+  });
   test('RPC accepted payload alone never proves assignment', () async {
     final offer = await observed();
     port.onCommand = (_) async => {'trip_id': f.tripId, 'status': 'accepted'};
     expect((await accept(offer)).outcome, CanonicalDriverOutcome.unknown);
   });
-  test('post-dispatch expiry does not prove rejection', () async {
+  test('only canonical terminal expiry resolves an uncertain dispatch',
+      () async {
     final offer = await observed();
     port.onCommand = (_) async {
       clock = offer.expiresAt;
@@ -290,7 +385,7 @@ void main() {
     expect((await accept(offer)).outcome, CanonicalDriverOutcome.unknown);
     port.offer = {...port.offer!, 'status': 'expired', 'version': 2};
     expect(
-        (await repository.reconcile()).outcome, CanonicalDriverOutcome.unknown);
+        (await repository.reconcile()).outcome, CanonicalDriverOutcome.expired);
     expect(port.calls, hasLength(1));
   });
   test('filtered/missing row cannot prove rejection', () async {

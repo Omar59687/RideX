@@ -34,11 +34,24 @@ class EnvConfig {
       String.fromEnvironment('SUPABASE_PUBLISHABLE_KEY', defaultValue: '');
   static const googleMapsEnabled =
       bool.fromEnvironment('GOOGLE_MAPS_ENABLED', defaultValue: false);
+  static const googleMapsApiKey =
+      String.fromEnvironment('GOOGLE_MAPS_API_KEY', defaultValue: '');
 
   static bool get hasBackendConfig =>
       supabaseUrl.trim().isNotEmpty && supabasePublishableKey.trim().isNotEmpty;
 
-  static bool get hasMapsConfig => googleMapsEnabled;
+  static bool get hasMapsConfig =>
+      googleMapsEnabled && _hasUsableMapsKey(googleMapsApiKey);
+
+  static bool _hasUsableMapsKey(String value) {
+    final key = value.trim().toLowerCase();
+    return key.isNotEmpty &&
+        !key.contains('replace_with') &&
+        !key.contains('replace-with') &&
+        !key.contains('your_key') &&
+        !key.contains('your-key') &&
+        !key.contains('placeholder');
+  }
 
   static SupabaseEnvironment? get supabaseEnvironment =>
       validateSupabaseEnvironment(

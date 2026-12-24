@@ -13,7 +13,8 @@ sealed class CanonicalDriverDeliverySignal {
 final class CanonicalDriverConnectionHint
     extends CanonicalDriverDeliverySignal {
   const CanonicalDriverConnectionHint(super.revision,
-      {required this.connected});
+      {required this.connected, this.removedOfferId});
+  final String? removedOfferId;
   final bool connected;
 }
 

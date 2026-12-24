@@ -10,7 +10,6 @@ import 'package:ridex/core/providers/repositories_providers.dart';
 import 'package:ridex/core/providers/route_providers.dart';
 import 'package:ridex/core/providers/session_providers.dart';
 import 'package:ridex/core/repositories/route_repository.dart';
-import 'package:ridex/core/widgets/app_button.dart';
 import 'package:ridex/features/booking/presentation/screens/vehicle_type_selection_screen.dart';
 
 void main() {
@@ -38,24 +37,21 @@ void main() {
     await tester.pump();
 
     expect(find.byKey(const ValueKey('route-loading')), findsOneWidget);
-    await tester.scrollUntilVisible(
-      find.byType(AppButton),
-      300,
-      scrollable: find.byType(Scrollable).first,
-    );
-    expect(_progressionButton(tester).onPressed, isNull);
+    expect(_progressionButton(tester).onTap, isNull);
 
     repository.complete();
     await tester.pump();
 
     expect(container.read(routeControllerProvider).status, RouteStatus.ready);
-    expect(_progressionButton(tester).onPressed, isNotNull);
+    expect(_progressionButton(tester).onTap, isNotNull);
   });
 }
 
-AppButton _progressionButton(WidgetTester tester) => tester.widget<AppButton>(
-      find.byType(AppButton),
-    );
+InkWell _progressionButton(WidgetTester tester) =>
+    tester.widget<InkWell>(find.descendant(
+      of: find.byKey(const ValueKey('confirm-vehicle-button')),
+      matching: find.byType(InkWell),
+    ));
 
 class _PendingRouteRepository implements RouteRepository {
   final _completer = Completer<RouteResult>();

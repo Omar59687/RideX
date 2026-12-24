@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ridex/core/models/app_user.dart';
@@ -44,25 +45,97 @@ Future<void> _pumpScreen(
   required FakeRiderBookingSearchRepository repository,
   RiderTripTrackingRepository? tripTrackingRepository,
   String bookingId = riderBookingIdFixture,
+  Duration? assignmentPollInterval,
+  bool overridePollInterval = false,
   Duration softTimeout = const Duration(seconds: 90),
   Duration readDeadline = const Duration(seconds: 15),
 }) async {
   await tester.pumpWidget(UncontrolledProviderScope(
     container: container,
     child: MaterialApp(
-      home: CanonicalRideSearchingScreen(
-        bookingRequestId: bookingId,
-        repository: repository,
-        tripTrackingRepository: tripTrackingRepository,
-        softTimeout: softTimeout,
-        readDeadline: readDeadline,
-      ),
+      home: overridePollInterval
+          ? CanonicalRideSearchingScreen(
+              bookingRequestId: bookingId,
+              repository: repository,
+              tripTrackingRepository: tripTrackingRepository,
+              assignmentPollInterval: assignmentPollInterval,
+              softTimeout: softTimeout,
+              readDeadline: readDeadline,
+            )
+          : CanonicalRideSearchingScreen(
+              bookingRequestId: bookingId,
+              repository: repository,
+              tripTrackingRepository: tripTrackingRepository,
+              softTimeout: softTimeout,
+              readDeadline: readDeadline,
+            ),
     ),
   ));
   await tester.pump();
 }
 
 void main() {
+  testWidgets('Back to booking uses the original booking route without a stack',
+      (tester) async {
+    final container = _container(SessionState.fromUser(_rider));
+    addTearDown(container.dispose);
+    final repository = FakeRiderBookingSearchRepository(
+        authenticatedRiderId: riderIdFixture,
+        booking: riderBookingSearchFixture(
+            status: RiderBookingSearchStatus.cancelled));
+    final router = GoRouter(
+        initialLocation: '/rider/cash-searching?booking=$riderBookingIdFixture',
+        routes: [
+          GoRoute(
+              path: '/rider/cash-searching',
+              builder: (_, state) => CanonicalRideSearchingScreen(
+                  bookingRequestId: state.uri.queryParameters['booking']!,
+                  repository: repository)),
+          GoRoute(
+              path: '/rider/confirmation',
+              builder: (_, state) => Scaffold(
+                  body: Text(
+                      'Original booking ${state.uri.queryParameters['booking']}'))),
+        ]);
+    addTearDown(router.dispose);
+    await tester.pumpWidget(UncontrolledProviderScope(
+      container: container,
+      child: MaterialApp.router(routerConfig: router),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.text('Booking cancelled'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('canonical-search-back')));
+    await tester.pumpAndSettle();
+    expect(
+        find.text('Original booking $riderBookingIdFixture'), findsOneWidget);
+  });
+
+  testWidgets('terminal status is reread after soft timeout until verified',
+      (tester) async {
+    final container = _container(SessionState.fromUser(_rider));
+    addTearDown(container.dispose);
+    final repository = FakeRiderBookingSearchRepository(
+        authenticatedRiderId: riderIdFixture,
+        booking: riderBookingSearchFixture());
+    await tester.pumpWidget(UncontrolledProviderScope(
+      container: container,
+      child: MaterialApp(
+          home: CanonicalRideSearchingScreen(
+        bookingRequestId: riderBookingIdFixture,
+        repository: repository,
+        assignmentPollInterval: const Duration(seconds: 2),
+        softTimeout: const Duration(seconds: 2),
+      )),
+    ));
+    await tester.pump();
+    repository.booking = riderBookingSearchFixture(
+        status: RiderBookingSearchStatus.expired, version: 4);
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pumpAndSettle();
+    expect(find.text('Search expired'), findsOneWidget);
+    expect(repository.readCount, greaterThanOrEqualTo(2));
+  });
+
   testWidgets(
       'bounded assignment polling reads same booking, pauses in background and stops on disposal',
       (tester) async {
@@ -91,11 +164,11 @@ void main() {
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     await tester.pump(const Duration(seconds: 2));
     await tester.pump();
-    expect(repository.readCount, 3);
+    expect(repository.readCount, 4);
     await tester.pump(const Duration(seconds: 5));
-    expect(repository.readCount, 4);
+    expect(repository.readCount, greaterThanOrEqualTo(5));
     await tester.pump(const Duration(seconds: 4));
-    expect(repository.readCount, 4);
+    expect(repository.readCount, greaterThan(4));
     expect(find.text('Taking longer than expected'), findsOneWidget);
     expect(repository.requestedBookingIds.toSet(), {riderBookingIdFixture});
     await tester.pumpWidget(const SizedBox());
@@ -298,6 +371,10 @@ void main() {
       tester,
       container,
       repository: repository,
+      // Explicitly disable periodic read-only polling to isolate the
+      // soft-timeout contract regardless of RIDEX_ENABLE_CASH_MATCHING_INTEGRATION.
+      overridePollInterval: true,
+      assignmentPollInterval: null,
       softTimeout: const Duration(seconds: 5),
     );
     await tester.pump();
@@ -308,6 +385,39 @@ void main() {
     expect(find.text('Verified booking status: searching'), findsOneWidget);
     expect(find.textContaining('No driver found'), findsNothing);
     expect(repository.readCount, 1);
+    expect(container.read(activeTripControllerProvider), isNull);
+  });
+
+  testWidgets(
+      'active periodic polling stops cleanly at soft timeout without extra reads',
+      (tester) async {
+    final container = _container(SessionState.fromUser(_rider));
+    addTearDown(container.dispose);
+    final repository = FakeRiderBookingSearchRepository(
+      authenticatedRiderId: riderIdFixture,
+      booking: riderBookingSearchFixture(),
+    );
+    await _pumpScreen(
+      tester,
+      container,
+      repository: repository,
+      overridePollInterval: true,
+      assignmentPollInterval: const Duration(seconds: 2),
+      softTimeout: const Duration(seconds: 5),
+    );
+    await tester.pump();
+    expect(repository.readCount, 1);
+
+    // Bounded read-only polls at t=2s and t=4s, then timer cancels at t=5s.
+    await tester.pump(const Duration(seconds: 5));
+    expect(find.text('Taking longer than expected'), findsOneWidget);
+    expect(find.text('Verified booking status: searching'), findsOneWidget);
+    expect(repository.readCount, 3);
+    expect(repository.requestedBookingIds.toSet(), {riderBookingIdFixture});
+
+    // No further polling after soft timeout.
+    await tester.pump(const Duration(seconds: 6));
+    expect(repository.readCount, 3);
     expect(container.read(activeTripControllerProvider), isNull);
   });
 

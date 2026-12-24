@@ -60,7 +60,6 @@ reset role;
 -- Trusted command is preparation only; this savepoint is local synthetic evidence.
 select ok(not has_function_privilege('authenticated','public.backend_prepare_card_command(uuid,uuid,uuid,integer,integer,text,text,text)','execute'),'Rider and Driver roles cannot call the command');
 -- Minimal isolated GoTrue session fixture; production table remains GoTrue-owned.
-create table if not exists auth.sessions (id uuid primary key, user_id uuid, not_after timestamptz);
 insert into auth.sessions(id,user_id,not_after) values
  ('55555555-5555-4555-8555-555555555555','a7020000-0000-0000-0000-000000000007',null),
  ('66666666-6666-4666-8666-666666666666','a7020000-0000-0000-0000-000000000007',now()-interval '1 second');
