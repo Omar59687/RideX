@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
+import 'package:ridex/app/config/env_config.dart';
 import 'package:ridex/l10n/generated/app_localizations.dart';
 import 'package:ridex/app/theme/app_theme.dart';
 import 'package:ridex/core/mocks/mock_data.dart';
@@ -251,9 +252,6 @@ void main() {
               BookingDraft(pickup: MockData.locations.first),
             ),
           ),
-          riderRecentDestinationsProvider.overrideWithValue(
-            MockData.locations.take(2).toList(),
-          ),
           savedPlacesControllerProvider
               .overrideWith(_LoadedEmptySavedPlacesController.new),
           mapConfigurationProvider.overrideWith((ref) async => false),
@@ -267,9 +265,14 @@ void main() {
     expect(find.text('الوجهات الأخيرة'), findsOneWidget);
     expect(find.text('من حولك'), findsOneWidget);
     expect(find.text('توسيع الخريطة'), findsOneWidget);
-    // Built-in demo locations display localized Arabic names.
-    expect(find.text('العبدلي مول'), findsOneWidget);
-    expect(find.text('الجامعة الهاشمية'), findsOneWidget);
+    if (EnvConfig.hasBackendConfig) {
+      expect(find.text('العبدلي مول'), findsNothing);
+      expect(find.text('الجامعة الهاشمية'), findsNothing);
+    } else {
+      expect(find.text('المنزل'), findsOneWidget);
+      expect(find.text('العمل'), findsOneWidget);
+      expect(find.text('مطار الملكة علياء'), findsOneWidget);
+    }
     expect(tester.takeException(), isNull);
   });
 

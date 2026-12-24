@@ -6,7 +6,6 @@ import 'package:go_router/go_router.dart';
 import 'package:ridex/app/theme/app_theme.dart';
 import 'package:ridex/core/mocks/mock_data.dart';
 import 'package:ridex/core/mocks/mock_repositories.dart';
-import 'package:ridex/core/models/mock_trip.dart';
 import 'package:ridex/core/models/ride_category_catalog.dart';
 import 'package:ridex/core/providers/repositories_providers.dart';
 import 'package:ridex/core/providers/route_providers.dart';

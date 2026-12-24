@@ -235,7 +235,7 @@ void main() {
     testWidgets(
         'hides missing, stale, and unauthorized driver locations and never uses booked duration as arrival ETA',
         (tester) async {
-      final now = DateTime.utc(2026, 12, 20, 12, 0, 0);
+      final now = DateTime.now().toUtc();
       final tripSource = _FakeTripSource(
         TripRealtimeTrip(
           tripId: riderTripIdFixture,

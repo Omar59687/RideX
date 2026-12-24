@@ -322,13 +322,23 @@ class _CanonicalRiderTripMap extends ConsumerWidget {
       ),
     ];
 
-    Widget map(RiderTripLocation? location) => GoogleCanonicalDriverMap(
-          key: ValueKey(mapKey),
-          configured: configured,
-          location: _authorizedLocation(location),
-          waypoints: waypoints,
-          routeGeometry: route?.geometry ?? const [],
-        );
+    Widget map(RiderTripLocation? location) {
+      final authorized = _authorizedLocation(location);
+      final child = GoogleCanonicalDriverMap(
+        key: ValueKey(mapKey),
+        configured: configured,
+        location: authorized,
+        waypoints: waypoints,
+        routeGeometry: route?.geometry ?? const [],
+      );
+      if (authorized == null) return child;
+      return KeyedSubtree(
+        key: ValueKey(
+          'verified-driver-map-${trip.tripId}-${trip.driver.driverId}',
+        ),
+        child: child,
+      );
+    }
 
     if (locationStream == null) return map(null);
     return StreamBuilder<RiderTripLocationUpdate>(
