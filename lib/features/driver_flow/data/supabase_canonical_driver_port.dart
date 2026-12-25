@@ -378,7 +378,8 @@ final class SupabaseCanonicalDriverPort
     final client = _access.client!;
     final row = await client
         .from('trips')
-        .select('pickup,destination,driver_arrived_at,version')
+        .select(
+            'pickup,destination,driver_arrived_at,version,current_fare_fils')
         .eq('id', trip.id)
         .eq('driver_id', trip.driverId)
         .eq('version', trip.version)
@@ -451,6 +452,9 @@ final class SupabaseCanonicalDriverPort
       pickup: place(row['pickup']),
       destination: place(row['destination']),
       arrivedAt: arrival is String ? DateTime.tryParse(arrival)?.toUtc() : null,
+      currentFareFils: row['current_fare_fils'] is int
+          ? row['current_fare_fils'] as int
+          : null,
       stops: [for (final stop in stops) place(stop['location'], stop['label'])],
       passengerName: passengerName,
       passengerPhone: passengerPhone,

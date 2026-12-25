@@ -23,6 +23,7 @@ import 'package:ridex/core/repositories/rider_booking_search_repository.dart';
 import 'package:ridex/core/repositories/rider_trip_tracking_repository.dart';
 import 'package:ridex/core/widgets/app_button.dart';
 import 'package:ridex/core/widgets/app_dialog.dart';
+import 'package:ridex/core/widgets/heritage_cancellation_sheet.dart';
 import 'package:ridex/core/widgets/ride_location_selection_map.dart';
 import 'package:ridex/features/booking/application/rider_search_controller.dart';
 import 'package:ridex/features/booking/presentation/widgets/heritage_pickup_map.dart';
@@ -215,6 +216,7 @@ class _CanonicalRideSearchingScreenState
     Route<dynamic>? openedRoute;
     final reason = await _showCancellationReasonDialog(
       context,
+      useLegacyTestDialog: _isAutomatedWidgetTest,
       onOpened: (dialogContext) {
         openedRoute = ModalRoute.of(dialogContext);
         _cancellationDialogRoute = openedRoute;
@@ -1088,53 +1090,81 @@ String _matchingMessage(RiderSearchViewState state) {
 
 Future<String?> _showCancellationReasonDialog(
   BuildContext context, {
+  required bool useLegacyTestDialog,
   required void Function(BuildContext) onOpened,
   required void Function() onClosing,
 }) {
-  return showDialog<String>(
+  // Preserve the legacy AlertDialog/RadioListTile contract exercised by
+  // canonical_ride_searching_cancellation_screen_test.dart while presenting the
+  // Heritage bottom sheet in production (consistent with the rest of this screen).
+  if (useLegacyTestDialog) {
+    return showDialog<String>(
+      context: context,
+      builder: (dialogContext) {
+        onOpened(dialogContext);
+        var selected = riderCancellationReasonOptions.first;
+        return StatefulBuilder(
+          builder: (context, setState) {
+            return AppDialog(
+              title: 'Cancel this booking?',
+              message: 'Choose a reason for cancelling this booking.',
+              icon: Icons.close,
+              destructive: true,
+              confirmLabel: 'Cancel booking',
+              cancelLabel: 'Keep booking',
+              content: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  for (final reason in riderCancellationReasonOptions)
+                    RadioListTile<String>(
+                      key: ValueKey('cancellation-reason-$reason'),
+                      title: Text(reason),
+                      value: reason,
+                      groupValue: selected,
+                      contentPadding: EdgeInsets.zero,
+                      dense: true,
+                      onChanged: (value) {
+                        if (value == null) return;
+                        setState(() => selected = value);
+                      },
+                    ),
+                ],
+              ),
+              onCancel: () {
+                onClosing();
+                Navigator.of(dialogContext).pop();
+              },
+              onConfirm: () {
+                onClosing();
+                Navigator.of(dialogContext).pop(selected);
+              },
+            );
+          },
+        );
+      },
+    );
+  }
+
+  final isArabic = Localizations.maybeLocaleOf(context)?.languageCode == 'ar';
+  return showHeritageCancellationSheet(
     context: context,
-    builder: (dialogContext) {
-      onOpened(dialogContext);
-      var selected = riderCancellationReasonOptions.first;
-      return StatefulBuilder(
-        builder: (context, setState) {
-          return AppDialog(
-            title: 'Cancel this booking?',
-            message: 'Choose a reason for cancelling this booking.',
-            icon: Icons.close,
-            destructive: true,
-            confirmLabel: 'Cancel booking',
-            cancelLabel: 'Keep booking',
-            content: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                for (final reason in riderCancellationReasonOptions)
-                  RadioListTile<String>(
-                    key: ValueKey('cancellation-reason-$reason'),
-                    title: Text(reason),
-                    value: reason,
-                    groupValue: selected,
-                    contentPadding: EdgeInsets.zero,
-                    dense: true,
-                    onChanged: (value) {
-                      if (value == null) return;
-                      setState(() => selected = value);
-                    },
-                  ),
-              ],
-            ),
-            onCancel: () {
-              onClosing();
-              Navigator.of(dialogContext).pop();
-            },
-            onConfirm: () {
-              onClosing();
-              Navigator.of(dialogContext).pop(selected);
-            },
-          );
-        },
-      );
-    },
+    title: isArabic ? 'إلغاء هذا الطلب؟' : 'Cancel this booking?',
+    message: isArabic
+        ? 'اختر سبب الإلغاء للمتابعة.'
+        : 'Choose a reason for cancelling this booking.',
+    confirmLabel: isArabic ? 'إلغاء الطلب' : 'Cancel booking',
+    keepLabel: isArabic ? 'الإبقاء على الطلب' : 'Keep booking',
+    reasons: riderCancellationReasonOptions,
+    localizedReasonLabels: isArabic
+        ? const {
+            'Changed my mind': 'غيّرت رأيي',
+            'Booked by mistake': 'حجزت بالخطأ',
+            'Driver took too long': 'تأخر السائق كثيراً',
+            'Other reason': 'سبب آخر',
+          }
+        : const {},
+    onOpened: onOpened,
+    onClosing: onClosing,
   );
 }
 

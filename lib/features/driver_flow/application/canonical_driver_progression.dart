@@ -31,16 +31,19 @@ final class CanonicalDriverProgression extends ChangeNotifier {
   final Future<Map<String, Object?>?> Function()? readVehicle;
   final Future<Map<String, Object?>?> Function(String)? readAssignedVehicle;
   CanonicalDriverTrip? _trip;
-  bool _busy = false;
+  bool _submitting = false;
+  bool _manualRefreshing = false;
+  bool _silentRefreshing = false;
   bool _disposed = false;
   bool _unverified = false;
   int? _uncertainVersion;
+  int _operationGeneration = 0;
 
   CanonicalDriverTrip? get trip =>
       !_disposed && isCurrent() && !_unverified ? _trip : null;
-  bool get busy => _busy;
+  bool get busy => _submitting || _manualRefreshing;
   bool get unverified => _unverified || _uncertainVersion != null;
-  bool get canRefresh => !_disposed && !_busy && isCurrent();
+  bool get canRefresh => !_disposed && !busy && isCurrent();
 
   DriverTripLifecycleStatus? get nextStatus => switch (trip?.status) {
         DriverTripLifecycleStatus.accepted =>
@@ -59,23 +62,83 @@ final class CanonicalDriverProgression extends ChangeNotifier {
       trip.driverId == driverId &&
       (vehicleId == null || trip.vehicleId == vehicleId);
 
-  Future<void> refresh() async {
-    if (!canRefresh) return;
-    _busy = true;
+  bool _sameObservedTrip(CanonicalDriverTrip? a, CanonicalDriverTrip? b) {
+    if (identical(a, b)) return true;
+    if (a == null || b == null) return false;
+    if (a.id != b.id ||
+        a.version != b.version ||
+        a.status != b.status ||
+        a.stops.length != b.stops.length) {
+      return false;
+    }
+    for (var i = 0; i < a.stops.length; i++) {
+      final sa = a.stops[i];
+      final sb = b.stops[i];
+      if (sa.sequence != sb.sequence ||
+          sa.label != sb.label ||
+          sa.reached != sb.reached ||
+          sa.reachedAt != sb.reachedAt ||
+          sa.point.latitude != sb.point.latitude ||
+          sa.point.longitude != sb.point.longitude) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  Future<void> refresh({bool silent = false}) async {
+    if (_disposed ||
+        _submitting ||
+        _manualRefreshing ||
+        _silentRefreshing ||
+        !isCurrent()) {
+      return;
+    }
+    final generation = ++_operationGeneration;
+    if (silent) {
+      _silentRefreshing = true;
+      final previousTrip = _trip;
+      final previousUnverified = _unverified;
+      final previousUncertain = _uncertainVersion;
+      try {
+        await _read(generation: generation);
+      } on Object {
+        if (!_disposed && generation == _operationGeneration && isCurrent()) {
+          _unverified = true;
+        }
+      } finally {
+        if (generation == _operationGeneration) {
+          _silentRefreshing = false;
+          final changed = !_sameObservedTrip(previousTrip, _trip) ||
+              previousUnverified != _unverified ||
+              previousUncertain != _uncertainVersion;
+          if (!_disposed && changed) notifyListeners();
+        }
+      }
+      return;
+    }
+
+    _manualRefreshing = true;
     notifyListeners();
     try {
-      await _read();
+      await _read(generation: generation);
     } on Object {
-      _unverified = true;
+      if (!_disposed && generation == _operationGeneration && isCurrent()) {
+        _unverified = true;
+      }
     } finally {
-      _busy = false;
-      if (!_disposed) notifyListeners();
+      if (generation == _operationGeneration) {
+        _manualRefreshing = false;
+        if (!_disposed) notifyListeners();
+      }
     }
   }
 
-  Future<void> _read() async {
+  Future<void> _read({required int generation}) async {
     final result = await repository.restoreActiveTrip(pinned: _trip);
-    if (_disposed || !isCurrent()) return;
+    if (_disposed || generation != _operationGeneration || !isCurrent()) {
+      return;
+    }
     final observed = result.trip;
     _unverified = result.outcome != CanonicalDriverOutcome.observed ||
         (observed != null && !_matches(observed));
@@ -115,7 +178,9 @@ final class CanonicalDriverProgression extends ChangeNotifier {
         !DriverTripTransitionPolicy.allows(displayed.status, next)) {
       return;
     }
-    _busy = true;
+    final generation = ++_operationGeneration;
+    _silentRefreshing = false;
+    _submitting = true;
     notifyListeners();
     try {
       final check = await repository.inspectTransition(
@@ -123,7 +188,9 @@ final class CanonicalDriverProgression extends ChangeNotifier {
         expectedVersion: displayed.version,
         requestedStatus: next,
       );
-      if (_disposed || !isCurrent()) return;
+      if (_disposed || generation != _operationGeneration || !isCurrent()) {
+        return;
+      }
       if (check.outcome != CanonicalDriverOutcome.observed ||
           !_matches(check.trip)) {
         _unverified = true;
@@ -132,7 +199,9 @@ final class CanonicalDriverProgression extends ChangeNotifier {
       if (next != DriverTripLifecycleStatus.cancelledByDriver) {
         final vehicle = await (readAssignedVehicle?.call(displayed.vehicleId) ??
             readVehicle?.call());
-        if (_disposed || !isCurrent()) return;
+        if (_disposed || generation != _operationGeneration || !isCurrent()) {
+          return;
+        }
         if (vehicle?['id'] != displayed.vehicleId ||
             vehicle?['driver_id'] != driverId ||
             vehicle?['is_active'] != true) {
@@ -151,12 +220,18 @@ final class CanonicalDriverProgression extends ChangeNotifier {
       } on Object {
         // Read the canonical outcome even if the write response was lost.
       }
-      if (!_disposed && isCurrent()) await _read();
+      if (!_disposed && generation == _operationGeneration && isCurrent()) {
+        await _read(generation: generation);
+      }
     } on Object {
-      _unverified = true;
+      if (!_disposed && generation == _operationGeneration && isCurrent()) {
+        _unverified = true;
+      }
     } finally {
-      _busy = false;
-      if (!_disposed) notifyListeners();
+      if (generation == _operationGeneration) {
+        _submitting = false;
+        if (!_disposed) notifyListeners();
+      }
     }
   }
 

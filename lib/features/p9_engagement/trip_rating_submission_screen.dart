@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import 'package:ridex/features/history/presentation/widgets/heritage_history_icons.dart';
 import 'package:ridex/features/rider_home/presentation/widgets/heritage_home_tokens.dart';
 import 'package:ridex/features/trips/presentation/widgets/heritage_trip_illustrations.dart';
 
@@ -82,13 +83,28 @@ class _TripRatingSubmissionScreenState
     }
   }
 
+  String _starRatingLabel(int stars, {required bool isArabic}) {
+    return switch (stars) {
+      1 => isArabic ? 'سيئ' : 'Poor',
+      2 => isArabic ? 'مقبول' : 'Fair',
+      3 => isArabic ? 'جيد' : 'Good',
+      4 => isArabic ? 'رائع' : 'Great',
+      5 => isArabic ? 'ممتاز!' : 'Excellent!',
+      _ => isArabic ? 'اضغط على نجمة للتقييم' : 'Tap a star to rate',
+    };
+  }
+
   @override
   Widget build(BuildContext context) {
     final palette = HeritageHomePalette.of(context);
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final isArabic = Localizations.maybeLocaleOf(context)?.languageCode == 'ar';
+    final canPop = Navigator.of(context).canPop();
     final inactiveStarColor =
         isDark ? const Color(0xFF4A446C) : const Color(0xFFC8C4CE);
+    final starLabelColor = _stars == 0
+        ? palette.secondary
+        : (isDark ? const Color(0xFFF5C942) : const Color(0xFFB47D00));
 
     final tags = [
       (
@@ -165,6 +181,50 @@ class _TripRatingSubmissionScreenState
                                     top: 10,
                                     child: HeritageCompletionWordmark(),
                                   ),
+                                  if (canPop)
+                                    PositionedDirectional(
+                                      top: 10,
+                                      start: 0,
+                                      child: Semantics(
+                                        button: true,
+                                        label: isArabic ? 'رجوع' : 'Back',
+                                        child: Material(
+                                          color: palette.surface
+                                              .withValues(alpha: 0.92),
+                                          shape: CircleBorder(
+                                            side:
+                                                BorderSide(color: palette.line),
+                                          ),
+                                          elevation: 0,
+                                          child: Container(
+                                            decoration: BoxDecoration(
+                                              shape: BoxShape.circle,
+                                              boxShadow: isDark
+                                                  ? null
+                                                  : palette.controlShadow,
+                                            ),
+                                            child: InkWell(
+                                              key: const Key('p9-rating-back'),
+                                              customBorder:
+                                                  const CircleBorder(),
+                                              onTap: () => Navigator.of(context)
+                                                  .maybePop(),
+                                              child: SizedBox(
+                                                width: 40,
+                                                height: 40,
+                                                child: Center(
+                                                  child: HeritageHistoryIcon
+                                                      .backArrow(
+                                                    size: 20,
+                                                    color: palette.ink,
+                                                  ),
+                                                ),
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    ),
                                   Positioned(
                                     bottom: 2,
                                     child: Container(
@@ -233,12 +293,40 @@ class _TripRatingSubmissionScreenState
                                             ? const Color(0xFFF5B400)
                                             : inactiveStarColor,
                                       ),
-                                      tooltip: '$star stars',
+                                      tooltip: isArabic
+                                          ? '$star نجوم'
+                                          : '$star ${star == 1 ? 'star' : 'stars'}',
                                     ),
                                   ),
                               ],
                             ),
-                            const SizedBox(height: 16),
+                            const SizedBox(height: 6),
+                            SizedBox(
+                              height: 22,
+                              child: Center(
+                                child: AnimatedSwitcher(
+                                  duration: const Duration(milliseconds: 180),
+                                  child: Text(
+                                    _starRatingLabel(
+                                      _stars,
+                                      isArabic: isArabic,
+                                    ),
+                                    key: _stars == 0
+                                        ? const Key('p9-rating-star-prompt')
+                                        : const Key('p9-rating-star-label'),
+                                    textAlign: TextAlign.center,
+                                    style: TextStyle(
+                                      fontSize: _stars == 0 ? 13 : 14.5,
+                                      fontWeight: _stars == 0
+                                          ? FontWeight.w500
+                                          : FontWeight.w700,
+                                      color: starLabelColor,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(height: 12),
                             Column(
                               children: [
                                 Row(
@@ -324,29 +412,66 @@ class _TripRatingSubmissionScreenState
                                   borderRadius: BorderRadius.circular(16),
                                   borderSide: BorderSide(color: palette.line),
                                 ),
+                                focusedBorder: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(16),
+                                  borderSide: BorderSide(
+                                    color: palette.iris,
+                                    width: 1.5,
+                                  ),
+                                ),
                               ),
                             ),
                             if (submitting)
-                              const Padding(
-                                padding: EdgeInsets.only(top: 10),
+                              Padding(
+                                padding: const EdgeInsets.only(top: 10),
                                 child: Center(
                                   child: CircularProgressIndicator(
-                                    key: Key('p9-rating-submitting'),
+                                    key: const Key('p9-rating-submitting'),
+                                    color: palette.iris,
                                   ),
                                 ),
                               ),
                             if (success)
                               Padding(
                                 padding: const EdgeInsets.only(top: 10),
-                                child: Text(
-                                  isArabic
-                                      ? 'شكراً! تم إرسال تقييمك.'
-                                      : 'Thank you! Your rating has been submitted.',
-                                  key: const Key('p9-rating-success'),
-                                  textAlign: TextAlign.center,
-                                  style: TextStyle(
-                                    fontWeight: FontWeight.w700,
-                                    color: palette.aqua,
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 14,
+                                    vertical: 10,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: palette.aqua.withValues(
+                                      alpha: isDark ? 0.16 : 0.11,
+                                    ),
+                                    borderRadius: BorderRadius.circular(14),
+                                    border: Border.all(
+                                      color:
+                                          palette.aqua.withValues(alpha: 0.35),
+                                    ),
+                                  ),
+                                  child: Row(
+                                    mainAxisAlignment: MainAxisAlignment.center,
+                                    children: [
+                                      Icon(
+                                        Icons.check_circle_rounded,
+                                        size: 18,
+                                        color: palette.aqua,
+                                      ),
+                                      const SizedBox(width: 8),
+                                      Flexible(
+                                        child: Text(
+                                          isArabic
+                                              ? 'شكراً! تم إرسال تقييمك.'
+                                              : 'Thank you! Your rating has been submitted.',
+                                          key: const Key('p9-rating-success'),
+                                          textAlign: TextAlign.center,
+                                          style: TextStyle(
+                                            fontWeight: FontWeight.w700,
+                                            color: palette.aqua,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
                                   ),
                                 ),
                               ),
@@ -419,7 +544,13 @@ class _TripRatingSubmissionScreenState
                                 ),
                               ),
                               child: Text(
-                                isArabic ? 'إرسال التقييم' : 'Submit Rating',
+                                success
+                                    ? (isArabic
+                                        ? 'تم إرسال التقييم'
+                                        : 'Rating Submitted')
+                                    : (isArabic
+                                        ? 'إرسال التقييم'
+                                        : 'Submit Rating'),
                                 style: const TextStyle(
                                   fontSize: 16,
                                   fontWeight: FontWeight.w700,
@@ -428,34 +559,67 @@ class _TripRatingSubmissionScreenState
                             ),
                           ),
                           const SizedBox(height: 10),
-                          SizedBox(
-                            width: double.infinity,
-                            height: 48,
-                            child: OutlinedButton(
-                              onPressed: () {
-                                if (Navigator.of(context).canPop()) {
-                                  Navigator.of(context).pop();
-                                } else {
-                                  context.go('/rider/home');
-                                }
-                              },
-                              style: OutlinedButton.styleFrom(
-                                backgroundColor: palette.chipBg,
-                                foregroundColor: palette.ink,
-                                side: BorderSide(color: palette.line),
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(999),
+                          if (success)
+                            SizedBox(
+                              width: double.infinity,
+                              height: 50,
+                              child: ElevatedButton(
+                                key: const Key('p9-rating-done'),
+                                onPressed: () {
+                                  if (GoRouter.maybeOf(context) != null) {
+                                    context.go('/rider/home');
+                                  } else if (Navigator.of(context).canPop()) {
+                                    Navigator.of(context).pop();
+                                  }
+                                },
+                                style: ElevatedButton.styleFrom(
+                                  backgroundColor:
+                                      HeritageHomePalette.light.iris,
+                                  foregroundColor: Colors.white,
+                                  elevation: 0,
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(999),
+                                  ),
+                                ),
+                                child: Text(
+                                  isArabic ? 'العودة للرئيسية' : 'Back to Home',
+                                  style: const TextStyle(
+                                    fontSize: 15.5,
+                                    fontWeight: FontWeight.w700,
+                                  ),
                                 ),
                               ),
-                              child: Text(
-                                isArabic ? 'تخطي' : 'Skip',
-                                style: const TextStyle(
-                                  fontSize: 15,
-                                  fontWeight: FontWeight.w700,
+                            )
+                          else
+                            SizedBox(
+                              width: double.infinity,
+                              height: 48,
+                              child: OutlinedButton(
+                                onPressed: () {
+                                  if (Navigator.of(context).canPop()) {
+                                    Navigator.of(context).pop();
+                                  } else if (GoRouter.maybeOf(context) !=
+                                      null) {
+                                    context.go('/rider/home');
+                                  }
+                                },
+                                style: OutlinedButton.styleFrom(
+                                  backgroundColor: palette.chipBg,
+                                  foregroundColor: palette.ink,
+                                  side: BorderSide(color: palette.line),
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(999),
+                                  ),
+                                ),
+                                child: Text(
+                                  isArabic ? 'تخطي' : 'Skip',
+                                  style: const TextStyle(
+                                    fontSize: 15,
+                                    fontWeight: FontWeight.w700,
+                                  ),
                                 ),
                               ),
                             ),
-                          ),
                         ],
                       ),
                     ),

@@ -2,20 +2,18 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:ridex/app/l10n/l10n_extensions.dart';
-import 'package:ridex/app/theme/app_spacing.dart';
 import 'package:ridex/core/models/location_point.dart';
 import 'package:ridex/core/models/mock_trip.dart';
 import 'package:ridex/core/models/place_selection_state.dart';
+import 'package:ridex/core/models/rider_booking_cancellation.dart';
 import 'package:ridex/core/providers/location_providers.dart';
 import 'package:ridex/core/providers/route_providers.dart';
 import 'package:ridex/core/providers/session_providers.dart';
 import 'package:ridex/core/utils/money_utils.dart';
-import 'package:ridex/core/widgets/app_button.dart';
-import 'package:ridex/core/widgets/app_dialog.dart';
-import 'package:ridex/core/widgets/app_scaffold.dart';
 import 'package:ridex/core/widgets/coming_soon_dialog.dart';
+import 'package:ridex/core/widgets/heritage_cancellation_sheet.dart';
+import 'package:ridex/core/widgets/heritage_map_markers.dart';
 import 'package:ridex/core/widgets/ride_location_selection_map.dart';
-import 'package:ridex/core/widgets/trip_status_card.dart';
 import 'package:ridex/features/rider_home/presentation/widgets/heritage_home_tokens.dart';
 import 'package:ridex/features/trips/presentation/widgets/heritage_trip_illustrations.dart';
 import 'package:ridex/features/trips/presentation/widgets/heritage_trip_map.dart';
@@ -96,12 +94,43 @@ class _RiderActiveTripScreenState extends ConsumerState<RiderActiveTripScreen> {
     }
 
     if (!_activeStatuses.contains(trip.status)) {
+      final pickupLabel = trip.booking.pickup != null
+          ? localizedLocationAddress(trip.booking.pickup!, locale)
+          : null;
+      final destLabel = trip.booking.destination != null
+          ? localizedLocationLabel(trip.booking.destination!, locale)
+          : null;
+      final stopLabels = [
+        for (final stop in trip.booking.stops)
+          localizedLocationLabel(stop, locale),
+      ];
+      final endedTitle = switch (trip.status) {
+        TripStatus.cancelledByRider =>
+          isArabic ? 'تم إلغاء الرحلة' : 'Ride cancelled',
+        TripStatus.cancelledByDriver =>
+          isArabic ? 'ألغى السائق الرحلة' : 'Driver cancelled the ride',
+        _ => trip.status.label,
+      };
+      final endedMessage = switch (trip.status) {
+        TripStatus.cancelledByRider => isArabic
+            ? 'تم إلغاء رحلتك دون أي رسوم. يمكنك حجز رحلة جديدة في أي وقت.'
+            : 'Your ride has been cancelled with no fee. You can book a new ride anytime.',
+        TripStatus.cancelledByDriver => isArabic
+            ? 'نعتذر عن الإزعاج. يمكنك حجز رحلة جديدة وسنجد لك سائقاً آخر بسرعة.'
+            : 'Sorry for the inconvenience. Book a new ride and we will match you with another driver.',
+        _ => isArabic
+            ? 'هذه الرحلة لم تعد نشطة. يمكنك حجز رحلة جديدة في أي وقت.'
+            : 'This ride is no longer active. You can book a new ride anytime.',
+      };
       return _TerminalTripView(
-        title: trip.status.label,
-        message: isArabic
-            ? 'هذه الرحلة لم تعد نشطة.'
-            : 'This ride is no longer active.',
+        title: endedTitle,
+        message: endedMessage,
         status: trip.status,
+        pickupLabel: pickupLabel,
+        destinationLabel: destLabel,
+        stopLabels: stopLabels,
+        routeBadge: formatMoney(trip.finalFare),
+        primaryLabel: isArabic ? 'احجز رحلة جديدة' : 'Book a new ride',
         onHome: () => context.go('/rider/home'),
       );
     }
@@ -142,9 +171,18 @@ class _RiderActiveTripScreenState extends ConsumerState<RiderActiveTripScreen> {
       TripStatus.inProgress => isArabic ? 'الرحلة جارية' : 'Trip in progress',
       _ => trip.status.label,
     };
+    final statusBadgeColor =
+        trip.status == TripStatus.accepted ? palette.iris : palette.aqua;
+    final stopLabels = [
+      for (final stop in trip.booking.stops)
+        localizedLocationLabel(stop, locale),
+    ];
+    final stopPoints =
+        trip.booking.stops.map((stop) => stop.point).toList(growable: false);
+    final isDark = Theme.of(context).brightness == Brightness.dark;
 
     // Match exact approved Option B map-to-sheet proportions
-    final defaultSheetSize = isEnRoute ? 0.36 : 0.41;
+    final defaultSheetSize = isEnRoute ? 0.42 : 0.46;
 
     return Scaffold(
       backgroundColor: palette.bg,
@@ -165,6 +203,11 @@ class _RiderActiveTripScreenState extends ConsumerState<RiderActiveTripScreen> {
               fallbackBuilder: (_) => HeritageTripMap(
                 isEnRoute: isEnRoute,
                 stopCount: trip.booking.stops.length,
+                stopPoints: stopPoints,
+                routeGeometry:
+                    routeResult != null && routeResult.geometry.length >= 2
+                        ? routeResult.geometry
+                        : null,
                 pickupPoint: trip.booking.pickup?.point,
                 destinationPoint: trip.booking.destination?.point,
                 driverPoint: widget.driverLocationOverride,
@@ -272,10 +315,10 @@ class _RiderActiveTripScreenState extends ConsumerState<RiderActiveTripScreen> {
           DraggableScrollableSheet(
             controller: _sheetController,
             initialChildSize: defaultSheetSize,
-            minChildSize: 0.19,
-            maxChildSize: 0.68,
+            minChildSize: 0.21,
+            maxChildSize: 0.78,
             snap: true,
-            snapSizes: [0.19, defaultSheetSize, 0.68],
+            snapSizes: [0.21, defaultSheetSize, 0.78],
             builder: (context, scrollController) {
               return Container(
                 decoration: BoxDecoration(
@@ -298,9 +341,9 @@ class _RiderActiveTripScreenState extends ConsumerState<RiderActiveTripScreen> {
                     GestureDetector(
                       behavior: HitTestBehavior.opaque,
                       onTap: () {
-                        final target = _sheetController.size < 0.28
+                        final target = _sheetController.size < 0.30
                             ? defaultSheetSize
-                            : 0.19;
+                            : 0.21;
                         _sheetController.animateTo(
                           target,
                           duration: const Duration(milliseconds: 220),
@@ -324,10 +367,18 @@ class _RiderActiveTripScreenState extends ConsumerState<RiderActiveTripScreen> {
                     Expanded(
                       child: SingleChildScrollView(
                         controller: scrollController,
-                        padding: const EdgeInsets.fromLTRB(20, 2, 20, 20),
+                        padding: const EdgeInsets.fromLTRB(20, 2, 20, 24),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
+                            // Live status pill badge
+                            _ActiveStatusPill(
+                              label: statusBadgeText,
+                              color: statusBadgeColor,
+                              isDark: isDark,
+                            ),
+                            const SizedBox(height: 8),
+
                             // Heading + subtitle (.da-head)
                             Text(
                               sheetTitle,
@@ -349,7 +400,7 @@ class _RiderActiveTripScreenState extends ConsumerState<RiderActiveTripScreen> {
                                 color: palette.secondary,
                               ),
                             ),
-                            const SizedBox(height: 10),
+                            const SizedBox(height: 12),
                             Divider(height: 1, color: palette.line),
                             const SizedBox(height: 14),
 
@@ -359,11 +410,14 @@ class _RiderActiveTripScreenState extends ConsumerState<RiderActiveTripScreen> {
                               children: [
                                 // Driver column (.da-driver-col)
                                 Expanded(
+                                  flex: 12,
                                   child: Row(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.center,
                                     children: [
                                       Container(
-                                        width: 54,
-                                        height: 54,
+                                        width: 48,
+                                        height: 48,
                                         decoration: BoxDecoration(
                                           shape: BoxShape.circle,
                                           border: Border.all(
@@ -380,46 +434,32 @@ class _RiderActiveTripScreenState extends ConsumerState<RiderActiveTripScreen> {
                                           ],
                                         ),
                                         child: const HeritageDriverAvatar(
-                                          size: 50,
+                                          size: 44,
                                         ),
                                       ),
-                                      const SizedBox(width: 11),
+                                      const SizedBox(width: 10),
                                       Expanded(
                                         child: Column(
                                           crossAxisAlignment:
                                               CrossAxisAlignment.start,
+                                          mainAxisSize: MainAxisSize.min,
                                           children: [
                                             Text(
                                               trip.driver.name,
-                                              maxLines: 1,
+                                              maxLines: 2,
                                               overflow: TextOverflow.ellipsis,
                                               style: TextStyle(
-                                                fontSize: 15.5,
+                                                fontSize: 15,
                                                 fontWeight: FontWeight.w800,
                                                 height: 1.2,
                                                 color: palette.ink,
                                               ),
                                             ),
-                                            const SizedBox(height: 4),
-                                            Row(
-                                              mainAxisSize: MainAxisSize.min,
-                                              children: [
-                                                const Icon(
-                                                  Icons.star_rounded,
-                                                  size: 16,
-                                                  color: Color(0xFFF5B400),
-                                                ),
-                                                const SizedBox(width: 4),
-                                                Text(
-                                                  trip.driver.rating
-                                                      .toStringAsFixed(1),
-                                                  style: TextStyle(
-                                                    fontSize: 14,
-                                                    fontWeight: FontWeight.w700,
-                                                    color: palette.ink,
-                                                  ),
-                                                ),
-                                              ],
+                                            const SizedBox(height: 5),
+                                            _ActiveDriverRatingPill(
+                                              rating: trip.driver.rating,
+                                              palette: palette,
+                                              isDark: isDark,
                                             ),
                                           ],
                                         ),
@@ -430,7 +470,7 @@ class _RiderActiveTripScreenState extends ConsumerState<RiderActiveTripScreen> {
 
                                 Container(
                                   width: 1,
-                                  height: 64,
+                                  height: 68,
                                   margin: const EdgeInsets.symmetric(
                                     horizontal: 10,
                                   ),
@@ -439,49 +479,29 @@ class _RiderActiveTripScreenState extends ConsumerState<RiderActiveTripScreen> {
 
                                 // Vehicle column (.da-vehicle-col)
                                 Expanded(
+                                  flex: 11,
                                   child: Column(
                                     mainAxisSize: MainAxisSize.min,
                                     children: [
                                       const HeritagePriusIllustration(
-                                        width: 106,
-                                        height: 46,
+                                        width: 98,
+                                        height: 42,
                                       ),
                                       const SizedBox(height: 5),
-                                      Container(
-                                        padding: const EdgeInsets.symmetric(
-                                          horizontal: 12,
-                                          vertical: 4,
-                                        ),
-                                        decoration: BoxDecoration(
-                                          color: palette.surface,
-                                          borderRadius:
-                                              BorderRadius.circular(9),
-                                          border: Border.all(
-                                            color: palette.ink,
-                                            width: 1.6,
-                                          ),
-                                        ),
-                                        child: Text(
-                                          trip.driver.plate,
-                                          style: TextStyle(
-                                            fontSize: 14.5,
-                                            fontWeight: FontWeight.w800,
-                                            letterSpacing: 0.6,
-                                            color: palette.ink,
-                                            fontFeatures: const [
-                                              FontFeature.tabularFigures(),
-                                            ],
-                                          ),
-                                        ),
+                                      _ActiveJordanianPlateBadge(
+                                        plate: trip.driver.plate,
+                                        palette: palette,
+                                        isDark: isDark,
                                       ),
                                       const SizedBox(height: 5),
                                       Text(
                                         trip.driver.vehicleName,
-                                        maxLines: 1,
+                                        maxLines: 2,
                                         overflow: TextOverflow.ellipsis,
                                         textAlign: TextAlign.center,
                                         style: TextStyle(
                                           fontSize: 12,
+                                          height: 1.25,
                                           fontWeight: FontWeight.w600,
                                           color: palette.secondary,
                                         ),
@@ -551,71 +571,84 @@ class _RiderActiveTripScreenState extends ConsumerState<RiderActiveTripScreen> {
                               ),
                             ],
 
-                            // Expandable details revealed when user drags the sheet upward
-                            SizedBox(height: isEnRoute ? 52 : 60),
+                            // Unified 2-color Heritage Route Summary Card
+                            const SizedBox(height: 14),
+                            HeritageRouteSummaryCard(
+                              pickupLabel: pickupText,
+                              destinationLabel: destText,
+                              stopLabels: stopLabels,
+                              trailingBadge: formatMoney(trip.finalFare),
+                              highlightDestination: isEnRoute,
+                            ),
+
+                            // Expandable trip metadata & safety tools
+                            const SizedBox(height: 12),
                             Container(
                               width: double.infinity,
                               padding: const EdgeInsets.all(14),
                               decoration: BoxDecoration(
                                 color: palette.surface,
-                                borderRadius: BorderRadius.circular(14),
+                                borderRadius: BorderRadius.circular(16),
                                 border: Border.all(color: palette.line),
                               ),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
+                              child: Row(
                                 children: [
-                                  Wrap(
-                                    spacing: 8,
-                                    runSpacing: 4,
-                                    crossAxisAlignment:
-                                        WrapCrossAlignment.center,
-                                    children: [
-                                      if (trip.status == TripStatus.accepted &&
-                                          !isArabic)
+                                  const HeritageCashBanknoteIcon(
+                                    width: 28,
+                                    height: 24,
+                                  ),
+                                  const SizedBox(width: 12),
+                                  Expanded(
+                                    child: Wrap(
+                                      spacing: 8,
+                                      runSpacing: 4,
+                                      crossAxisAlignment:
+                                          WrapCrossAlignment.center,
+                                      children: [
                                         Text(
-                                          'Driver found',
+                                          isArabic
+                                              ? 'نقداً (للسائق)'
+                                              : 'Cash (to driver)',
                                           style: TextStyle(
-                                            fontSize: 12,
+                                            fontSize: 13.5,
                                             fontWeight: FontWeight.w700,
-                                            color: palette.aqua,
+                                            color: palette.ink,
                                           ),
                                         ),
-                                      Text(
-                                        statusBadgeText,
-                                        style: TextStyle(
-                                          fontSize: 12.5,
-                                          fontWeight: FontWeight.w700,
-                                          color: palette.iris,
+                                        Container(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 8,
+                                            vertical: 3,
+                                          ),
+                                          decoration: BoxDecoration(
+                                            color: palette.soft,
+                                            borderRadius:
+                                                BorderRadius.circular(999),
+                                          ),
+                                          child: Text(
+                                            trip.booking.vehicleType?.name ??
+                                                'Standard',
+                                            style: TextStyle(
+                                              fontSize: 11.5,
+                                              fontWeight: FontWeight.w700,
+                                              color: palette.iris,
+                                            ),
+                                          ),
                                         ),
-                                      ),
-                                      Text(
-                                        trip.booking.vehicleType?.name ??
-                                            'Standard',
-                                        style: TextStyle(
-                                          fontSize: 12.5,
-                                          fontWeight: FontWeight.w700,
-                                          color: palette.ink,
-                                        ),
-                                      ),
-                                      Text(
-                                        formatMoney(trip.finalFare),
-                                        style: TextStyle(
-                                          fontSize: 12.5,
-                                          fontWeight: FontWeight.w800,
-                                          color: palette.ink,
-                                        ),
-                                      ),
-                                    ],
+                                      ],
+                                    ),
                                   ),
-                                  if (isEnRoute) ...[
-                                    const SizedBox(height: 10),
+                                  if (isEnRoute)
                                     TextButton.icon(
                                       onPressed: () => showComingSoonDialog(
                                         context,
                                         feature: 'Safety tools',
                                       ),
                                       style: TextButton.styleFrom(
-                                        padding: EdgeInsets.zero,
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 8,
+                                          vertical: 4,
+                                        ),
                                         minimumSize: const Size(44, 36),
                                       ),
                                       icon: Icon(
@@ -628,13 +661,12 @@ class _RiderActiveTripScreenState extends ConsumerState<RiderActiveTripScreen> {
                                             ? 'أدوات السلامة'
                                             : 'Safety tools',
                                         style: TextStyle(
-                                          fontSize: 13,
+                                          fontSize: 12.5,
                                           fontWeight: FontWeight.w600,
                                           color: palette.secondary,
                                         ),
                                       ),
                                     ),
-                                  ],
                                 ],
                               ),
                             ),
@@ -653,15 +685,26 @@ class _RiderActiveTripScreenState extends ConsumerState<RiderActiveTripScreen> {
   }
 
   static Future<void> _cancelTrip(BuildContext context, WidgetRef ref) async {
-    final confirmed = await showAppDialog(
+    final isArabic = Localizations.maybeLocaleOf(context)?.languageCode == 'ar';
+    final selectedReason = await showHeritageCancellationSheet(
       context: context,
-      title: 'Cancel this ride?',
-      message: 'Your driver will be notified that you cancelled.',
-      icon: Icons.warning_amber_rounded,
-      confirmLabel: 'Cancel ride',
-      destructive: true,
+      title: isArabic ? 'إلغاء هذه الرحلة؟' : 'Cancel this ride?',
+      message: isArabic
+          ? 'سيتم إشعار السائق فوراً.'
+          : 'Your driver will be notified immediately.',
+      confirmLabel: isArabic ? 'إلغاء الرحلة' : 'Cancel ride',
+      keepLabel: isArabic ? 'الإبقاء على الرحلة' : 'Keep ride',
+      reasons: riderCancellationReasonOptions,
+      localizedReasonLabels: isArabic
+          ? const {
+              'Changed my mind': 'غيّرت رأيي',
+              'Booked by mistake': 'حجزت بالخطأ',
+              'Driver took too long': 'تأخر السائق كثيراً',
+              'Other reason': 'سبب آخر',
+            }
+          : const {},
     );
-    if (confirmed != true || !context.mounted) return;
+    if (selectedReason == null || !context.mounted) return;
     ref
         .read(activeTripControllerProvider.notifier)
         .setStatus(TripStatus.cancelledByRider);
@@ -670,6 +713,190 @@ class _RiderActiveTripScreenState extends ConsumerState<RiderActiveTripScreen> {
         context.mounted) {
       context.go('/rider/home');
     }
+  }
+}
+
+class _ActiveStatusPill extends StatelessWidget {
+  const _ActiveStatusPill({
+    required this.label,
+    required this.color,
+    required this.isDark,
+  });
+
+  final String label;
+  final Color color;
+  final bool isDark;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4.5),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: isDark ? 0.20 : 0.12),
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(
+          color: color.withValues(alpha: isDark ? 0.42 : 0.28),
+        ),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            width: 7,
+            height: 7,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: color,
+            ),
+          ),
+          const SizedBox(width: 6),
+          Text(
+            label,
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w700,
+              color: color,
+              height: 1.1,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ActiveDriverRatingPill extends StatelessWidget {
+  const _ActiveDriverRatingPill({
+    required this.rating,
+    required this.palette,
+    required this.isDark,
+  });
+
+  final double rating;
+  final HeritageHomePalette palette;
+  final bool isDark;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2.5),
+      decoration: BoxDecoration(
+        color: const Color(0xFFF5B400).withValues(alpha: isDark ? 0.22 : 0.14),
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(
+          color: const Color(0xFFF5B400).withValues(alpha: 0.42),
+        ),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Icon(
+            Icons.star_rounded,
+            size: 14,
+            color: Color(0xFFF5B400),
+          ),
+          const SizedBox(width: 3),
+          Text(
+            rating.toStringAsFixed(1),
+            style: TextStyle(
+              fontSize: 12.5,
+              fontWeight: FontWeight.w800,
+              color: palette.ink,
+              fontFeatures: const [FontFeature.tabularFigures()],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ActiveJordanianPlateBadge extends StatelessWidget {
+  const _ActiveJordanianPlateBadge({
+    required this.plate,
+    required this.palette,
+    required this.isDark,
+  });
+
+  final String plate;
+  final HeritageHomePalette palette;
+  final bool isDark;
+
+  @override
+  Widget build(BuildContext context) {
+    return Directionality(
+      textDirection: TextDirection.ltr,
+      child: Container(
+        decoration: BoxDecoration(
+          color: palette.surface,
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(color: palette.ink, width: 1.8),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: isDark ? 0.25 : 0.08),
+              blurRadius: 6,
+              offset: const Offset(0, 2),
+            ),
+          ],
+        ),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(6.2),
+          child: IntrinsicHeight(
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Container(
+                  width: 24,
+                  color: isDark
+                      ? const Color(0xFF393268)
+                      : HeritageHomePalette.light.ink,
+                  alignment: Alignment.center,
+                  padding: const EdgeInsets.symmetric(vertical: 4),
+                  child: const Text(
+                    'JO',
+                    style: TextStyle(
+                      fontSize: 9.5,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: 0.4,
+                      color: Colors.white,
+                      height: 1.0,
+                    ),
+                  ),
+                ),
+                Container(width: 1.3, color: palette.ink),
+                Flexible(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 4,
+                    ),
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        plate,
+                        maxLines: 1,
+                        softWrap: false,
+                        style: TextStyle(
+                          fontSize: 15.5,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: 0.8,
+                          color: palette.ink,
+                          height: 1.1,
+                          fontFeatures: const [
+                            FontFeature.tabularFigures(),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
   }
 }
 
@@ -720,24 +947,41 @@ class _TerminalTripView extends StatelessWidget {
     required this.message,
     required this.onHome,
     this.status = TripStatus.cancelledByRider,
+    this.pickupLabel,
+    this.destinationLabel,
+    this.stopLabels = const [],
+    this.routeBadge,
+    this.primaryLabel,
   });
 
   final String title;
   final String message;
   final VoidCallback onHome;
   final TripStatus status;
+  final String? pickupLabel;
+  final String? destinationLabel;
+  final List<String> stopLabels;
+  final String? routeBadge;
+  final String? primaryLabel;
 
   @override
   Widget build(BuildContext context) {
-    return AppScaffold(
-      title: 'Trip',
-      body: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          TripStatusCard(status: status, title: title, message: message),
-          const SizedBox(height: AppSpacing.lg),
-          AppButton(label: 'Return home', onPressed: onHome),
-        ],
+    final palette = HeritageHomePalette.of(context);
+    final isArabic = Localizations.maybeLocaleOf(context)?.languageCode == 'ar';
+    final isCancelled = status != TripStatus.completed;
+    return Scaffold(
+      backgroundColor: palette.bg,
+      body: HeritageTripEndedView(
+        title: title,
+        message: message,
+        isCancelled: isCancelled,
+        pickupLabel: pickupLabel,
+        destinationLabel: destinationLabel,
+        stopLabels: stopLabels,
+        routeBadge: routeBadge,
+        primaryLabel:
+            primaryLabel ?? (isArabic ? 'العودة للرئيسية' : 'Return home'),
+        onPrimary: onHome,
       ),
     );
   }

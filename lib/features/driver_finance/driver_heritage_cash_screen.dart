@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:ridex/core/models/driver_trip_completion.dart';
 import 'package:ridex/core/widgets/ride_x_brand.dart';
+import 'package:ridex/features/history/data/driver_trip_history_contract.dart';
 import 'package:ridex/features/rider_home/presentation/widgets/heritage_home_tokens.dart';
 import 'package:ridex/features/trips/application/driver_cash_completion_controller.dart';
 
@@ -30,6 +31,10 @@ class DriverHeritageCashScreen extends ConsumerWidget {
         : null;
     final state = controller?.state;
     final palette = HeritageHomePalette.of(context);
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final isBusy = tripRead.isLoading ||
+        receipt?.isLoading == true ||
+        state == DriverCashCompletionState.processing;
 
     void recheck() {
       ref.invalidate(driverFinanceTripProvider(tripId));
@@ -60,8 +65,8 @@ class DriverHeritageCashScreen extends ConsumerWidget {
             'أعد قراءة الرحلة والإيصال من الخادم.'),
       _ when controller?.canComplete == true => driverText(
           context,
-          'Confirm only after receiving the cash. This action completes and settles the trip.',
-          'أكّد فقط بعد استلام النقد. يؤدي هذا الإجراء إلى إنهاء الرحلة وتسويتها.'),
+          'Collect the fare from your passenger before confirming.',
+          'حصّل الأجرة النقدية من الراكب قبل التأكيد.'),
       _ when controller == null => driverText(
           context,
           'Trip completion details are unavailable or unverified.',
@@ -70,150 +75,755 @@ class DriverHeritageCashScreen extends ConsumerWidget {
           'تحقق من إمكانية إنهاء الرحلة.'),
     };
 
+    final emblemAccent = completed ? palette.aqua : palette.iris;
+    final cardShadow = isDark
+        ? const [
+            BoxShadow(
+              color: Color(0x40080614),
+              offset: Offset(0, 6),
+              blurRadius: 18,
+            ),
+          ]
+        : const [
+            BoxShadow(
+              color: Color(0x0D242233),
+              offset: Offset(0, 4),
+              blurRadius: 16,
+            ),
+          ];
+
+    final needsRecovery = controller != null &&
+        (state == DriverCashCompletionState.unresolved ||
+            state == DriverCashCompletionState.completedReceiptUnverified ||
+            state == DriverCashCompletionState.storageFailure ||
+            state == DriverCashCompletionState.networkFailure);
+
     return Scaffold(
       backgroundColor: palette.bg,
       body: SafeArea(
-        child: ListView(
-          padding: const EdgeInsets.fromLTRB(20, 18, 20, 24),
-          children: [
-            const Center(child: RideXHeritageWordmark(fontSize: 25)),
-            const SizedBox(height: 20),
-            Center(
-              child: CircleAvatar(
-                radius: 28,
-                backgroundColor: palette.chipBg,
-                foregroundColor: completed ? palette.aqua : palette.iris,
-                child: Icon(completed ? Icons.check : Icons.payments_outlined),
-              ),
-            ),
-            const SizedBox(height: 16),
-            Text(headline,
-                textAlign: TextAlign.center,
-                style: Theme.of(context).textTheme.headlineSmall),
-            const SizedBox(height: 8),
-            Semantics(
-                liveRegion: true,
-                child: Text(message, textAlign: TextAlign.center)),
-            const SizedBox(height: 16),
-            if (tripRead.isLoading ||
-                receipt?.isLoading == true ||
-                state == DriverCashCompletionState.processing)
-              const LinearProgressIndicator(),
-            if (completed || due != null)
-              DriverFinanceCard(
-                child: Column(
-                  children: [
-                    Text(completed
-                        ? driverText(context, 'Verified Cash amount',
-                            'المبلغ النقدي المؤكد')
-                        : driverText(context, 'Cash fare to collect',
-                            'الأجرة النقدية للتحصيل')),
-                    const SizedBox(height: 8),
-                    Text(
-                        completed
-                            ? (evidence == null
-                                ? '—'
-                                : driverCashLabel(context, evidence.amountFils))
-                            : driverCashLabel(context, due!),
-                        style: Theme.of(context).textTheme.headlineMedium),
-                    if (evidence != null)
-                      Text(
-                          '${driverText(context, 'Receipt', 'الإيصال')} ${evidence.number}'),
-                  ],
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            return SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  minHeight:
+                      (constraints.maxHeight - 40).clamp(0.0, double.infinity),
                 ),
-              ),
-            if (trip != null) ...[
-              Text(driverText(context, 'Trip summary', 'ملخص الرحلة'),
-                  style: Theme.of(context).textTheme.titleMedium),
-              const SizedBox(height: 8),
-              DriverFinanceCard(
+                child: IntrinsicHeight(
                   child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(trip.pickup.displayValue,
-                      style: TextStyle(color: palette.coral)),
-                  Text(trip.destination.displayValue,
-                      style: TextStyle(color: palette.aqua)),
-                ],
-              )),
-            ],
-            if (!completed && controller?.canComplete == true)
-              _AsyncCashButton(
-                label: driverText(
-                    context, 'Confirm cash received', 'تأكيد استلام النقد'),
-                filled: true,
-                disabled: state == DriverCashCompletionState.processing,
-                onPressed: () async {
-                  await controller!.complete();
-                  if (context.mounted) recheck();
-                },
-              )
-            else if (!completed &&
-                controller != null &&
-                state == DriverCashCompletionState.unavailable)
-              FilledButton(
-                onPressed: controller!.prepare,
-                child: Text(driverText(context, 'Check completion availability',
-                    'تحقق من إمكانية الإنهاء')),
-              ),
-            TextButton(
-              onPressed: state == DriverCashCompletionState.processing ||
-                      tripRead.isLoading
-                  ? null
-                  : recheck,
-              child: Text(driverText(context, 'Recheck trip and receipt',
-                  'أعد التحقق من الرحلة والإيصال')),
-            ),
-            if (controller != null &&
-                (state == DriverCashCompletionState.unresolved ||
-                    state ==
-                        DriverCashCompletionState.completedReceiptUnverified ||
-                    state == DriverCashCompletionState.storageFailure ||
-                    state == DriverCashCompletionState.networkFailure))
-              ListenableBuilder(
-                listenable: controller!.recovery,
-                builder: (context, _) => _AsyncCashButton(
-                  label: driverText(context, 'Reconcile pending completion',
-                      'راجع الإنهاء المعلق'),
-                  filled: false,
-                  disabled: state == DriverCashCompletionState.processing,
-                  onPressed: () async {
-                    await controller!.recovery.reconcile();
-                    if (context.mounted) recheck();
-                  },
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      const Center(child: RideXHeritageWordmark(fontSize: 25)),
+                      const SizedBox(height: 18),
+                      Center(
+                        child: Container(
+                          width: 68,
+                          height: 68,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: emblemAccent.withValues(alpha: 0.14),
+                          ),
+                          child: Icon(
+                            completed
+                                ? Icons.check_rounded
+                                : Icons.payments_outlined,
+                            size: 32,
+                            color: emblemAccent,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 14),
+                      Text(
+                        headline,
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontSize: 26,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: -0.5,
+                          height: 1.15,
+                          color: palette.ink,
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      Semantics(
+                        liveRegion: true,
+                        child: Text(
+                          message,
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            fontSize: 14,
+                            height: 1.4,
+                            color: palette.secondary,
+                          ),
+                        ),
+                      ),
+                      if (isBusy) ...[
+                        const SizedBox(height: 14),
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(999),
+                          child: LinearProgressIndicator(
+                            minHeight: 3,
+                            backgroundColor: palette.soft,
+                            valueColor:
+                                AlwaysStoppedAnimation<Color>(palette.iris),
+                          ),
+                        ),
+                      ],
+                      if (completed || due != null) ...[
+                        const SizedBox(height: 18),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 18,
+                            vertical: 22,
+                          ),
+                          decoration: BoxDecoration(
+                            color: palette.surface,
+                            borderRadius: BorderRadius.circular(20),
+                            border: Border.all(color: palette.line),
+                            boxShadow: cardShadow,
+                          ),
+                          child: Column(
+                            children: [
+                              Text(
+                                completed
+                                    ? driverText(
+                                        context,
+                                        'Verified Cash amount',
+                                        'المبلغ النقدي المؤكد',
+                                      )
+                                    : driverText(
+                                        context,
+                                        'Cash fare to collect',
+                                        'الأجرة النقدية للتحصيل',
+                                      ),
+                                textAlign: TextAlign.center,
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w600,
+                                  color: palette.secondary,
+                                ),
+                              ),
+                              const SizedBox(height: 8),
+                              _CashFareDisplay(
+                                fils: completed ? evidence?.amountFils : due,
+                                palette: palette,
+                              ),
+                              const SizedBox(height: 12),
+                              Wrap(
+                                alignment: WrapAlignment.center,
+                                spacing: 8,
+                                runSpacing: 8,
+                                children: [
+                                  _StatusPill(
+                                    label: driverText(
+                                      context,
+                                      'Cash payment',
+                                      'دفع نقدي',
+                                    ),
+                                    background:
+                                        palette.aqua.withValues(alpha: 0.13),
+                                    foreground: palette.aqua,
+                                  ),
+                                  if (evidence != null)
+                                    _StatusPill(
+                                      icon: Icons.verified_outlined,
+                                      label:
+                                          '${driverText(context, 'Receipt', 'الإيصال')} ${evidence.number}',
+                                      background: palette.soft,
+                                      foreground: palette.iris,
+                                    ),
+                                ],
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                      if (trip != null) ...[
+                        const SizedBox(height: 20),
+                        Text(
+                          driverText(context, 'Trip summary', 'ملخص الرحلة'),
+                          style: TextStyle(
+                            fontSize: 15.5,
+                            fontWeight: FontWeight.w800,
+                            color: palette.ink,
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                        Container(
+                          padding: const EdgeInsets.all(16),
+                          decoration: BoxDecoration(
+                            color: palette.surface,
+                            borderRadius: BorderRadius.circular(18),
+                            border: Border.all(color: palette.line),
+                            boxShadow: cardShadow,
+                          ),
+                          child: _TripRouteRail(trip: trip, palette: palette),
+                        ),
+                      ],
+                      if (!completed && controller?.canComplete == true) ...[
+                        const SizedBox(height: 14),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 11,
+                          ),
+                          decoration: BoxDecoration(
+                            color: palette.soft,
+                            borderRadius: BorderRadius.circular(13),
+                          ),
+                          child: Text(
+                            driverText(
+                              context,
+                              'Confirm only after receiving the cash',
+                              'أكّد فقط بعد استلام النقد',
+                            ),
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w600,
+                              color: palette.iris,
+                            ),
+                          ),
+                        ),
+                      ],
+                      const Spacer(),
+                      const SizedBox(height: 18),
+                      if (completed) ...[
+                        _PrimaryPillButton(
+                          label: driverText(
+                            context,
+                            'Driver Home',
+                            'صفحة السائق',
+                          ),
+                          palette: palette,
+                          onPressed: () => context.go('/driver/home'),
+                        ),
+                        const SizedBox(height: 12),
+                        Wrap(
+                          alignment: WrapAlignment.center,
+                          spacing: 8,
+                          runSpacing: 8,
+                          children: [
+                            _SecondaryPillButton(
+                              icon: Icons.account_balance_wallet_outlined,
+                              label: driverText(context, 'Earnings', 'الأرباح'),
+                              palette: palette,
+                              onPressed: () => context.go('/driver/earnings'),
+                            ),
+                            _SecondaryPillButton(
+                              icon: Icons.history_rounded,
+                              label: driverText(context, 'Activity', 'النشاط'),
+                              palette: palette,
+                              onPressed: () => context.go('/history'),
+                            ),
+                            _SecondaryPillButton(
+                              icon: Icons.star_outline_rounded,
+                              label:
+                                  driverText(context, 'Ratings', 'التقييمات'),
+                              palette: palette,
+                              onPressed: () => context.go('/driver/ratings'),
+                            ),
+                          ],
+                        ),
+                      ] else ...[
+                        if (controller?.canComplete == true)
+                          _AsyncCashButton(
+                            label: driverText(
+                              context,
+                              'Confirm cash received',
+                              'تأكيد استلام النقد',
+                            ),
+                            filled: true,
+                            palette: palette,
+                            disabled:
+                                state == DriverCashCompletionState.processing,
+                            onPressed: () async {
+                              await controller!.complete();
+                              if (context.mounted) recheck();
+                            },
+                          )
+                        else if (controller != null &&
+                            state == DriverCashCompletionState.unavailable)
+                          _PrimaryPillButton(
+                            label: driverText(
+                              context,
+                              'Check completion availability',
+                              'تحقق من إمكانية الإنهاء',
+                            ),
+                            palette: palette,
+                            onPressed: controller!.prepare,
+                          ),
+                        if (needsRecovery) ...[
+                          const SizedBox(height: 10),
+                          ListenableBuilder(
+                            listenable: controller!.recovery,
+                            builder: (context, _) => _AsyncCashButton(
+                              label: driverText(
+                                context,
+                                'Reconcile pending completion',
+                                'راجع الإنهاء المعلق',
+                              ),
+                              filled: false,
+                              palette: palette,
+                              disabled:
+                                  state == DriverCashCompletionState.processing,
+                              onPressed: () async {
+                                await controller!.recovery.reconcile();
+                                if (context.mounted) recheck();
+                              },
+                            ),
+                          ),
+                        ],
+                        const SizedBox(height: 10),
+                        Wrap(
+                          alignment: WrapAlignment.center,
+                          spacing: 8,
+                          runSpacing: 8,
+                          children: [
+                            _SecondaryPillButton(
+                              icon: Icons.home_outlined,
+                              label: driverText(
+                                context,
+                                'Driver Home',
+                                'صفحة السائق',
+                              ),
+                              palette: palette,
+                              onPressed: () => context.go('/driver/home'),
+                            ),
+                            _SecondaryPillButton(
+                              icon: Icons.account_balance_wallet_outlined,
+                              label: driverText(context, 'Earnings', 'الأرباح'),
+                              palette: palette,
+                              onPressed: () => context.go('/driver/earnings'),
+                            ),
+                            _SecondaryPillButton(
+                              icon: Icons.history_rounded,
+                              label: driverText(context, 'Activity', 'النشاط'),
+                              palette: palette,
+                              onPressed: () => context.go('/history'),
+                            ),
+                          ],
+                        ),
+                      ],
+                      if (completed && needsRecovery) ...[
+                        const SizedBox(height: 10),
+                        ListenableBuilder(
+                          listenable: controller!.recovery,
+                          builder: (context, _) => _AsyncCashButton(
+                            label: driverText(
+                              context,
+                              'Reconcile pending completion',
+                              'راجع الإنهاء المعلق',
+                            ),
+                            filled: false,
+                            palette: palette,
+                            disabled:
+                                state == DriverCashCompletionState.processing,
+                            onPressed: () async {
+                              await controller!.recovery.reconcile();
+                              if (context.mounted) recheck();
+                            },
+                          ),
+                        ),
+                      ],
+                      const SizedBox(height: 8),
+                      Center(
+                        child: TextButton(
+                          style: TextButton.styleFrom(
+                            foregroundColor: palette.secondary,
+                            minimumSize: const Size(0, 40),
+                            padding: const EdgeInsets.symmetric(horizontal: 12),
+                            textStyle: const TextStyle(
+                              fontSize: 13.5,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          onPressed:
+                              state == DriverCashCompletionState.processing ||
+                                      tripRead.isLoading
+                                  ? null
+                                  : recheck,
+                          child: Text(
+                            driverText(
+                              context,
+                              'Recheck trip and receipt',
+                              'أعد التحقق من الرحلة والإيصال',
+                            ),
+                          ),
+                        ),
+                      ),
+                      Center(
+                        child: TextButton(
+                          style: TextButton.styleFrom(
+                            foregroundColor: palette.secondary,
+                            minimumSize: const Size(0, 40),
+                            padding: const EdgeInsets.symmetric(horizontal: 12),
+                            textStyle: const TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          onPressed: trip == null
+                              ? null
+                              : () => context.push(
+                                    Uri(
+                                      path: '/driver/support',
+                                      queryParameters: {
+                                        'trip': trip.tripId,
+                                        'topic': 'payment',
+                                      },
+                                    ).toString(),
+                                  ),
+                          child: Text(
+                            driverText(
+                              context,
+                              'Report a payment issue',
+                              'الإبلاغ عن مشكلة في الدفع',
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
-            TextButton(
-              onPressed: trip == null
-                  ? null
-                  : () => context.push(Uri(
-                        path: '/driver/support',
-                        queryParameters: {
-                          'trip': trip.tripId,
-                          'topic': 'payment'
-                        },
-                      ).toString()),
-              child: Text(driverText(context, 'Report a payment issue',
-                  'الإبلاغ عن مشكلة في الدفع')),
-            ),
-            Wrap(
-              alignment: WrapAlignment.center,
-              children: [
-                TextButton(
-                    onPressed: () => context.go('/driver/home'),
-                    child: Text(
-                        driverText(context, 'Driver Home', 'صفحة السائق'))),
-                TextButton(
-                    onPressed: () => context.go('/driver/earnings'),
-                    child: Text(driverText(context, 'Earnings', 'الأرباح'))),
-                TextButton(
-                    onPressed: () => context.go('/history'),
-                    child: Text(driverText(context, 'Activity', 'النشاط'))),
-              ],
-            ),
-          ],
+            );
+          },
         ),
       ),
+    );
+  }
+}
+
+class _CashFareDisplay extends StatelessWidget {
+  const _CashFareDisplay({required this.fils, required this.palette});
+  final int? fils;
+  final HeritageHomePalette palette;
+
+  @override
+  Widget build(BuildContext context) {
+    final value = fils;
+    if (value == null) {
+      return Text(
+        '—',
+        textAlign: TextAlign.center,
+        style: TextStyle(
+          fontSize: 36,
+          fontWeight: FontWeight.w800,
+          letterSpacing: -1.0,
+          height: 1.1,
+          color: palette.ink,
+        ),
+      );
+    }
+    final formatted = driverCashLabel(context, value);
+    final spaceIndex = formatted.indexOf(' ');
+    if (spaceIndex == -1) {
+      return Text(
+        formatted,
+        textAlign: TextAlign.center,
+        style: TextStyle(
+          fontSize: 36,
+          fontWeight: FontWeight.w800,
+          letterSpacing: -1.0,
+          height: 1.1,
+          color: palette.ink,
+          fontFeatures: const [FontFeature.tabularFigures()],
+        ),
+      );
+    }
+    return Text.rich(
+      TextSpan(
+        style: TextStyle(
+          color: palette.ink,
+          fontWeight: FontWeight.w800,
+          height: 1.1,
+          fontFeatures: const [FontFeature.tabularFigures()],
+        ),
+        children: [
+          TextSpan(
+            text: formatted.substring(0, spaceIndex),
+            style: const TextStyle(fontSize: 36, letterSpacing: -1.0),
+          ),
+          TextSpan(
+            text: formatted.substring(spaceIndex),
+            style: const TextStyle(fontSize: 20, letterSpacing: -0.3),
+          ),
+        ],
+      ),
+      textAlign: TextAlign.center,
+    );
+  }
+}
+
+class _StatusPill extends StatelessWidget {
+  const _StatusPill({
+    required this.label,
+    required this.background,
+    required this.foreground,
+    this.icon,
+  });
+
+  final String label;
+  final Color background;
+  final Color foreground;
+  final IconData? icon;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+      decoration: BoxDecoration(
+        color: background,
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (icon != null) ...[
+            Icon(icon, size: 15, color: foreground),
+            const SizedBox(width: 5),
+          ],
+          Flexible(
+            child: Text(
+              label,
+              style: TextStyle(
+                fontSize: 12.5,
+                fontWeight: FontWeight.w700,
+                color: foreground,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _TripRouteRail extends StatelessWidget {
+  const _TripRouteRail({required this.trip, required this.palette});
+  final DriverTripHistoryTrip trip;
+  final HeritageHomePalette palette;
+
+  @override
+  Widget build(BuildContext context) {
+    final entries = <({String label, String? caption, int? stopIndex})>[
+      (
+        label: trip.pickup.displayValue,
+        caption: driverText(context, 'Pickup', 'نقطة الانطلاق'),
+        stopIndex: null,
+      ),
+      for (final stop in trip.stops)
+        (
+          label: stop.location.displayValue,
+          caption: driverText(
+            context,
+            'Stop ${stop.sequence}',
+            'محطة ${stop.sequence}',
+          ),
+          stopIndex: stop.sequence,
+        ),
+      (
+        label: trip.destination.displayValue,
+        caption: driverText(context, 'Destination', 'الوجهة'),
+        stopIndex: null,
+      ),
+    ];
+
+    return Column(
+      children: [
+        for (var i = 0; i < entries.length; i++)
+          _RouteRailRow(
+            label: entries[i].label,
+            caption: entries[i].caption,
+            isFirst: i == 0,
+            isLast: i == entries.length - 1,
+            stopIndex: entries[i].stopIndex,
+            palette: palette,
+          ),
+      ],
+    );
+  }
+}
+
+class _RouteRailRow extends StatelessWidget {
+  const _RouteRailRow({
+    required this.label,
+    required this.caption,
+    required this.isFirst,
+    required this.isLast,
+    required this.stopIndex,
+    required this.palette,
+  });
+
+  final String label;
+  final String? caption;
+  final bool isFirst;
+  final bool isLast;
+  final int? stopIndex;
+  final HeritageHomePalette palette;
+
+  @override
+  Widget build(BuildContext context) {
+    final Widget dot;
+    if (stopIndex != null) {
+      dot = Container(
+        width: 16,
+        height: 16,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          color: palette.surface,
+          border: Border.all(color: palette.iris, width: 2),
+        ),
+        child: Text(
+          '$stopIndex',
+          style: TextStyle(
+            fontSize: 9.5,
+            fontWeight: FontWeight.w800,
+            color: palette.iris,
+            height: 1,
+          ),
+        ),
+      );
+    } else {
+      dot = Container(
+        width: 11,
+        height: 11,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          color: isFirst ? palette.coral : palette.aqua,
+        ),
+      );
+    }
+
+    return IntrinsicHeight(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          SizedBox(
+            width: 20,
+            child: Column(
+              children: [
+                const SizedBox(height: 5),
+                dot,
+                if (!isLast)
+                  Expanded(
+                    child: Container(
+                      width: 1.5,
+                      margin: const EdgeInsets.symmetric(vertical: 3),
+                      color: palette.line,
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Padding(
+              padding: EdgeInsets.only(bottom: isLast ? 0 : 14),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (caption != null)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 2),
+                      child: Text(
+                        caption!,
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: palette.secondary,
+                        ),
+                      ),
+                    ),
+                  Text(
+                    label,
+                    style: TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w700,
+                      color: palette.ink,
+                      height: 1.25,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _PrimaryPillButton extends StatelessWidget {
+  const _PrimaryPillButton({
+    required this.label,
+    required this.palette,
+    required this.onPressed,
+  });
+
+  final String label;
+  final HeritageHomePalette palette;
+  final VoidCallback? onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      height: 54,
+      width: double.infinity,
+      child: FilledButton(
+        style: FilledButton.styleFrom(
+          backgroundColor: palette.iris,
+          foregroundColor: Colors.white,
+          disabledBackgroundColor: palette.iris.withValues(alpha: 0.45),
+          disabledForegroundColor: Colors.white.withValues(alpha: 0.9),
+          elevation: 0,
+          shape: const StadiumBorder(),
+          textStyle: const TextStyle(
+            fontSize: 16,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+        onPressed: onPressed,
+        child: Text(label, textAlign: TextAlign.center),
+      ),
+    );
+  }
+}
+
+class _SecondaryPillButton extends StatelessWidget {
+  const _SecondaryPillButton({
+    required this.icon,
+    required this.label,
+    required this.palette,
+    required this.onPressed,
+  });
+
+  final IconData icon;
+  final String label;
+  final HeritageHomePalette palette;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    return OutlinedButton.icon(
+      style: OutlinedButton.styleFrom(
+        backgroundColor: palette.surface,
+        foregroundColor: palette.ink,
+        side: BorderSide(color: palette.line),
+        minimumSize: const Size(0, 44),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        shape: const StadiumBorder(),
+        textStyle: const TextStyle(
+          fontSize: 13.5,
+          fontWeight: FontWeight.w700,
+        ),
+      ),
+      onPressed: onPressed,
+      icon: Icon(icon, size: 17, color: palette.iris),
+      label: Text(label),
     );
   }
 }
@@ -223,12 +833,14 @@ class _AsyncCashButton extends StatefulWidget {
     required this.label,
     required this.onPressed,
     required this.filled,
+    required this.palette,
     this.disabled = false,
   });
 
   final String label;
   final Future<void> Function() onPressed;
   final bool filled;
+  final HeritageHomePalette palette;
   final bool disabled;
 
   @override
@@ -250,23 +862,65 @@ class _AsyncCashButtonState extends State<_AsyncCashButton> {
 
   @override
   Widget build(BuildContext context) {
+    final p = widget.palette;
+    final fg = widget.filled ? Colors.white : p.iris;
     final child = _running
         ? Row(
             mainAxisAlignment: MainAxisAlignment.center,
             mainAxisSize: MainAxisSize.min,
             children: [
-              const SizedBox.square(
+              SizedBox.square(
                 dimension: 18,
-                child: CircularProgressIndicator(strokeWidth: 2),
+                child: CircularProgressIndicator(
+                  strokeWidth: 2.2,
+                  valueColor: AlwaysStoppedAnimation<Color>(fg),
+                ),
               ),
               const SizedBox(width: 10),
               Flexible(child: Text(widget.label)),
             ],
           )
-        : Text(widget.label);
+        : Text(widget.label, textAlign: TextAlign.center);
     final callback = _running || widget.disabled ? null : _handle;
-    return widget.filled
-        ? FilledButton(onPressed: callback, child: child)
-        : TextButton(onPressed: callback, child: child);
+    if (widget.filled) {
+      return SizedBox(
+        height: 54,
+        width: double.infinity,
+        child: FilledButton(
+          style: FilledButton.styleFrom(
+            backgroundColor: p.iris,
+            foregroundColor: Colors.white,
+            disabledBackgroundColor: p.iris.withValues(alpha: 0.55),
+            disabledForegroundColor: Colors.white,
+            elevation: 0,
+            shape: const StadiumBorder(),
+            textStyle: const TextStyle(
+              fontSize: 16,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          onPressed: callback,
+          child: child,
+        ),
+      );
+    }
+    return SizedBox(
+      height: 50,
+      width: double.infinity,
+      child: OutlinedButton(
+        style: OutlinedButton.styleFrom(
+          backgroundColor: p.surface,
+          foregroundColor: p.iris,
+          side: BorderSide(color: p.iris.withValues(alpha: 0.45)),
+          shape: const StadiumBorder(),
+          textStyle: const TextStyle(
+            fontSize: 15,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+        onPressed: callback,
+        child: child,
+      ),
+    );
   }
 }

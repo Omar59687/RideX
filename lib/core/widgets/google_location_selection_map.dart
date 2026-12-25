@@ -10,6 +10,7 @@ import 'package:ridex/core/models/location_point.dart';
 import 'package:ridex/core/models/place_selection_state.dart';
 import 'package:ridex/core/services/diagnostics/app_error_reporter.dart';
 import 'package:ridex/core/services/maps/ride_map_service.dart';
+import 'package:ridex/core/widgets/heritage_map_markers.dart';
 
 class GoogleLocationSelectionMap extends StatefulWidget {
   const GoogleLocationSelectionMap({
@@ -49,6 +50,28 @@ class _GoogleLocationSelectionMapState
   bool _userDragging = false;
   LocationPoint? _lastCameraPoint;
   Timer? _programmaticMoveResetTimer;
+  HeritageMapMarkerBundle? _markerBundle;
+  double? _loadedDpr;
+  bool? _loadedIsDark;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final dpr = MediaQuery.devicePixelRatioOf(context).clamp(2.0, 4.0);
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    if (_loadedDpr != dpr || _loadedIsDark != isDark) {
+      _loadedDpr = dpr;
+      _loadedIsDark = isDark;
+      _markerBundle = HeritageMapMarkers.cached(dpr, isDark: isDark);
+      unawaited(_loadMarkers(dpr, isDark: isDark));
+    }
+  }
+
+  Future<void> _loadMarkers(double dpr, {required bool isDark}) async {
+    final bundle = await HeritageMapMarkers.load(dpr, isDark: isDark);
+    if (!mounted || _loadedDpr != dpr || _loadedIsDark != isDark) return;
+    setState(() => _markerBundle = bundle);
+  }
 
   LocationPoint? get _activePoint =>
       widget.activeEndpoint == LocationEndpoint.pickup
@@ -210,6 +233,7 @@ class _GoogleLocationSelectionMapState
     final markers = <Marker>{};
     final pickup = widget.pickup;
     final destination = widget.destination;
+    final bundle = _markerBundle;
     if (pickup != null &&
         !(widget.selectOnCameraIdle &&
             widget.activeEndpoint == LocationEndpoint.pickup)) {
@@ -217,7 +241,7 @@ class _GoogleLocationSelectionMapState
         id: 'pickup',
         location: pickup,
         active: widget.activeEndpoint == LocationEndpoint.pickup,
-        hue: BitmapDescriptor.hueRose,
+        icon: bundle?.pickupPin ?? BitmapDescriptor.defaultMarker,
       ));
     }
     if (destination != null &&
@@ -227,7 +251,7 @@ class _GoogleLocationSelectionMapState
         id: 'destination',
         location: destination,
         active: widget.activeEndpoint == LocationEndpoint.destination,
-        hue: BitmapDescriptor.hueViolet,
+        icon: bundle?.destinationPin ?? BitmapDescriptor.defaultMarker,
       ));
     }
     return markers;
@@ -237,13 +261,14 @@ class _GoogleLocationSelectionMapState
     required String id,
     required RideLocation location,
     required bool active,
-    required double hue,
+    required BitmapDescriptor icon,
   }) {
     return Marker(
       markerId: MarkerId(id),
       position: _latLng(location.point),
       draggable: active,
-      icon: BitmapDescriptor.defaultMarkerWithHue(hue),
+      icon: icon,
+      anchor: const Offset(0.5, 1.0),
       infoWindow: InfoWindow(title: location.label),
       onDragEnd: active
           ? (position) => widget.onPointSelected(

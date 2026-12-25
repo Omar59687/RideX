@@ -164,6 +164,52 @@ final class SupabaseRiderTripTrackingRepository
         vehicle['driver_id'] != canonicalDriverId) {
       throw const _TripReadFailure();
     }
+
+    String? driverDisplayName;
+    double? driverRatingAverage;
+    int? driverRatingCount;
+    try {
+      final profile = await _client.rpc(
+        'rider_active_trip_driver_profile',
+        params: {'target_trip_id': tripId},
+      );
+      _requireCurrent(owner);
+      final Map<Object?, Object?>? record = switch (profile) {
+        final Map<Object?, Object?> map => map,
+        final List<Object?> list when list.isNotEmpty && list.first is Map =>
+          list.first as Map<Object?, Object?>,
+        _ => null,
+      };
+      if (record != null) {
+        final rawName = record['display_name'];
+        if (rawName is String) {
+          final trimmed = rawName.trim();
+          if (trimmed.isNotEmpty &&
+              trimmed.length <= 200 &&
+              !isCanonicalTripId(trimmed)) {
+            driverDisplayName = trimmed;
+          }
+        }
+        final rawAverage = record['rating_average'];
+        final rawCount = record['rating_count'];
+        final parsedAverage = rawAverage is num ? rawAverage.toDouble() : null;
+        final parsedCount = rawCount is int ? rawCount : null;
+        if (parsedAverage != null &&
+            parsedAverage.isFinite &&
+            parsedAverage >= 0 &&
+            parsedAverage <= 5 &&
+            parsedCount != null &&
+            parsedCount >= 0) {
+          driverRatingAverage = parsedAverage;
+          driverRatingCount = parsedCount;
+        }
+      }
+    } on _SessionReplaced {
+      rethrow;
+    } on Object {
+      // Degrade gracefully if RPC unavailable.
+    }
+
     await _verifyProfile(owner);
     _requireCurrent(owner);
     try {
@@ -185,7 +231,12 @@ final class SupabaseRiderTripTrackingRepository
         originalFareFils: _integer(row, 'original_fare_fils'),
         currentFareFils: _integer(row, 'current_fare_fils'),
         currency: _string(row, 'currency'),
-        driver: RiderDriverSummary(driverId: canonicalDriverId),
+        driver: RiderDriverSummary(
+          driverId: canonicalDriverId,
+          displayName: driverDisplayName,
+          ratingAverage: driverRatingAverage,
+          ratingCount: driverRatingCount,
+        ),
         vehicle: RiderVehicleSummary(
           vehicleId: canonicalVehicleId,
           make: _string(vehicle, 'make'),

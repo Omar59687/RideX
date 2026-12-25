@@ -15,6 +15,7 @@ final class DriverJourneyDetails {
     required this.destination,
     required List<DriverJourneyPlace> stops,
     this.arrivedAt,
+    this.currentFareFils,
     this.passengerName,
     this.passengerPhone,
     this.passengerEmail,
@@ -23,6 +24,7 @@ final class DriverJourneyDetails {
   final DriverJourneyPlace pickup, destination;
   final List<DriverJourneyPlace> stops;
   final DateTime? arrivedAt;
+  final int? currentFareFils;
   final String? passengerName;
   final String? passengerPhone;
   final String? passengerEmail;

@@ -136,7 +136,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 400));
 
     await tester.tap(find.byKey(const ValueKey('cancel-active-trip-button')));
-    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pumpAndSettle();
     expect(find.text('Cancel this ride?'), findsOneWidget);
     await tester.tap(find.text('Cancel ride').last);
     await tester.pumpAndSettle();

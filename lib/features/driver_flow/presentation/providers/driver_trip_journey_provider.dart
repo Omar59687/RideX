@@ -17,7 +17,8 @@ import 'driver_home_runtime.dart';
 String? driverJourneyPath(DriverTripLifecycleStatus status) => switch (status) {
       DriverTripLifecycleStatus.accepted ||
       DriverTripLifecycleStatus.driverArriving ||
-      DriverTripLifecycleStatus.driverArrived => '/driver/arrival',
+      DriverTripLifecycleStatus.driverArrived =>
+        '/driver/arrival',
       DriverTripLifecycleStatus.inProgress => '/driver/trip',
       _ => null,
     };
@@ -45,7 +46,8 @@ final driverTripJourneyProvider = ChangeNotifierProvider.autoDispose
   final progression = CanonicalDriverProgression(
     repository: repository,
     driverId: owner.driverId!,
-    isCurrent: () => current &&
+    isCurrent: () =>
+        current &&
         identical(ref.read(sessionControllerProvider), session) &&
         owner.sameOwner(port.currentOwner) &&
         identical(identity, port.sessionIdentity),
@@ -67,7 +69,8 @@ typedef DriverJourneyRouteReader = Future<RouteResult?> Function(RouteRequest);
 
 /// Use the authenticated route service directly. The general route repository
 /// can resolve to mock routing when the application is unconfigured.
-final driverJourneyRouteReaderProvider = Provider<DriverJourneyRouteReader>((ref) {
+final driverJourneyRouteReaderProvider =
+    Provider<DriverJourneyRouteReader>((ref) {
   final service = ref.watch(routeServiceProvider);
   if (service == null) return (_) async => null;
   final repository = GoogleRouteRepository(
@@ -85,7 +88,7 @@ final class DriverTripJourney extends ChangeNotifier {
   }) : _release = release {
     progression.addListener(_changed);
     _poll = Timer.periodic(const Duration(seconds: 5), (_) {
-      unawaited(progression.refresh());
+      unawaited(progression.refresh(silent: true));
     });
     // Avoid notifying Riverpod while it creates the route provider.
     scheduleMicrotask(() {
@@ -118,10 +121,13 @@ final class DriverTripJourney extends ChangeNotifier {
     final trip = progression.trip;
     if (trip != null && driverJourneyPath(trip.status) != null) {
       final key = (trip.id, trip.version);
-      if (key != _detailKey ||
-          (_details == null && _detailsRead == null && !progression.busy)) {
+      if (key != _detailKey) {
         _detailKey = key;
         _details = null;
+        unawaited(_loadDetails(trip, key));
+      } else if (_details == null &&
+          _detailsRead == null &&
+          !progression.busy) {
         unawaited(_loadDetails(trip, key));
       }
     } else {
@@ -136,9 +142,11 @@ final class DriverTripJourney extends ChangeNotifier {
     final read = _detailsRead = Object();
     try {
       final details = await port.readJourney(trip).timeout(
-        const Duration(seconds: 8),
-      );
-      if (!_disposed && progression.isCurrent() && identical(read, _detailsRead)) {
+            const Duration(seconds: 8),
+          );
+      if (!_disposed &&
+          progression.isCurrent() &&
+          identical(read, _detailsRead)) {
         _details = details;
         notifyListeners();
       }

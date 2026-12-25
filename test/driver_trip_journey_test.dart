@@ -277,7 +277,7 @@ void main() {
       await tester.tap(cancel);
       await _frames(tester);
       final dialogCancel = find.descendant(
-        of: find.byType(AlertDialog),
+        of: find.byType(BottomSheet),
         matching: cancel,
       );
       expect(dialogCancel, findsOneWidget);

@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:math' as math;
-import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
@@ -8,6 +7,8 @@ import 'package:flutter/material.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:ridex/core/models/location_point.dart';
 import 'package:ridex/core/models/rider_trip_location.dart';
+import 'package:ridex/core/widgets/heritage_map_markers.dart';
+import 'package:ridex/features/rider_home/presentation/widgets/heritage_home_tokens.dart';
 
 /// Displays only a canonical Trip/Driver-verified location supplied by D04.
 /// Authorization is owned by the parent lifecycle and location adapters;
@@ -43,8 +44,9 @@ class _GoogleCanonicalDriverMapState extends State<GoogleCanonicalDriverMap> {
   GoogleMapController? _controller;
   Timer? _expiryTimer;
   int _cameraGeneration = 0;
-  BitmapDescriptor? _carIcon;
+  HeritageMapMarkerBundle? _markerBundle;
   double? _loadedDpr;
+  bool? _loadedIsDark;
 
   @override
   void initState() {
@@ -56,87 +58,19 @@ class _GoogleCanonicalDriverMapState extends State<GoogleCanonicalDriverMap> {
   void didChangeDependencies() {
     super.didChangeDependencies();
     final dpr = MediaQuery.devicePixelRatioOf(context).clamp(2.0, 4.0);
-    if (_loadedDpr != dpr) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    if (_loadedDpr != dpr || _loadedIsDark != isDark) {
       _loadedDpr = dpr;
-      unawaited(_loadCarIcon(dpr));
+      _loadedIsDark = isDark;
+      _markerBundle = HeritageMapMarkers.cached(dpr, isDark: isDark);
+      unawaited(_loadMarkers(dpr, isDark: isDark));
     }
   }
 
-  Future<void> _loadCarIcon(double dpr) async {
-    try {
-      const logicalW = 28.0;
-      const logicalH = 46.0;
-      final physW = (logicalW * dpr).round();
-      final physH = (logicalH * dpr).round();
-      final recorder = ui.PictureRecorder();
-      final canvas = Canvas(
-        recorder,
-        Rect.fromLTWH(0, 0, physW.toDouble(), physH.toDouble()),
-      );
-      canvas.scale(dpr, dpr);
-      canvas.translate(logicalW / 2, logicalH / 2);
-      canvas.drawOval(
-        Rect.fromCenter(center: const Offset(0, 1.5), width: 20, height: 35),
-        Paint()
-          ..isAntiAlias = true
-          ..color = const Color(0xFF242233).withValues(alpha: 0.22),
-      );
-      final chassis = RRect.fromRectAndRadius(
-        const Rect.fromLTWH(-9, -16, 18, 32),
-        const Radius.circular(6),
-      );
-      canvas.drawRRect(
-        chassis,
-        Paint()
-          ..isAntiAlias = true
-          ..color = Colors.white,
-      );
-      canvas.drawRRect(
-        chassis,
-        Paint()
-          ..isAntiAlias = true
-          ..color = const Color(0xFF242233)
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 1.6
-          ..strokeCap = StrokeCap.round
-          ..strokeJoin = StrokeJoin.round,
-      );
-      canvas.drawRRect(
-        RRect.fromRectAndRadius(
-          const Rect.fromLTWH(-5.6, -7, 11.2, 14),
-          const Radius.circular(2.6),
-        ),
-        Paint()
-          ..isAntiAlias = true
-          ..color = const Color(0xFF242233).withValues(alpha: 0.28),
-      );
-      canvas.drawRRect(
-        RRect.fromRectAndRadius(
-          const Rect.fromLTWH(-5.2, -9.5, 10.4, 4.4),
-          const Radius.circular(1.6),
-        ),
-        Paint()
-          ..isAntiAlias = true
-          ..color = const Color(0xFF242233).withValues(alpha: 0.78),
-      );
-      final picture = recorder.endRecording();
-      final image = await picture.toImage(physW, physH);
-      final byteData = await image.toByteData(format: ui.ImageByteFormat.png);
-      image.dispose();
-      picture.dispose();
-      if (byteData == null || !mounted || _loadedDpr != dpr) return;
-      final descriptor = BitmapDescriptor.bytes(
-        byteData.buffer.asUint8List(),
-        imagePixelRatio: dpr,
-        width: logicalW,
-        height: logicalH,
-      );
-      if (mounted) {
-        setState(() => _carIcon = descriptor);
-      }
-    } on Object {
-      // Fallback to default marker if bitmap rendering is unavailable in tests.
-    }
+  Future<void> _loadMarkers(double dpr, {required bool isDark}) async {
+    final bundle = await HeritageMapMarkers.load(dpr, isDark: isDark);
+    if (!mounted || _loadedDpr != dpr || _loadedIsDark != isDark) return;
+    setState(() => _markerBundle = bundle);
   }
 
   @override
@@ -215,6 +149,7 @@ class _GoogleCanonicalDriverMapState extends State<GoogleCanonicalDriverMap> {
       if (widget.pickupPoint != null) widget.pickupPoint!,
       if (widget.destinationPoint != null) widget.destinationPoint!,
       ...widget.stopPoints,
+      ...widget.routeGeometry,
     ];
     try {
       if (!mounted || generation != _cameraGeneration || !_fresh) return;
@@ -267,15 +202,14 @@ class _GoogleCanonicalDriverMapState extends State<GoogleCanonicalDriverMap> {
 
     final point = widget.location.point;
     final target = LatLng(point.latitude, point.longitude);
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final routeColor =
-        isDark ? const Color(0xFF7C76FF) : const Color(0xFF625BF6);
+    final palette = HeritageHomePalette.of(context);
+    final bundle = _markerBundle;
 
     final markers = <Marker>{
       Marker(
         markerId: const MarkerId('canonical-verified-driver'),
         position: target,
-        icon: _carIcon ?? BitmapDescriptor.defaultMarker,
+        icon: bundle?.driverCar ?? BitmapDescriptor.defaultMarker,
         rotation: widget.location.headingDegrees ?? 0.0,
         flat: true,
         anchor: const Offset(0.5, 0.5),
@@ -289,9 +223,8 @@ class _GoogleCanonicalDriverMapState extends State<GoogleCanonicalDriverMap> {
             widget.pickupPoint!.latitude,
             widget.pickupPoint!.longitude,
           ),
-          icon: BitmapDescriptor.defaultMarkerWithHue(
-            BitmapDescriptor.hueGreen,
-          ),
+          icon: bundle?.pickupPin ?? BitmapDescriptor.defaultMarker,
+          anchor: const Offset(0.5, 1.0),
           zIndexInt: 5,
           infoWindow: const InfoWindow(title: 'Pickup'),
         ),
@@ -302,9 +235,8 @@ class _GoogleCanonicalDriverMapState extends State<GoogleCanonicalDriverMap> {
             widget.destinationPoint!.latitude,
             widget.destinationPoint!.longitude,
           ),
-          icon: BitmapDescriptor.defaultMarkerWithHue(
-            BitmapDescriptor.hueViolet,
-          ),
+          icon: bundle?.destinationPin ?? BitmapDescriptor.defaultMarker,
+          anchor: const Offset(0.5, 1.0),
           zIndexInt: 6,
           infoWindow: const InfoWindow(title: 'Destination'),
         ),
@@ -315,30 +247,18 @@ class _GoogleCanonicalDriverMapState extends State<GoogleCanonicalDriverMap> {
             widget.stopPoints[i].latitude,
             widget.stopPoints[i].longitude,
           ),
-          icon: BitmapDescriptor.defaultMarkerWithHue(
-            BitmapDescriptor.hueOrange,
-          ),
+          icon: bundle?.stopPin(i + 1) ?? BitmapDescriptor.defaultMarker,
+          anchor: const Offset(0.5, 0.5),
           zIndexInt: 4,
           infoWindow: InfoWindow(title: 'Stop ${i + 1}'),
         ),
     };
 
-    final polylines = widget.routeGeometry.length >= 2
-        ? <Polyline>{
-            Polyline(
-              polylineId: const PolylineId('canonical-live-route'),
-              points: [
-                for (final pt in widget.routeGeometry)
-                  LatLng(pt.latitude, pt.longitude),
-              ],
-              color: routeColor,
-              width: 5,
-              jointType: JointType.round,
-              startCap: Cap.roundCap,
-              endCap: Cap.roundCap,
-            ),
-          }
-        : const <Polyline>{};
+    final polylines = buildHeritageRoutePolylines(
+      geometry: widget.routeGeometry,
+      routeColor: palette.iris,
+      polylineIdPrefix: 'canonical-live-route',
+    );
 
     return SizedBox(
       height: 240,
@@ -357,6 +277,7 @@ class _GoogleCanonicalDriverMapState extends State<GoogleCanonicalDriverMap> {
             return;
           }
           _controller = controller;
+          unawaited(_fitCameraToBounds());
         },
         myLocationEnabled: false,
         myLocationButtonEnabled: false,
