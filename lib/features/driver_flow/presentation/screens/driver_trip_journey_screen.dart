@@ -1,21 +1,18 @@
 import 'dart:async';
 
-import 'package:flutter/foundation.dart';
-import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:ridex/app/config/env_config.dart';
 import 'package:ridex/core/models/driver_location.dart';
 import 'package:ridex/core/models/current_location_state.dart';
-import 'package:ridex/core/models/location_point.dart';
 import 'package:ridex/core/providers/location_providers.dart';
 import 'package:ridex/core/models/driver_trip_completion.dart';
 import 'package:ridex/core/models/route_models.dart';
 import 'package:ridex/core/providers/driver_cash_completion_providers.dart';
 import 'package:ridex/core/providers/driver_tracking_providers.dart';
+import 'package:ridex/core/widgets/google_driver_trip_journey_map.dart';
 import 'package:ridex/features/rider_home/presentation/widgets/heritage_home_tokens.dart';
 import 'package:ridex/features/trips/presentation/widgets/heritage_trip_map.dart';
 import '../../data/canonical_driver_repository.dart';
@@ -41,7 +38,6 @@ class _JourneyState extends ConsumerState<DriverTripJourneyScreen>
   bool _foreground = true;
   bool _collapsed = false;
   int _recenter = 0;
-  GoogleMapController? _mapController;
   DriverTripJourney? _routeOwner;
   (String, int)? _routeTrip;
   DateTime? _routingAt;
@@ -83,8 +79,6 @@ class _JourneyState extends ConsumerState<DriverTripJourneyScreen>
   @override
   void dispose() {
     _clock.cancel();
-    _mapController?.dispose();
-    _mapController = null;
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
@@ -328,15 +322,34 @@ class _JourneyState extends ConsumerState<DriverTripJourneyScreen>
                 fit: StackFit.expand,
                 children: [
                   if (useGoogleMap)
-                    _buildGoogleMap(
-                      palette: palette,
+                    GoogleDriverTripJourneyMap(
+                      tripId: trip?.id ?? '',
                       active: active,
-                      details: details,
-                      fix: fix,
+                      driverPoint: fix?.point,
+                      headingDegrees: fix?.headingDegrees,
                       targetPoint: targetPoint,
-                      route: route,
+                      targetLabel: place?.label ??
+                          _t(
+                            active ? 'Destination' : 'Pickup',
+                            active ? 'الوجهة' : 'نقطة الانطلاق',
+                          ),
+                      stops: active && details != null
+                          ? [
+                              for (final stop in details.stops)
+                                GoogleDriverJourneyStop(
+                                  point: stop.point,
+                                  label: stop.label.isNotEmpty
+                                      ? stop.label
+                                      : _t('Intermediate stop', 'محطة وسيطة'),
+                                ),
+                            ]
+                          : const [],
+                      routeGeometry: route?.geometry ?? const [],
+                      routeColor: palette.iris,
                       myLocationEnabled:
                           gps.permission == LocationPermissionStatus.granted,
+                      recenterTrigger: _recenter,
+                      driverLabel: _t('Your location', 'موقعك'),
                     )
                   else
                     HeritageTripMap(
@@ -423,11 +436,7 @@ class _JourneyState extends ConsumerState<DriverTripJourneyScreen>
                           tooltip: _t('Recenter', 'توسيط الخريطة'),
                           onPressed: () {
                             if (useGoogleMap) {
-                              unawaited(_recenterGoogleMap(
-                                fix?.point,
-                                targetPoint,
-                                active ? details?.stops : null,
-                              ));
+                              setState(() => _recenter++);
                             } else {
                               setState(() => _recenter++);
                             }
@@ -907,166 +916,5 @@ class _JourneyState extends ConsumerState<DriverTripJourneyScreen>
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(SnackBar(content: Text(message)));
-  }
-
-  Widget _buildGoogleMap({
-    required HeritageHomePalette palette,
-    required bool active,
-    required DriverJourneyDetails? details,
-    required SavedDriverLocation? fix,
-    required LocationPoint? targetPoint,
-    required RouteResult? route,
-    required bool myLocationEnabled,
-  }) {
-    final driverPoint = fix?.point;
-    final markers = <Marker>{
-      if (driverPoint != null)
-        Marker(
-          markerId: const MarkerId('driver'),
-          position: LatLng(driverPoint.latitude, driverPoint.longitude),
-          icon: BitmapDescriptor.defaultMarkerWithHue(
-            BitmapDescriptor.hueViolet,
-          ),
-          rotation: fix?.headingDegrees ?? 0.0,
-          flat: true,
-          anchor: const Offset(0.5, 0.5),
-          zIndexInt: 10,
-          infoWindow: InfoWindow(title: _t('Your location', 'موقعك')),
-        ),
-      if (targetPoint != null)
-        Marker(
-          markerId: MarkerId(active ? 'destination' : 'pickup'),
-          position: LatLng(targetPoint.latitude, targetPoint.longitude),
-          icon: BitmapDescriptor.defaultMarkerWithHue(
-            active ? BitmapDescriptor.hueCyan : BitmapDescriptor.hueRose,
-          ),
-          infoWindow: InfoWindow(
-            title: active
-                ? (details?.destination.label.isNotEmpty == true
-                    ? details!.destination.label
-                    : _t('Destination', 'الوجهة'))
-                : (details?.pickup.label.isNotEmpty == true
-                    ? details!.pickup.label
-                    : _t('Pickup', 'نقطة الانطلاق')),
-          ),
-        ),
-      if (active && details != null)
-        for (var i = 0; i < details.stops.length; i++)
-          Marker(
-            markerId: MarkerId('stop-$i'),
-            position: LatLng(
-              details.stops[i].point.latitude,
-              details.stops[i].point.longitude,
-            ),
-            icon: BitmapDescriptor.defaultMarkerWithHue(
-              BitmapDescriptor.hueOrange,
-            ),
-            infoWindow: InfoWindow(
-              title: details.stops[i].label.isNotEmpty
-                  ? details.stops[i].label
-                  : _t('Intermediate stop', 'محطة وسيطة'),
-            ),
-          ),
-    };
-    final polylines = <Polyline>{
-      if (route != null && route.geometry.length >= 2)
-        Polyline(
-          polylineId: const PolylineId('journey-route'),
-          points: [
-            for (final point in route.geometry)
-              LatLng(point.latitude, point.longitude),
-          ],
-          color: palette.iris,
-          width: 5,
-        ),
-    };
-    final initial = driverPoint ??
-        targetPoint ??
-        LocationPoint(latitude: 31.9539, longitude: 35.9106);
-
-    return GoogleMap(
-      key: const ValueKey('driver-journey-google-map'),
-      initialCameraPosition: CameraPosition(
-        target: LatLng(initial.latitude, initial.longitude),
-        zoom: driverPoint != null || targetPoint != null ? 14.5 : 12,
-      ),
-      gestureRecognizers: <Factory<OneSequenceGestureRecognizer>>{
-        Factory<OneSequenceGestureRecognizer>(EagerGestureRecognizer.new),
-      },
-      markers: markers,
-      polylines: polylines,
-      myLocationEnabled: myLocationEnabled,
-      myLocationButtonEnabled: false,
-      compassEnabled: false,
-      mapToolbarEnabled: false,
-      zoomControlsEnabled: false,
-      onMapCreated: (controller) {
-        if (!mounted) {
-          controller.dispose();
-          return;
-        }
-        _mapController?.dispose();
-        _mapController = controller;
-        unawaited(_recenterGoogleMap(
-          driverPoint,
-          targetPoint,
-          active ? details?.stops : null,
-        ));
-      },
-    );
-  }
-
-  Future<void> _recenterGoogleMap(
-    LocationPoint? driverPoint,
-    LocationPoint? targetPoint,
-    List<DriverJourneyPlace>? stops,
-  ) async {
-    final controller = _mapController;
-    if (controller == null) return;
-    final points = <LocationPoint>[
-      if (driverPoint != null) driverPoint,
-      if (targetPoint != null) targetPoint,
-      if (stops != null)
-        for (final stop in stops) stop.point,
-    ];
-    if (points.isEmpty) return;
-    try {
-      if (points.length == 1) {
-        await controller.animateCamera(
-          CameraUpdate.newLatLngZoom(
-            LatLng(points.first.latitude, points.first.longitude),
-            15,
-          ),
-        );
-        return;
-      }
-      var minLat = points.first.latitude;
-      var maxLat = points.first.latitude;
-      var minLng = points.first.longitude;
-      var maxLng = points.first.longitude;
-      for (final point in points.skip(1)) {
-        if (point.latitude < minLat) minLat = point.latitude;
-        if (point.latitude > maxLat) maxLat = point.latitude;
-        if (point.longitude < minLng) minLng = point.longitude;
-        if (point.longitude > maxLng) maxLng = point.longitude;
-      }
-      if (minLat == maxLat && minLng == maxLng) {
-        await controller.animateCamera(
-          CameraUpdate.newLatLngZoom(LatLng(minLat, minLng), 15),
-        );
-        return;
-      }
-      await controller.animateCamera(
-        CameraUpdate.newLatLngBounds(
-          LatLngBounds(
-            southwest: LatLng(minLat, minLng),
-            northeast: LatLng(maxLat, maxLng),
-          ),
-          64,
-        ),
-      );
-    } on Object {
-      // Ignore camera errors if the map is disposed or unavailable.
-    }
   }
 }

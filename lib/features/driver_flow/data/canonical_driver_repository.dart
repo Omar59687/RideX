@@ -701,8 +701,10 @@ final class CanonicalDriverRepository {
         (offer.status == 'declined' &&
             attempt.decision == CanonicalOfferDecision.accept)) {
       await _authorize();
+      // Expiry can race a dispatched command. It is not a definitive negative
+      // acknowledgement for that in-flight write, so preserve UNKNOWN.
       return _result(offer.status == 'expired'
-          ? CanonicalDriverOutcome.expired
+          ? CanonicalDriverOutcome.unknown
           : CanonicalDriverOutcome.rejected);
     }
     final pinned = attempt.tripId;

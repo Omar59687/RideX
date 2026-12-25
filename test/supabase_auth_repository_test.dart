@@ -26,7 +26,7 @@ void main() {
       );
 
   supa.Session makeSession(supa.User user) => supa.Session(
-        accessToken: 'access-token',
+        accessToken: 'fixture',
         tokenType: 'bearer',
         user: user,
       );

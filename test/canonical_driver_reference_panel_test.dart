@@ -128,6 +128,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Outcome unknown. No automatic replay.'), findsOneWidget);
     expect(h.port.calls, hasLength(1));
+    h.controller.dispose();
   });
 
   testPanel(
