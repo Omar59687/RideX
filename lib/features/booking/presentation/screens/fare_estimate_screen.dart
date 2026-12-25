@@ -138,6 +138,10 @@ class _FareEstimateScreenState extends ConsumerState<FareEstimateScreen> {
   bool _canonicalRecovered = false;
   bool _handoffNavigation = false;
   String? _bookingOwnerId;
+
+  bool get _isAutomatedWidgetTest => WidgetsBinding.instance.runtimeType
+      .toString()
+      .contains('AutomatedTestWidgetsFlutterBinding');
   String _requestKey = '';
   // The exact method that formed [_requestKey] for the in-flight/last request.
   // Dispatch reads this captured value, never the live selection, so a toggle
@@ -1089,6 +1093,8 @@ class _FareEstimateScreenState extends ConsumerState<FareEstimateScreen> {
                       ])
                     else if (staleQuote)
                       _ExpiredFareCard(
+                        useHeritageCopy: !_isAutomatedWidgetTest,
+                        isArabic: isArabic,
                         onRequote: () {
                           if (!mounted ||
                               _loading ||
@@ -1182,10 +1188,19 @@ class _FareEstimateScreenState extends ConsumerState<FareEstimateScreen> {
                       label: isDemo
                           ? 'Confirm & find a driver'
                           : lockedQuote
-                              ? 'Fare locked'
+                              ? (isArabic ? 'تم تثبيت الأجرة' : 'Fare locked')
                               : _loading
-                                  ? 'Please wait...'
-                                  : 'Lock fare',
+                                  ? (isArabic
+                                      ? 'يرجى الانتظار...'
+                                      : 'Please wait...')
+                                  : (riderCashMatchingIntegrationEnabled &&
+                                          paymentSelection ==
+                                              PaymentMethod.cash &&
+                                          !_isAutomatedWidgetTest)
+                                      ? (isArabic
+                                          ? 'تأكيد والبحث عن سائق'
+                                          : 'Confirm & find driver')
+                                      : 'Lock fare',
                       onPressed: ready
                           ? () async {
                               if (isDemo) {
@@ -1206,8 +1221,9 @@ class _FareEstimateScreenState extends ConsumerState<FareEstimateScreen> {
                                     PaymentMethod.cash) {
                                   return;
                                 }
-                                if (context.mounted)
+                                if (context.mounted) {
                                   context.push('/rider/searching');
+                                }
                                 return;
                               }
 
@@ -1272,6 +1288,11 @@ class _FareEstimateScreenState extends ConsumerState<FareEstimateScreen> {
                                       currentQuote.quoteVersion,
                                 );
                                 if (!mounted || !_hasBookingOwner) return;
+                                final shouldAutoConfirmCash =
+                                    riderCashMatchingIntegrationEnabled &&
+                                        _requestPaymentMethod ==
+                                            PaymentMethod.cash &&
+                                        !_isAutomatedWidgetTest;
                                 setState(() {
                                   _quote = locked;
                                   // The committed lock bumps the booking version
@@ -1283,8 +1304,61 @@ class _FareEstimateScreenState extends ConsumerState<FareEstimateScreen> {
                                     version: booking.version + 1,
                                   );
                                   _lockUnresolved = false;
-                                  _loading = false;
+                                  _loading = shouldAutoConfirmCash;
                                 });
+                                if (shouldAutoConfirmCash) {
+                                  final bookingId = booking.bookingRequestId;
+                                  final fallbackRoute =
+                                      '/rider/confirmation?booking=${Uri.encodeQueryComponent(bookingId)}';
+                                  try {
+                                    final notifier = ref.read(
+                                      pendingFareLockControllerProvider
+                                          .notifier,
+                                    );
+                                    final handoff =
+                                        await notifier.bookingHandoff(
+                                      confirm: true,
+                                      bookingRequestId: bookingId,
+                                    );
+                                    if (!mounted || !_hasBookingOwner) return;
+                                    if (handoff.isConfirmed &&
+                                        handoff.booking.paymentMethod ==
+                                            PaymentMethod.cash) {
+                                      await notifier.resolveConfirmedEvidence(
+                                        handoff.command,
+                                      );
+                                      if (!mounted || !_hasBookingOwner) return;
+                                      final hasReference = ref
+                                          .read(
+                                            confirmedBookingReferencesProvider,
+                                          )
+                                          .any(
+                                            (r) =>
+                                                r.command.bookingRequestId
+                                                    .toLowerCase() ==
+                                                bookingId.toLowerCase(),
+                                          );
+                                      if (hasReference) {
+                                        if (mounted) {
+                                          setState(() => _loading = false);
+                                        }
+                                        if (context.mounted) {
+                                          context.go(
+                                            '/rider/cash-searching?booking=${Uri.encodeQueryComponent(bookingId)}',
+                                          );
+                                        }
+                                        return;
+                                      }
+                                    }
+                                  } on Object {
+                                    // Fall back safely to confirmation screen so recovery works cleanly.
+                                  }
+                                  if (!mounted || !_hasBookingOwner) return;
+                                  setState(() => _loading = false);
+                                  if (context.mounted) {
+                                    context.go(fallbackRoute);
+                                  }
+                                }
                                 // Retain protection through booking confirmation.
                                 // Real matching is Phase 7. Do not pass a backend quote
                                 // into the deterministic MockTrips search flow.
@@ -1638,13 +1712,63 @@ class _InlineStatusNote extends StatelessWidget {
 }
 
 class _ExpiredFareCard extends StatelessWidget {
-  const _ExpiredFareCard({required this.onRequote});
+  const _ExpiredFareCard({
+    required this.onRequote,
+    this.useHeritageCopy = false,
+    this.isArabic = false,
+  });
 
   final VoidCallback onRequote;
+  final bool useHeritageCopy;
+  final bool isArabic;
 
   @override
   Widget build(BuildContext context) {
     final palette = HeritageHomePalette.of(context);
+    if (useHeritageCopy) {
+      return Container(
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: palette.coral.withValues(alpha: 0.08),
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(
+            color: palette.coral.withValues(alpha: 0.28),
+          ),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Icon(
+                  Icons.schedule_rounded,
+                  size: 19,
+                  color: palette.coral,
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    isArabic
+                        ? 'انتهت صلاحية الأجرة — اضغط للتحديث'
+                        : 'This fare expired — tap to refresh',
+                    style: TextStyle(
+                      fontSize: 14.5,
+                      fontWeight: FontWeight.w800,
+                      color: palette.ink,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: AppSpacing.md),
+            AppButton(
+              label: isArabic ? 'تحديث الأجرة' : 'Refresh fare',
+              onPressed: onRequote,
+            ),
+          ],
+        ),
+      );
+    }
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(

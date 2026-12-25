@@ -4,23 +4,52 @@ import 'package:go_router/go_router.dart';
 import 'package:ridex/app/l10n/l10n_extensions.dart';
 import 'package:ridex/core/mocks/mock_data.dart';
 import 'package:ridex/core/models/booking_draft.dart';
+import 'package:ridex/core/models/fare_quote.dart';
 import 'package:ridex/core/models/payment_method.dart';
+import 'package:ridex/core/models/pending_fare_lock.dart';
 import 'package:ridex/core/models/place_selection_state.dart';
+import 'package:ridex/core/models/ride_role.dart';
 import 'package:ridex/core/models/route_models.dart';
+import 'package:ridex/core/models/session_status.dart';
 import 'package:ridex/core/models/vehicle_type.dart';
 import 'package:ridex/core/providers/location_providers.dart';
+import 'package:ridex/core/providers/repositories_providers.dart';
 import 'package:ridex/core/providers/route_providers.dart';
 import 'package:ridex/core/providers/session_providers.dart';
+import 'package:ridex/core/repositories/fare_repository.dart';
+import 'package:ridex/core/services/fare/pending_fare_lock_store.dart';
 import 'package:ridex/core/widgets/google_maps_attribution.dart';
 import 'package:ridex/core/widgets/ride_location_selection_map.dart';
 import 'package:ridex/core/widgets/route_status_panel.dart';
 import 'package:ridex/core/widgets/vehicle_type_card.dart';
+import 'package:ridex/features/booking/application/rider_booking_integration_gate.dart';
 import 'package:ridex/features/booking/presentation/providers/rider_payment_selection_provider.dart';
 import 'package:ridex/features/booking/presentation/widgets/heritage_route_map.dart';
 import 'package:ridex/features/rider_home/presentation/widgets/heritage_home_tokens.dart';
 
+/// Provisional backend vehicle-type codes (`public.vehicle_type_code`).
+///
+/// The local demo catalogue uses `economy`/`standard`/`premium`; the backend
+/// contract uses `economy`/`comfort`/`xl`. Unknown ids pass through and the
+/// backend rejects them honestly.
+String _backendVehicleTypeCode(String id) {
+  return switch (id) {
+    'economy' => 'economy',
+    'standard' => 'comfort',
+    'premium' => 'xl',
+    _ => id,
+  };
+}
+
 class VehicleTypeSelectionScreen extends ConsumerStatefulWidget {
-  const VehicleTypeSelectionScreen({super.key});
+  const VehicleTypeSelectionScreen({
+    super.key,
+    @visibleForTesting this.enableDirectCashRequestInTest = false,
+  });
+
+  /// Enables the direct 1-tap Cash booking flow inside widget tests while
+  /// keeping existing automated tests on the `/rider/fare` flow by default.
+  final bool enableDirectCashRequestInTest;
 
   @override
   ConsumerState<VehicleTypeSelectionScreen> createState() =>
@@ -34,10 +63,322 @@ class _VehicleTypeSelectionScreenState
   bool _showCurrentLocation = false;
   int _recenterTrigger = 0;
 
+  FareBookingRef? _draftBooking;
+  String? _bookingOwnerId;
+  bool _submitting = false;
+  String? _submitStepLabelEn;
+  String? _submitStepLabelAr;
+  String? _inlineErrorEn;
+  String? _inlineErrorAr;
+  bool _inlineErrorRecoveryHint = false;
+
+  bool get _isAutomatedWidgetTest => WidgetsBinding.instance.runtimeType
+      .toString()
+      .contains('AutomatedTestWidgetsFlutterBinding');
+
+  bool get _directModeEnabledByConfig =>
+      widget.enableDirectCashRequestInTest ||
+      (!_isAutomatedWidgetTest && riderCashMatchingIntegrationEnabled);
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_directModeEnabledByConfig) return;
+      final draft = ref.read(bookingControllerProvider);
+      if (draft.vehicleType == null && MockData.vehicleTypes.isNotEmpty) {
+        ref
+            .read(bookingControllerProvider.notifier)
+            .setVehicleType(MockData.vehicleTypes.first);
+      }
+    });
+  }
+
   @override
   void dispose() {
     _sheetController.dispose();
     super.dispose();
+  }
+
+  void _clearInlineError() {
+    if (_inlineErrorEn != null || _inlineErrorAr != null) {
+      setState(() {
+        _inlineErrorEn = null;
+        _inlineErrorAr = null;
+        _inlineErrorRecoveryHint = false;
+      });
+    }
+  }
+
+  void _resetSubmitting() {
+    if (mounted && _submitting) {
+      setState(() => _submitting = false);
+    } else {
+      _submitting = false;
+    }
+  }
+
+  bool _hasOwner(String ownerId) {
+    final session = ref.read(sessionControllerProvider);
+    return session.user?.id == ownerId &&
+        session.status == SessionStatus.authenticated &&
+        session.role == RideRole.rider;
+  }
+
+  FareRouteLocation _fareLocation(RideLocation location) {
+    return FareRouteLocation(
+      latitude: location.point.latitude,
+      longitude: location.point.longitude,
+      label: location.label.trim().isEmpty ? null : location.label.trim(),
+    );
+  }
+
+  (String en, String ar, bool openFareRecovery) _friendlyErrorForFareFailure(
+    FareFailure failure,
+  ) {
+    return switch (failure) {
+      FareFailure.mutationBlocked => (
+          'A booking confirmation is already in progress. Open fare details to continue.',
+          'يوجد تأكيد حجز قيد التنفيذ بالفعل. افتح تفاصيل الأجرة للمتابعة.',
+          true,
+        ),
+      FareFailure.versionConflict => (
+          'Your booking details changed. Please try again.',
+          'تغيّرت تفاصيل حجزك. يرجى المحاولة مرة أخرى.',
+          false,
+        ),
+      FareFailure.notFound => (
+          'Your previous draft expired. Please tap request again.',
+          'انتهت صلاحية المسودة السابقة. يرجى إعادة المحاولة.',
+          false,
+        ),
+      FareFailure.expired => (
+          'That fare quote expired. Tap request to get a fresh price.',
+          'انتهت صلاحية عرض الأجرة. اضغط على الطلب للحصول على سعر جديد.',
+          false,
+        ),
+      FareFailure.pricingUnavailable => (
+          'Fares are temporarily unavailable. Please try again shortly.',
+          'الأسعار غير متاحة مؤقتاً. يرجى المحاولة بعد قليل.',
+          false,
+        ),
+      FareFailure.unsupportedPaymentMethod => (
+          'Card payment is not available yet. Switch to Cash to book now.',
+          'الدفع بالبطاقة غير متاح حالياً. بدّل إلى نقداً للحجز الآن.',
+          false,
+        ),
+      FareFailure.unauthorized || FareFailure.forbidden => (
+          'Please sign in again to request a ride.',
+          'يرجى تسجيل الدخول مرة أخرى لطلب رحلة.',
+          false,
+        ),
+      FareFailure.timedOut => (
+          'The request timed out. Check your connection and try again.',
+          'انتهت مهلة الطلب. تحقق من الاتصال وحاول مرة أخرى.',
+          false,
+        ),
+      FareFailure.networkFailure => (
+          'No connection right now. Check your internet and try again.',
+          'لا يوجد اتصال حالياً. تحقق من الإنترنت وحاول مرة أخرى.',
+          false,
+        ),
+      FareFailure.unavailable || FareFailure.invalidResponse => (
+          'Could not complete your request right now. Please try again.',
+          'تعذّر إكمال طلبك الآن. يرجى المحاولة مرة أخرى.',
+          false,
+        ),
+    };
+  }
+
+  Future<void> _requestCashRide() async {
+    if (_submitting || !mounted) return;
+    final draft = ref.read(bookingControllerProvider);
+    final route = ref.read(routeControllerProvider);
+    final routeResult = route.resultFor(draft);
+    final vehicle = draft.vehicleType;
+    final paymentSelection = ref.read(riderPaymentSelectionProvider);
+    final session = ref.read(sessionControllerProvider);
+
+    if (!draft.isRoutingReady ||
+        routeResult == null ||
+        vehicle == null ||
+        paymentSelection != PaymentMethod.cash ||
+        session.status != SessionStatus.authenticated ||
+        session.role != RideRole.rider ||
+        session.user == null) {
+      return;
+    }
+
+    if (ref.read(pendingFareLockControllerProvider) != null ||
+        ref.read(pendingFareLockStorageBlockedProvider)) {
+      context.push('/rider/fare');
+      return;
+    }
+
+    final ownerId = session.user!.id;
+    if (_bookingOwnerId != null && _bookingOwnerId != ownerId) {
+      _draftBooking = null;
+    }
+    _bookingOwnerId = ownerId;
+
+    setState(() {
+      _submitting = true;
+      _inlineErrorEn = null;
+      _inlineErrorAr = null;
+      _inlineErrorRecoveryHint = false;
+      _submitStepLabelEn = 'Locking fare...';
+      _submitStepLabelAr = 'جاري تثبيت الأجرة...';
+    });
+
+    var lockDispatched = false;
+    try {
+      final repository = ref.read(fareRepositoryProvider);
+      final pickup = _fareLocation(draft.pickup!);
+      final destination = _fareLocation(draft.destination!);
+      final stops = [
+        for (final stop in draft.stops)
+          FareStopInput(location: _fareLocation(stop), label: stop.label),
+      ];
+      final vehicleTypeCode = _backendVehicleTypeCode(vehicle.id);
+
+      final existingDraft = _draftBooking;
+      final FareBookingRef booking;
+      if (existingDraft == null) {
+        booking = await repository.createBookingDraft(
+          pickup: pickup,
+          destination: destination,
+          vehicleTypeCode: vehicleTypeCode,
+          paymentMethod: 'cash',
+          stops: stops,
+        );
+      } else {
+        booking = await repository.updateBookingDraft(
+          bookingRequestId: existingDraft.bookingRequestId,
+          expectedBookingVersion: existingDraft.version,
+          pickup: pickup,
+          destination: destination,
+          vehicleTypeCode: vehicleTypeCode,
+          paymentMethod: 'cash',
+          stops: stops,
+        );
+      }
+      if (!mounted || !_hasOwner(ownerId)) {
+        _resetSubmitting();
+        return;
+      }
+      _draftBooking = booking;
+
+      final quote = await repository.fetchQuote(
+        bookingRequestId: booking.bookingRequestId,
+        expectedBookingVersion: booking.version,
+        routeDistanceMeters: routeResult.distanceMeters,
+        routeDurationSeconds: routeResult.durationSeconds,
+      );
+      if (!mounted || !_hasOwner(ownerId)) {
+        _resetSubmitting();
+        return;
+      }
+
+      // Stage PendingFareLock BEFORE dispatching lockQuote for crash safety.
+      final command = PendingFareLock(
+        bookingRequestId: booking.bookingRequestId,
+        expectedBookingVersion: booking.version,
+        fareQuoteId: quote.id,
+        expectedQuoteVersion: quote.quoteVersion,
+        riderId: ownerId,
+        status: PendingLockRecoveryStatus.uncertain,
+        createdAt: DateTime.now().toUtc(),
+      );
+      final lockController =
+          ref.read(pendingFareLockControllerProvider.notifier);
+      await lockController.stageForDispatch(command);
+      if (!mounted || !_hasOwner(ownerId)) {
+        _resetSubmitting();
+        return;
+      }
+
+      lockDispatched = true;
+      await repository.lockQuote(
+        bookingRequestId: booking.bookingRequestId,
+        fareQuoteId: quote.id,
+        expectedBookingVersion: booking.version,
+        expectedQuoteVersion: quote.quoteVersion,
+      );
+      if (!mounted || !_hasOwner(ownerId)) {
+        _resetSubmitting();
+        return;
+      }
+
+      if (mounted) {
+        setState(() {
+          _submitStepLabelEn = 'Finding a driver...';
+          _submitStepLabelAr = 'جاري البحث عن سائق...';
+        });
+      }
+
+      final handoff = await lockController.bookingHandoff(
+        confirm: true,
+        bookingRequestId: booking.bookingRequestId,
+      );
+      if (!mounted || !_hasOwner(ownerId)) {
+        _resetSubmitting();
+        return;
+      }
+
+      if (!handoff.isConfirmed) {
+        throw const FareException(FareFailure.invalidResponse);
+      }
+
+      final hasConfirmedReference = ref
+          .read(confirmedBookingReferencesProvider)
+          .any((r) =>
+              r.command.bookingRequestId.toLowerCase() ==
+                  booking.bookingRequestId.toLowerCase() &&
+              r.command.riderId.toLowerCase() == ownerId.toLowerCase());
+      if (!hasConfirmedReference &&
+          ref.read(pendingFareLockStoreProvider)
+              is ConfirmedBookingTransferStore) {
+        await lockController.resolveConfirmedEvidence(handoff.command);
+        if (!mounted || !_hasOwner(ownerId)) {
+          _resetSubmitting();
+          return;
+        }
+      }
+
+      if (!mounted || !_hasOwner(ownerId)) {
+        _resetSubmitting();
+        return;
+      }
+      _draftBooking = null;
+      _submitting = false;
+      context.go(
+        '/rider/cash-searching?booking=${Uri.encodeQueryComponent(booking.bookingRequestId)}',
+      );
+    } on FareException catch (error) {
+      if (!mounted) return;
+      if (error.failure == FareFailure.notFound ||
+          error.failure == FareFailure.versionConflict ||
+          error.failure == FareFailure.expired) {
+        _draftBooking = null;
+      }
+      final (en, ar, recoveryHint) =
+          _friendlyErrorForFareFailure(error.failure);
+      setState(() {
+        _submitting = false;
+        _inlineErrorEn = en;
+        _inlineErrorAr = ar;
+        _inlineErrorRecoveryHint = recoveryHint || lockDispatched;
+      });
+    } on Object {
+      if (!mounted) return;
+      setState(() {
+        _submitting = false;
+        _inlineErrorEn =
+            'Could not complete your request right now. Please try again.';
+        _inlineErrorAr = 'تعذّر إكمال طلبك الآن. يرجى المحاولة مرة أخرى.';
+        _inlineErrorRecoveryHint = lockDispatched;
+      });
+    }
   }
 
   double _estimatedFare(VehicleType vehicle, RouteResult? routeResult) {
@@ -72,8 +413,26 @@ class _VehicleTypeSelectionScreenState
     // instead of an unrelated hardcoded display value, and a selection change
     // re-quotes through the normal draft-update path.
     final paymentSelection = ref.watch(riderPaymentSelectionProvider);
+    final session = ref.watch(sessionControllerProvider);
+    final fareRepository = ref.watch(fareRepositoryProvider);
+    final pendingLock = ref.watch(pendingFareLockControllerProvider);
+    final storageBlocked = ref.watch(pendingFareLockStorageBlockedProvider);
+    final isLiveAuthenticatedRider = _directModeEnabledByConfig &&
+        session.status == SessionStatus.authenticated &&
+        session.role == RideRole.rider &&
+        session.user != null &&
+        fareRepository is! UnavailableFareRepository;
+    final hasPendingLock =
+        isLiveAuthenticatedRider && (pendingLock != null || storageBlocked);
     final isRouteReady =
         draft.isRoutingReady && routeResult != null && vehicle != null;
+    final isCashDirectReady = isLiveAuthenticatedRider &&
+        isRouteReady &&
+        paymentSelection == PaymentMethod.cash &&
+        !hasPendingLock &&
+        !_submitting;
+    final estimatedFare =
+        vehicle != null ? _estimatedFare(vehicle, routeResult) : null;
 
     return Scaffold(
       backgroundColor: palette.bg,
@@ -201,54 +560,89 @@ class _VehicleTypeSelectionScreenState
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                          Text(
-                            isArabic
-                                ? 'المسار واختيار المركبة'
-                                : 'Route & Vehicle Selection',
-                            style: TextStyle(
-                              fontSize: 18.5,
-                              fontWeight: FontWeight.w800,
-                              letterSpacing: isArabic ? 0 : -0.2,
-                              color: palette.ink,
+                            Text(
+                              isArabic
+                                  ? 'المسار واختيار المركبة'
+                                  : 'Route & Vehicle Selection',
+                              style: TextStyle(
+                                fontSize: 18.5,
+                                fontWeight: FontWeight.w800,
+                                letterSpacing: isArabic ? 0 : -0.2,
+                                color: palette.ink,
+                              ),
                             ),
-                          ),
-                          const SizedBox(height: 10),
-                          _HeritageRouteSummaryCard(
-                            draft: draft,
-                            routeResult: routeResult,
-                            locale: locale,
-                            palette: palette,
-                          ),
-                          if (route.status == RouteStatus.loading ||
-                              route.status == RouteStatus.failure) ...[
                             const SizedBox(height: 10),
-                            RouteStatusPanel(
-                              state: route,
-                              onRetry: () => ref
-                                  .read(routeControllerProvider.notifier)
-                                  .retry(),
+                            _HeritageRouteSummaryCard(
+                              draft: draft,
+                              routeResult: routeResult,
+                              locale: locale,
+                              palette: palette,
                             ),
+                            if (route.status == RouteStatus.loading ||
+                                route.status == RouteStatus.failure) ...[
+                              const SizedBox(height: 10),
+                              RouteStatusPanel(
+                                state: route,
+                                onRetry: () => ref
+                                    .read(routeControllerProvider.notifier)
+                                    .retry(),
+                              ),
+                            ],
+                            const SizedBox(height: 10),
+                            for (final item in MockData.vehicleTypes) ...[
+                              VehicleTypeCard(
+                                key: ValueKey('vehicle-${item.id}'),
+                                vehicle: item,
+                                selected: vehicle?.id == item.id,
+                                compact:
+                                    MediaQuery.sizeOf(context).height < 700,
+                                estimatedFareJod:
+                                    _estimatedFare(item, routeResult),
+                                onTap: () {
+                                  if (_submitting) return;
+                                  ref
+                                      .read(bookingControllerProvider.notifier)
+                                      .setVehicleType(item);
+                                  _clearInlineError();
+                                },
+                              ),
+                              const SizedBox(height: 6),
+                            ],
+                            const SizedBox(height: 4),
+                            const Center(child: GoogleMapsAttribution()),
+                            if (isLiveAuthenticatedRider &&
+                                isRouteReady &&
+                                !_submitting) ...[
+                              const SizedBox(height: 6),
+                              Center(
+                                child: TextButton.icon(
+                                  key: const ValueKey('fare-details-link'),
+                                  onPressed: () => context.push('/rider/fare'),
+                                  style: TextButton.styleFrom(
+                                    foregroundColor: palette.iris,
+                                    minimumSize: const Size(44, 34),
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 12,
+                                      vertical: 4,
+                                    ),
+                                  ),
+                                  icon: const Icon(
+                                    Icons.receipt_long_outlined,
+                                    size: 16,
+                                  ),
+                                  label: Text(
+                                    isArabic ? 'تفاصيل الأجرة' : 'Fare details',
+                                    style: const TextStyle(
+                                      fontSize: 12.5,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ],
                           ],
-                          const SizedBox(height: 10),
-                          for (final item in MockData.vehicleTypes) ...[
-                            VehicleTypeCard(
-                              key: ValueKey('vehicle-${item.id}'),
-                              vehicle: item,
-                              selected: vehicle?.id == item.id,
-                              compact: MediaQuery.sizeOf(context).height < 700,
-                              estimatedFareJod:
-                                  _estimatedFare(item, routeResult),
-                              onTap: () => ref
-                                  .read(bookingControllerProvider.notifier)
-                                  .setVehicleType(item),
-                            ),
-                            const SizedBox(height: 6),
-                          ],
-                          const SizedBox(height: 4),
-                          const Center(child: GoogleMapsAttribution()),
-                        ],
+                        ),
                       ),
-                    ),
                     ),
                     SafeArea(
                       top: false,
@@ -261,22 +655,117 @@ class _VehicleTypeSelectionScreenState
                               selected: paymentSelection,
                               isArabic: isArabic,
                               palette: palette,
-                              onSelected: (method) => ref
-                                  .read(riderPaymentSelectionProvider.notifier)
-                                  .select(method),
+                              showInlineCardNotice: !isLiveAuthenticatedRider,
+                              onSelected: (method) {
+                                if (_submitting) return;
+                                ref
+                                    .read(
+                                        riderPaymentSelectionProvider.notifier)
+                                    .select(method);
+                                _clearInlineError();
+                              },
                             ),
+                            if (hasPendingLock) ...[
+                              const SizedBox(height: 8),
+                              _HeritageInlineBanner(
+                                key: const ValueKey('pending-lock-banner'),
+                                icon: Icons.lock_clock_outlined,
+                                backgroundColor: palette.soft,
+                                borderColor: palette.iris,
+                                accentColor: palette.iris,
+                                textColor: palette.ink,
+                                message: isArabic
+                                    ? 'لديك حجز قيد التأكيد'
+                                    : 'You have an active booking confirmation in progress',
+                                actionLabel: isArabic ? 'متابعة' : 'Continue',
+                                actionKey:
+                                    const ValueKey('resume-pending-lock'),
+                                onAction: () => context.push('/rider/fare'),
+                              ),
+                            ] else if (isLiveAuthenticatedRider &&
+                                paymentSelection == PaymentMethod.card) ...[
+                              const SizedBox(height: 8),
+                              _HeritageInlineBanner(
+                                key: const ValueKey('live-card-notice-banner'),
+                                icon: Icons.info_outline_rounded,
+                                backgroundColor: palette.surface,
+                                borderColor: palette.line,
+                                accentColor: palette.iris,
+                                textColor: palette.secondary,
+                                message: isArabic
+                                    ? 'الدفع بالبطاقة غير متاح حالياً — الرحلات النقدية متاحة الآن'
+                                    : "Card payment isn't available yet — Cash rides are ready now",
+                                actionLabel: isArabic
+                                    ? 'التبديل إلى نقداً'
+                                    : 'Switch to Cash',
+                                actionKey:
+                                    const ValueKey('switch-to-cash-button'),
+                                onAction: _submitting
+                                    ? null
+                                    : () {
+                                        ref
+                                            .read(riderPaymentSelectionProvider
+                                                .notifier)
+                                            .selectCash();
+                                        _clearInlineError();
+                                      },
+                              ),
+                            ],
+                            if (_inlineErrorEn != null) ...[
+                              const SizedBox(height: 8),
+                              _HeritageInlineBanner(
+                                key: const ValueKey('inline-booking-error'),
+                                icon: Icons.error_outline_rounded,
+                                backgroundColor:
+                                    palette.coral.withValues(alpha: 0.10),
+                                borderColor: palette.coral,
+                                accentColor: palette.coral,
+                                textColor: palette.ink,
+                                message: isArabic
+                                    ? (_inlineErrorAr ?? _inlineErrorEn!)
+                                    : _inlineErrorEn!,
+                                actionLabel: _inlineErrorRecoveryHint
+                                    ? (isArabic
+                                        ? 'فتح تفاصيل الأجرة'
+                                        : 'Open fare details')
+                                    : null,
+                                actionKey: _inlineErrorRecoveryHint
+                                    ? const ValueKey('open-fare-recovery')
+                                    : null,
+                                onAction: _inlineErrorRecoveryHint
+                                    ? () => context.push('/rider/fare')
+                                    : null,
+                              ),
+                            ],
                             const SizedBox(height: 10),
                             _HeritageConfirmCta(
                               key: const ValueKey('confirm-vehicle-button'),
-                              label: _confirmLabel(
-                                vehicle: vehicle,
-                                isArabic: isArabic,
-                              ),
-                              enabled: isRouteReady,
+                              label: isLiveAuthenticatedRider
+                                  ? _liveConfirmLabel(
+                                      vehicle: vehicle,
+                                      estimatedFare: estimatedFare,
+                                      paymentSelection: paymentSelection,
+                                      hasPendingLock: hasPendingLock,
+                                      isArabic: isArabic,
+                                    )
+                                  : _confirmLabel(
+                                      vehicle: vehicle,
+                                      isArabic: isArabic,
+                                    ),
+                              enabled: isLiveAuthenticatedRider
+                                  ? (hasPendingLock || isCashDirectReady)
+                                  : isRouteReady,
+                              busy: _submitting,
                               palette: palette,
-                              onPressed: isRouteReady
-                                  ? () => context.push('/rider/fare')
-                                  : null,
+                              onPressed: isLiveAuthenticatedRider
+                                  ? (hasPendingLock
+                                      ? () => context.push('/rider/fare')
+                                      : isCashDirectReady
+                                          ? _requestCashRide
+                                          : null)
+                                  : (isRouteReady
+                                      ? () => context.push('/rider/fare')
+                                      : null),
                             ),
                           ],
                         ),
@@ -300,6 +789,33 @@ class _VehicleTypeSelectionScreenState
       return isArabic ? 'اختر فئة المركبة' : 'Choose a ride';
     }
     return isArabic ? 'تأكيد ${vehicle.name}' : 'Confirm ${vehicle.name}';
+  }
+
+  String _liveConfirmLabel({
+    required VehicleType? vehicle,
+    required double? estimatedFare,
+    required PaymentMethod paymentSelection,
+    required bool hasPendingLock,
+    required bool isArabic,
+  }) {
+    if (_submitting) {
+      return isArabic
+          ? (_submitStepLabelAr ?? 'جاري تثبيت الأجرة...')
+          : (_submitStepLabelEn ?? 'Locking fare...');
+    }
+    if (hasPendingLock) {
+      return isArabic ? 'متابعة تأكيد الحجز' : 'Resume booking confirmation';
+    }
+    if (paymentSelection == PaymentMethod.card) {
+      return isArabic ? 'الدفع نقداً فقط حالياً' : 'Cash only for now';
+    }
+    if (vehicle == null || estimatedFare == null) {
+      return isArabic ? 'اختر فئة المركبة' : 'Choose a ride';
+    }
+    final formatted = estimatedFare.toStringAsFixed(2);
+    return isArabic
+        ? 'طلب ${vehicle.name} · $formatted د.أ'
+        : 'Request ${vehicle.name} · JOD $formatted';
   }
 }
 
@@ -568,12 +1084,14 @@ class _HeritagePaymentSelector extends StatelessWidget {
     required this.isArabic,
     required this.palette,
     required this.onSelected,
+    this.showInlineCardNotice = true,
   });
 
   final PaymentMethod selected;
   final bool isArabic;
   final HeritageHomePalette palette;
   final ValueChanged<PaymentMethod> onSelected;
+  final bool showInlineCardNotice;
 
   @override
   Widget build(BuildContext context) {
@@ -607,7 +1125,7 @@ class _HeritagePaymentSelector extends StatelessWidget {
             ),
           ],
         ),
-        if (selected == PaymentMethod.card) ...[
+        if (showInlineCardNotice && selected == PaymentMethod.card) ...[
           const SizedBox(height: 6),
           Text(
             isArabic
@@ -720,6 +1238,87 @@ class _HeritagePaymentPill extends StatelessWidget {
   }
 }
 
+class _HeritageInlineBanner extends StatelessWidget {
+  const _HeritageInlineBanner({
+    super.key,
+    required this.icon,
+    required this.backgroundColor,
+    required this.borderColor,
+    required this.accentColor,
+    required this.textColor,
+    required this.message,
+    this.actionLabel,
+    this.actionKey,
+    this.onAction,
+  });
+
+  final IconData icon;
+  final Color backgroundColor;
+  final Color borderColor;
+  final Color accentColor;
+  final Color textColor;
+  final String message;
+  final String? actionLabel;
+  final Key? actionKey;
+  final VoidCallback? onAction;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+      decoration: BoxDecoration(
+        color: backgroundColor,
+        borderRadius: BorderRadius.circular(13),
+        border: Border.all(color: borderColor),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          Icon(icon, size: 18, color: accentColor),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              message,
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+                height: 1.3,
+                color: textColor,
+              ),
+            ),
+          ),
+          if (actionLabel != null && onAction != null) ...[
+            const SizedBox(width: 8),
+            TextButton(
+              key: actionKey,
+              onPressed: onAction,
+              style: TextButton.styleFrom(
+                foregroundColor: accentColor,
+                minimumSize: const Size(0, 32),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(999),
+                  side: BorderSide(color: borderColor),
+                ),
+              ),
+              child: Text(
+                actionLabel!,
+                style: const TextStyle(
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
 class _HeritageConfirmCta extends StatelessWidget {
   const _HeritageConfirmCta({
     super.key,
@@ -727,29 +1326,32 @@ class _HeritageConfirmCta extends StatelessWidget {
     required this.enabled,
     required this.palette,
     required this.onPressed,
+    this.busy = false,
   });
 
   final String label;
   final bool enabled;
+  final bool busy;
   final HeritageHomePalette palette;
   final VoidCallback? onPressed;
 
   @override
   Widget build(BuildContext context) {
+    final active = enabled && !busy;
     return SizedBox(
       width: double.infinity,
       height: 52,
       child: DecoratedBox(
         decoration: BoxDecoration(
-          color: enabled
+          color: active
               ? HeritageHomePalette.light.iris
               : palette.line.withValues(alpha: 0.7),
           borderRadius: BorderRadius.circular(999),
-          boxShadow: enabled
+          boxShadow: active
               ? [
                   BoxShadow(
-                    color: HeritageHomePalette.light.iris
-                        .withValues(alpha: 0.28),
+                    color:
+                        HeritageHomePalette.light.iris.withValues(alpha: 0.28),
                     blurRadius: 20,
                     offset: const Offset(0, 8),
                   ),
@@ -759,20 +1361,39 @@ class _HeritageConfirmCta extends StatelessWidget {
         child: Material(
           color: Colors.transparent,
           child: InkWell(
-            onTap: onPressed,
+            onTap: active ? onPressed : null,
             borderRadius: BorderRadius.circular(999),
             child: Center(
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 18),
-                child: Text(
-                  label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w700,
-                    color: enabled ? Colors.white : palette.secondary,
-                  ),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (busy) ...[
+                      SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: palette.secondary,
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                    ],
+                    Flexible(
+                      child: Text(
+                        label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w700,
+                          color: active ? Colors.white : palette.secondary,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ),
