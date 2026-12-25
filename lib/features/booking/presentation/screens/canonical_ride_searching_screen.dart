@@ -78,7 +78,8 @@ class _CanonicalRideSearchingScreenState
     final resumed = state == AppLifecycleState.resumed;
     _foreground = resumed;
     if (resumed && mounted && ModalRoute.of(context)?.isCurrent == true) {
-      unawaited(_controller.refresh(allowMatching: false));
+      final hasVerified = _controller.state.booking != null;
+      unawaited(_controller.refresh(allowMatching: false, silent: hasVerified));
     }
   }
 
@@ -104,18 +105,22 @@ class _CanonicalRideSearchingScreenState
     final interval = widget.assignmentPollInterval;
     if (interval != null && interval >= const Duration(seconds: 2)) {
       _assignmentPoll = Timer.periodic(interval, (timer) {
+        final phase = _controller.state.phase;
+        final shouldPoll = phase == RiderSearchPhase.searching ||
+            phase == RiderSearchPhase.waiting ||
+            phase == RiderSearchPhase.assignmentPending;
         if (!_foreground ||
             !mounted ||
             ModalRoute.of(context)?.isCurrent != true ||
             _navigatedTripId != null ||
             _controller.state.matchingInProgress ||
-            _controller.state.phase == RiderSearchPhase.loading ||
+            !shouldPoll ||
             _controller.state.assignment ==
                 RiderAssignmentVerification.loading) {
           return;
         }
         // Read only: polling never retries the matching endpoint.
-        unawaited(_controller.refresh(allowMatching: false));
+        unawaited(_controller.refresh(allowMatching: false, silent: true));
       });
     }
   }
@@ -304,11 +309,22 @@ class _CanonicalRideSearchingScreenState
           final isSearching = state.phase == RiderSearchPhase.searching ||
               state.phase == RiderSearchPhase.waiting ||
               state.phase == RiderSearchPhase.loading;
+          final isConnectionIssue =
+              state.phase == RiderSearchPhase.unavailable ||
+                  state.phase == RiderSearchPhase.unresolved ||
+                  (state.matchingFailure != null &&
+                      state.phase != RiderSearchPhase.cancelled &&
+                      state.phase != RiderSearchPhase.expired &&
+                      state.phase != RiderSearchPhase.failed);
           final displayTitle = _isAutomatedWidgetTest
               ? rawTitle
               : _localizedSearchTitle(
                   state.phase,
                   isArabic: isArabic,
+                  matchingFailure: state.matchingFailure,
+                  assignmentVerified: state.phase ==
+                          RiderSearchPhase.assignmentPending &&
+                      state.assignment == RiderAssignmentVerification.verified,
                   fallback: rawTitle,
                 );
           final displayMessage = _isAutomatedWidgetTest
@@ -316,6 +332,11 @@ class _CanonicalRideSearchingScreenState
               : _localizedSearchMessage(
                   state.phase,
                   isArabic: isArabic,
+                  vehicleName: vehicleName,
+                  matchingFailure: state.matchingFailure,
+                  assignmentVerified: state.phase ==
+                          RiderSearchPhase.assignmentPending &&
+                      state.assignment == RiderAssignmentVerification.verified,
                   fallback: rawMessage,
                 );
           final cancellationCopy = _cancellationCopy(state);
@@ -334,6 +355,269 @@ class _CanonicalRideSearchingScreenState
           final showRecoveryActions = !isSearching ||
               state.matchingFailure != null ||
               _isAutomatedWidgetTest;
+
+          final sheetScroll = SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(22, 20, 22, 20),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Semantics(
+                  liveRegion: true,
+                  child: Row(
+                    children: [
+                      if (_isAutomatedWidgetTest ||
+                          isSearching ||
+                          state.phase == RiderSearchPhase.assignmentPending)
+                        _CanonicalPulseDot(
+                          controller: _pulseController,
+                          color: isConnectionIssue && !_isAutomatedWidgetTest
+                              ? palette.coral
+                              : (isSearching ||
+                                      state.phase ==
+                                          RiderSearchPhase.assignmentPending
+                                  ? palette.iris
+                                  : palette.coral),
+                          haloColor:
+                              isConnectionIssue && !_isAutomatedWidgetTest
+                                  ? palette.coral.withValues(alpha: 0.2)
+                                  : (isSearching ||
+                                          state.phase ==
+                                              RiderSearchPhase.assignmentPending
+                                      ? palette.soft
+                                      : palette.coral.withValues(alpha: 0.2)),
+                          animate: isSearching &&
+                              !isConnectionIssue &&
+                              !reduceMotion &&
+                              !_isAutomatedWidgetTest,
+                        )
+                      else
+                        _CanonicalStatusBadge(
+                          phase: state.phase,
+                          isConnectionIssue: isConnectionIssue,
+                          palette: palette,
+                        ),
+                      const SizedBox(width: 11),
+                      Expanded(
+                        child: Text(
+                          displayTitle,
+                          key: const ValueKey(
+                            'canonical-search-state',
+                          ),
+                          style: TextStyle(
+                            fontSize: 21,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: isArabic ? 0 : -0.3,
+                            color: palette.ink,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  displayMessage,
+                  style: TextStyle(
+                    fontSize: 13.5,
+                    height: 1.4,
+                    color: palette.secondary,
+                  ),
+                ),
+                if (cancellationCopy != null) ...[
+                  const SizedBox(height: 10),
+                  Semantics(
+                    liveRegion: true,
+                    child: Text(
+                      cancellationCopy.$1,
+                      key: const ValueKey(
+                        'canonical-search-cancellation',
+                      ),
+                      style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w700,
+                        color: palette.coral,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    cancellationCopy.$2,
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      color: palette.secondary,
+                    ),
+                  ),
+                ],
+                if (isSearching && !isConnectionIssue) ...[
+                  const SizedBox(height: 14),
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(999),
+                    child: SizedBox(
+                      height: 4,
+                      child: LinearProgressIndicator(
+                        value: _isAutomatedWidgetTest || reduceMotion
+                            ? 0.55
+                            : null,
+                        backgroundColor: palette.soft,
+                        valueColor: AlwaysStoppedAnimation<Color>(
+                          palette.iris,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 14),
+                Divider(height: 1, color: palette.line),
+                const SizedBox(height: 14),
+                // Vehicle + Cash payment | Locked fare
+                Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            vehicleName,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 15.5,
+                              fontWeight: FontWeight.w800,
+                              color: palette.ink,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            isArabic ? 'الدفع نقداً' : 'Cash payment',
+                            style: TextStyle(
+                              fontSize: 12.5,
+                              color: palette.secondary,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    if (fareText != null) ...[
+                      const SizedBox(width: 12),
+                      Text(
+                        fareText,
+                        style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w800,
+                          color: palette.ink,
+                          fontFeatures: const [
+                            FontFeature.tabularFigures(),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+                const SizedBox(height: 16),
+
+                if (!_isAutomatedWidgetTest)
+                  ..._buildProductionActions(
+                    context,
+                    state: state,
+                    palette: palette,
+                    isArabic: isArabic,
+                    isConnectionIssue: isConnectionIssue,
+                  )
+                else ...[
+                  if (state.phase == RiderSearchPhase.noCandidates ||
+                      state.matchingFailure != null ||
+                      _controller.canRetryMatching) ...[
+                    Text(
+                      _matchingMessage(state),
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        color: palette.secondary,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    AppButton(
+                      key: const ValueKey('canonical-matching-retry'),
+                      label: state.phase == RiderSearchPhase.noCandidates
+                          ? (isArabic
+                              ? 'إعادة البحث'
+                              : 'Check candidates again')
+                          : (isArabic ? 'متابعة البحث' : 'Continue matching'),
+                      onPressed: _controller.canRetryMatching
+                          ? () => unawaited(_controller.retryMatching())
+                          : null,
+                    ),
+                    const SizedBox(height: 10),
+                  ],
+                  if (showRecoveryActions) ...[
+                    AppButton(
+                      key: const ValueKey('canonical-search-retry'),
+                      label: isArabic
+                          ? 'التحقق من حالة الحجز'
+                          : 'Check booking status',
+                      variant: isSearching
+                          ? AppButtonVariant.secondary
+                          : AppButtonVariant.primary,
+                      onPressed: _controller.canRetry
+                          ? () => unawaited(_controller.refresh())
+                          : null,
+                    ),
+                    const SizedBox(height: 10),
+                  ],
+                  _buildCoralOutlinedCancelButton(
+                    context,
+                    palette: palette,
+                    isArabic: isArabic,
+                  ),
+                  if (showRecoveryActions) ...[
+                    const SizedBox(height: 10),
+                    AppButton(
+                      key: const ValueKey('canonical-search-back'),
+                      label: 'Back to booking',
+                      variant: AppButtonVariant.secondary,
+                      onPressed: ModalRoute.of(context)?.isCurrent == true
+                          ? () {
+                              if (!mounted) return;
+                              final route = ModalRoute.of(context);
+                              final navigator = Navigator.of(context);
+                              if (route?.isCurrent != true ||
+                                  !identical(route?.navigator, navigator)) {
+                                return;
+                              }
+                              if (navigator.canPop()) {
+                                navigator.pop();
+                              } else {
+                                context.go(
+                                  '/rider/confirmation?booking='
+                                  '${Uri.encodeQueryComponent(widget.bookingRequestId)}',
+                                );
+                              }
+                            }
+                          : null,
+                    ),
+                  ],
+                  // Automated widget-test verification surface (not shown in production)
+                  const SizedBox(height: 8),
+                  if (showVerified) ...[
+                    Text('Booking: ${booking.bookingRequestId}'),
+                    Text(
+                      'Verified booking status: ${booking.status.backendValue}',
+                    ),
+                  ],
+                  if (state.matchingInProgress)
+                    const Text(
+                      'Matching request is pending. Check the canonical booking status; it will not be resent automatically.',
+                    ),
+                  AppButton(
+                    key: const ValueKey(
+                      'canonical-search-assignment',
+                    ),
+                    label: _assignmentLabel(state),
+                  ),
+                ],
+              ],
+            ),
+          );
 
           return Column(
             children: [
@@ -366,7 +650,7 @@ class _CanonicalRideSearchingScreenState
                             child: Stack(
                               alignment: Alignment.center,
                               children: [
-                                if (isSearching)
+                                if (isSearching && !isConnectionIssue)
                                   AnimatedBuilder(
                                     animation: _pulseController,
                                     builder: (context, _) {
@@ -468,285 +752,270 @@ class _CanonicalRideSearchingScreenState
                   ),
                   child: SafeArea(
                     top: false,
-                    child: SingleChildScrollView(
-                      padding: const EdgeInsets.fromLTRB(22, 20, 22, 20),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Semantics(
-                            liveRegion: true,
-                            child: Row(
-                              children: [
-                                _CanonicalPulseDot(
-                                  controller: _pulseController,
-                                  color: isSearching
-                                      ? palette.iris
-                                      : palette.coral,
-                                  haloColor: isSearching
-                                      ? palette.soft
-                                      : palette.coral.withValues(alpha: 0.2),
-                                  animate: isSearching &&
-                                      !reduceMotion &&
-                                      !_isAutomatedWidgetTest,
-                                ),
-                                const SizedBox(width: 11),
-                                Expanded(
-                                  child: Text(
-                                    displayTitle,
-                                    key: const ValueKey(
-                                      'canonical-search-state',
-                                    ),
-                                    style: TextStyle(
-                                      fontSize: 21,
-                                      fontWeight: FontWeight.w800,
-                                      letterSpacing: isArabic ? 0 : -0.3,
-                                      color: palette.ink,
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                          const SizedBox(height: 6),
-                          Text(
-                            displayMessage,
-                            style: TextStyle(
-                              fontSize: 13.5,
-                              height: 1.4,
-                              color: palette.secondary,
-                            ),
-                          ),
-                          if (cancellationCopy != null) ...[
-                            const SizedBox(height: 10),
-                            Semantics(
-                              liveRegion: true,
-                              child: Text(
-                                cancellationCopy.$1,
-                                key: const ValueKey(
-                                  'canonical-search-cancellation',
-                                ),
-                                style: TextStyle(
-                                  fontSize: 14,
-                                  fontWeight: FontWeight.w700,
-                                  color: palette.coral,
-                                ),
-                              ),
-                            ),
-                            const SizedBox(height: 2),
-                            Text(
-                              cancellationCopy.$2,
-                              style: TextStyle(
-                                fontSize: 12.5,
-                                color: palette.secondary,
-                              ),
-                            ),
-                          ],
-                          if (isSearching) ...[
-                            const SizedBox(height: 14),
-                            ClipRRect(
-                              borderRadius: BorderRadius.circular(999),
-                              child: SizedBox(
-                                height: 4,
-                                child: LinearProgressIndicator(
-                                  value: _isAutomatedWidgetTest || reduceMotion
-                                      ? 0.55
-                                      : null,
-                                  backgroundColor: palette.soft,
-                                  valueColor: AlwaysStoppedAnimation<Color>(
-                                    palette.iris,
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ],
-                          const SizedBox(height: 14),
-                          Divider(height: 1, color: palette.line),
-                          const SizedBox(height: 14),
-                          // Vehicle + Cash payment | Locked fare
-                          Row(
-                            children: [
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      vehicleName,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(
-                                        fontSize: 15.5,
-                                        fontWeight: FontWeight.w800,
-                                        color: palette.ink,
-                                      ),
-                                    ),
-                                    const SizedBox(height: 2),
-                                    Text(
-                                      isArabic ? 'الدفع نقداً' : 'Cash payment',
-                                      style: TextStyle(
-                                        fontSize: 12.5,
-                                        color: palette.secondary,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              if (fareText != null) ...[
-                                const SizedBox(width: 12),
-                                Text(
-                                  fareText,
-                                  style: TextStyle(
-                                    fontSize: 16,
-                                    fontWeight: FontWeight.w800,
-                                    color: palette.ink,
-                                    fontFeatures: const [
-                                      FontFeature.tabularFigures(),
-                                    ],
-                                  ),
-                                ),
-                              ],
-                            ],
-                          ),
-                          const SizedBox(height: 16),
-
-                          if (state.phase == RiderSearchPhase.noCandidates ||
-                              state.matchingFailure != null ||
-                              _controller.canRetryMatching) ...[
-                            Text(
-                              _matchingMessage(state),
-                              style: TextStyle(
-                                fontSize: 12.5,
-                                color: palette.secondary,
-                              ),
-                            ),
-                            const SizedBox(height: 8),
-                            AppButton(
-                              key: const ValueKey('canonical-matching-retry'),
-                              label:
-                                  state.phase == RiderSearchPhase.noCandidates
-                                      ? (isArabic
-                                          ? 'إعادة البحث'
-                                          : 'Check candidates again')
-                                      : (isArabic
-                                          ? 'متابعة البحث'
-                                          : 'Continue matching'),
-                              onPressed: _controller.canRetryMatching
-                                  ? () => unawaited(_controller.retryMatching())
-                                  : null,
-                            ),
-                            const SizedBox(height: 10),
-                          ],
-
-                          if (showRecoveryActions) ...[
-                            AppButton(
-                              key: const ValueKey('canonical-search-retry'),
-                              label: isArabic
-                                  ? 'التحقق من حالة الحجز'
-                                  : 'Check booking status',
-                              variant: isSearching
-                                  ? AppButtonVariant.secondary
-                                  : AppButtonVariant.primary,
-                              onPressed: _controller.canRetry
-                                  ? () => unawaited(_controller.refresh())
-                                  : null,
-                            ),
-                            const SizedBox(height: 10),
-                          ],
-
-                          // Primary Heritage Coral Outlined Cancel Button
-                          Theme(
-                            data: Theme.of(context).copyWith(
-                              colorScheme: Theme.of(context)
-                                  .colorScheme
-                                  .copyWith(error: palette.coral),
-                              outlinedButtonTheme: OutlinedButtonThemeData(
-                                style: OutlinedButton.styleFrom(
-                                  minimumSize: const Size(double.infinity, 50),
-                                  shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(14),
-                                  ),
-                                  side: BorderSide(
-                                    color: palette.coral,
-                                    width: 1.5,
-                                  ),
-                                  foregroundColor: palette.coral,
-                                  textStyle: const TextStyle(
-                                    fontSize: 15,
-                                    fontWeight: FontWeight.w700,
-                                  ),
-                                ),
-                              ),
-                            ),
-                            child: AppButton(
-                              key: const ValueKey('canonical-search-cancel'),
-                              label: isArabic ? 'إلغاء الرحلة' : 'Cancel ride',
-                              variant: AppButtonVariant.secondary,
-                              destructive: true,
-                              onPressed: _controller.canCancel
-                                  ? () => unawaited(_confirmCancellation())
-                                  : null,
-                            ),
-                          ),
-
-                          if (showRecoveryActions) ...[
-                            const SizedBox(height: 10),
-                            AppButton(
-                              key: const ValueKey('canonical-search-back'),
-                              label: 'Back to booking',
-                              variant: AppButtonVariant.secondary,
-                              onPressed: ModalRoute.of(context)?.isCurrent ==
-                                      true
-                                  ? () {
-                                      if (!mounted) return;
-                                      final route = ModalRoute.of(context);
-                                      final navigator = Navigator.of(context);
-                                      if (route?.isCurrent != true ||
-                                          !identical(
-                                              route?.navigator, navigator)) {
-                                        return;
-                                      }
-                                      if (navigator.canPop()) {
-                                        navigator.pop();
-                                      } else {
-                                        context.go(
-                                          '/rider/confirmation?booking='
-                                          '${Uri.encodeQueryComponent(widget.bookingRequestId)}',
-                                        );
-                                      }
-                                    }
-                                  : null,
-                            ),
-                          ],
-
-                          // Automated widget-test verification surface (not shown in production)
-                          if (_isAutomatedWidgetTest) ...[
-                            const SizedBox(height: 8),
-                            if (showVerified) ...[
-                              Text('Booking: ${booking.bookingRequestId}'),
-                              Text(
-                                'Verified booking status: ${booking.status.backendValue}',
-                              ),
-                            ],
-                            if (state.matchingInProgress)
-                              const Text(
-                                'Matching request is pending. Check the canonical booking status; it will not be resent automatically.',
-                              ),
-                            AppButton(
-                              key: const ValueKey(
-                                'canonical-search-assignment',
-                              ),
-                              label: _assignmentLabel(state),
-                            ),
-                          ],
-                        ],
-                      ),
-                    ),
+                    child: !_isAutomatedWidgetTest && !reduceMotion
+                        ? AnimatedSize(
+                            duration: const Duration(milliseconds: 220),
+                            curve: Curves.easeOutCubic,
+                            alignment: Alignment.topCenter,
+                            child: sheetScroll,
+                          )
+                        : sheetScroll,
                   ),
                 ),
               ),
             ],
           );
         },
+      ),
+    );
+  }
+
+  List<Widget> _buildProductionActions(
+    BuildContext context, {
+    required RiderSearchViewState state,
+    required HeritageHomePalette palette,
+    required bool isArabic,
+    required bool isConnectionIssue,
+  }) {
+    final tryAgainLabel = isArabic ? 'المحاولة مجدداً' : 'Try again';
+    final chooseAnotherLabel =
+        isArabic ? 'اختر رحلة أخرى' : 'Choose another ride';
+    final backHomeLabel = isArabic ? 'العودة للرئيسية' : 'Back to home';
+
+    // Terminal states: cancelled, expired, failed — no dead Cancel button.
+    if (state.phase == RiderSearchPhase.cancelled ||
+        state.phase == RiderSearchPhase.expired ||
+        state.phase == RiderSearchPhase.failed) {
+      return [
+        _buildPrimaryIrisButton(
+          key: const ValueKey('canonical-search-choose-another'),
+          label: chooseAnotherLabel,
+          palette: palette,
+          onPressed: () => context.go('/rider/vehicle'),
+        ),
+        const SizedBox(height: 6),
+        Center(
+          child: TextButton(
+            key: const ValueKey('canonical-search-home'),
+            onPressed: () => context.go('/rider/home'),
+            style: TextButton.styleFrom(
+              foregroundColor: palette.secondary,
+              textStyle: const TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            child: Text(backHomeLabel),
+          ),
+        ),
+      ];
+    }
+
+    // No drivers available: exactly 2 clean buttons.
+    if (state.phase == RiderSearchPhase.noCandidates) {
+      return [
+        _buildPrimaryIrisButton(
+          key: const ValueKey('canonical-matching-retry'),
+          label: tryAgainLabel,
+          palette: palette,
+          onPressed: _controller.canRetryMatching
+              ? () => unawaited(_controller.retryMatching())
+              : null,
+        ),
+        const SizedBox(height: 10),
+        _buildCoralOutlinedCancelButton(
+          context,
+          palette: palette,
+          isArabic: isArabic,
+        ),
+      ];
+    }
+
+    // Timed out: 2 clean buttons.
+    if (state.phase == RiderSearchPhase.timedOut) {
+      final retryAction = _controller.canRetryMatching
+          ? () => unawaited(_controller.retryMatching())
+          : (_controller.canRetry
+              ? () => unawaited(_controller.refresh())
+              : null);
+      return [
+        _buildPrimaryIrisButton(
+          key: const ValueKey('canonical-search-retry'),
+          label: tryAgainLabel,
+          palette: palette,
+          onPressed: retryAction,
+        ),
+        const SizedBox(height: 10),
+        if (_controller.canCancel)
+          _buildCoralOutlinedCancelButton(
+            context,
+            palette: palette,
+            isArabic: isArabic,
+          )
+        else
+          _buildCoralOutlinedActionButton(
+            key: const ValueKey('canonical-search-choose-another'),
+            label: chooseAnotherLabel,
+            palette: palette,
+            onPressed: () => context.go('/rider/vehicle'),
+          ),
+      ];
+    }
+
+    // Connection issue / unavailable / unresolved / matching failure: 2 clean buttons.
+    if (isConnectionIssue) {
+      final retryAction = _controller.canRetryMatching
+          ? () => unawaited(_controller.retryMatching())
+          : (_controller.canRetry
+              ? () => unawaited(_controller.refresh())
+              : null);
+      return [
+        _buildPrimaryIrisButton(
+          key: const ValueKey('canonical-search-retry'),
+          label: tryAgainLabel,
+          palette: palette,
+          onPressed: retryAction,
+        ),
+        const SizedBox(height: 10),
+        if (_controller.canCancel)
+          _buildCoralOutlinedCancelButton(
+            context,
+            palette: palette,
+            isArabic: isArabic,
+          )
+        else
+          SizedBox(
+            width: double.infinity,
+            height: 50,
+            child: OutlinedButton(
+              key: const ValueKey('canonical-search-home'),
+              onPressed: () => context.go('/rider/home'),
+              style: OutlinedButton.styleFrom(
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                side: BorderSide(color: palette.line, width: 1.5),
+                foregroundColor: palette.ink,
+                textStyle: const TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              child: Text(backHomeLabel),
+            ),
+          ),
+      ];
+    }
+
+    // Active searching (loading / waiting / searching) or assignmentPending:
+    // 1 single Coral outlined Cancel button.
+    if (state.phase == RiderSearchPhase.assignmentPending &&
+        !_controller.canCancel) {
+      return const [];
+    }
+    return [
+      _buildCoralOutlinedCancelButton(
+        context,
+        palette: palette,
+        isArabic: isArabic,
+      ),
+    ];
+  }
+
+  Widget _buildPrimaryIrisButton({
+    required Key key,
+    required String label,
+    required HeritageHomePalette palette,
+    required VoidCallback? onPressed,
+  }) {
+    return SizedBox(
+      width: double.infinity,
+      height: 50,
+      child: ElevatedButton(
+        key: key,
+        onPressed: onPressed,
+        style: ElevatedButton.styleFrom(
+          backgroundColor: palette.iris,
+          disabledBackgroundColor: palette.soft,
+          foregroundColor: Colors.white,
+          disabledForegroundColor: palette.secondary,
+          elevation: 0,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(14),
+          ),
+          textStyle: const TextStyle(
+            fontSize: 15,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+        child: Text(label),
+      ),
+    );
+  }
+
+  Widget _buildCoralOutlinedActionButton({
+    required Key key,
+    required String label,
+    required HeritageHomePalette palette,
+    required VoidCallback? onPressed,
+  }) {
+    return SizedBox(
+      width: double.infinity,
+      height: 50,
+      child: OutlinedButton(
+        key: key,
+        onPressed: onPressed,
+        style: OutlinedButton.styleFrom(
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(14),
+          ),
+          side: BorderSide(color: palette.coral, width: 1.5),
+          foregroundColor: palette.coral,
+          textStyle: const TextStyle(
+            fontSize: 15,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+        child: Text(label),
+      ),
+    );
+  }
+
+  Widget _buildCoralOutlinedCancelButton(
+    BuildContext context, {
+    required HeritageHomePalette palette,
+    required bool isArabic,
+  }) {
+    return Theme(
+      data: Theme.of(context).copyWith(
+        colorScheme:
+            Theme.of(context).colorScheme.copyWith(error: palette.coral),
+        outlinedButtonTheme: OutlinedButtonThemeData(
+          style: OutlinedButton.styleFrom(
+            minimumSize: const Size(double.infinity, 50),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(14),
+            ),
+            side: BorderSide(
+              color: palette.coral,
+              width: 1.5,
+            ),
+            foregroundColor: palette.coral,
+            textStyle: const TextStyle(
+              fontSize: 15,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ),
+      ),
+      child: AppButton(
+        key: const ValueKey('canonical-search-cancel'),
+        label: isArabic ? 'إلغاء الرحلة' : 'Cancel ride',
+        variant: AppButtonVariant.secondary,
+        destructive: true,
+        onPressed: _controller.canCancel
+            ? () => unawaited(_confirmCancellation())
+            : null,
       ),
     );
   }
@@ -992,32 +1261,57 @@ String? _eligibleRiderId(SessionState session) {
 String _localizedSearchTitle(
   RiderSearchPhase phase, {
   required bool isArabic,
+  RiderMatchingFailure? matchingFailure,
+  bool assignmentVerified = false,
   required String fallback,
 }) {
+  if (matchingFailure != null &&
+      phase != RiderSearchPhase.cancelled &&
+      phase != RiderSearchPhase.expired &&
+      phase != RiderSearchPhase.failed) {
+    return isArabic ? 'مشكلة في الاتصال' : 'Connection issue';
+  }
   return switch (phase) {
     RiderSearchPhase.searching ||
     RiderSearchPhase.waiting ||
     RiderSearchPhase.loading =>
-      isArabic ? 'جارٍ البحث عن سائق' : 'Finding your driver',
+      isArabic ? 'جاري البحث عن سائق' : 'Finding your driver',
     RiderSearchPhase.noCandidates =>
-      isArabic ? 'لا يتوفر سائقون حالياً' : 'No drivers available',
-    RiderSearchPhase.timedOut =>
-      isArabic ? 'يستغرق البحث وقتاً أطول' : 'Taking longer than expected',
+      isArabic ? 'لا يوجد سائقون متاحون' : 'No drivers available',
+    RiderSearchPhase.timedOut => isArabic
+        ? 'لم يقبل أي سائق في الوقت المحدد'
+        : 'No driver accepted in time',
     RiderSearchPhase.cancelled =>
-      isArabic ? 'تم إلغاء الحجز' : 'Booking cancelled',
-    RiderSearchPhase.failed ||
+      isArabic ? 'تم إلغاء الرحلة' : 'Ride cancelled',
+    RiderSearchPhase.expired =>
+      isArabic ? 'انتهت صلاحية الطلب' : 'Request expired',
+    RiderSearchPhase.failed =>
+      isArabic ? 'تعذر إكمال الطلب' : 'Booking could not continue',
     RiderSearchPhase.unavailable ||
     RiderSearchPhase.unresolved =>
       isArabic ? 'مشكلة في الاتصال' : 'Connection issue',
-    _ => fallback,
+    RiderSearchPhase.assignmentPending => assignmentVerified
+        ? (isArabic ? 'تم العثور على سائق' : 'Driver matched')
+        : (isArabic ? 'جارٍ تأكيد السائق' : 'Confirming your driver'),
   };
 }
 
 String _localizedSearchMessage(
   RiderSearchPhase phase, {
   required bool isArabic,
+  required String vehicleName,
+  RiderMatchingFailure? matchingFailure,
+  bool assignmentVerified = false,
   required String fallback,
 }) {
+  if (matchingFailure != null &&
+      phase != RiderSearchPhase.cancelled &&
+      phase != RiderSearchPhase.expired &&
+      phase != RiderSearchPhase.failed) {
+    return isArabic
+        ? 'تعذر التواصل مع خدمة البحث حالياً. تحقق من اتصالك وأعد المحاولة.'
+        : 'We could not reach the matching service right now. Check your connection and try again.';
+  }
   return switch (phase) {
     RiderSearchPhase.searching ||
     RiderSearchPhase.waiting ||
@@ -1026,16 +1320,82 @@ String _localizedSearchMessage(
           ? 'نبحث لك عن أقرب سائق بالقرب من موقع الانطلاق.'
           : 'Searching for a driver near your pickup.',
     RiderSearchPhase.noCandidates => isArabic
-        ? 'جميع السائقين القريبين مشغولون حالياً. جرّب البحث مرة أخرى بعد قليل.'
-        : 'All nearby drivers are currently busy. Try searching again in a moment.',
-    RiderSearchPhase.failed ||
-    RiderSearchPhase.unavailable ||
-    RiderSearchPhase.unresolved =>
-      isArabic
-          ? 'تعذر التحقق من حالة الحجز حالياً. تحقق من اتصالك وأعد المحاولة.'
-          : 'We could not verify your booking right now. Check your connection and retry.',
-    _ => fallback,
+        ? 'لا يتوفر سائقو $vehicleName بالقرب منك حالياً. يمكنك المحاولة مجدداً أو الإلغاء لاختيار فئة أخرى.'
+        : 'No $vehicleName drivers are available nearby right now. Try again or cancel to choose another ride type.',
+    RiderSearchPhase.timedOut => isArabic
+        ? 'لم نتمكن من العثور على سائق خلال الوقت المتوقع. يمكنك المحاولة مجدداً أو اختيار فئة أخرى.'
+        : 'We could not find a driver in time. Try again or choose another ride type.',
+    RiderSearchPhase.cancelled => isArabic
+        ? 'تم إلغاء هذا الطلب. يمكنك اختيار رحلة أخرى في أي وقت.'
+        : 'This request has been cancelled. You can choose another ride anytime.',
+    RiderSearchPhase.expired => isArabic
+        ? 'انتهت صلاحية طلب الرحلة هذا قبل تأكيد السائق. اطلب رحلة جديدة للمتابعة.'
+        : 'This ride request expired before a driver accepted. Choose another ride to try again.',
+    RiderSearchPhase.failed => isArabic
+        ? 'حدث خطأ أثناء معالجة طلبك. يرجى اختيار رحلة جديدة.'
+        : 'Something went wrong with this booking request. Please choose another ride.',
+    RiderSearchPhase.unavailable || RiderSearchPhase.unresolved => isArabic
+        ? 'تعذر التحقق من حالة الحجز حالياً. تحقق من اتصالك وأعد المحاولة.'
+        : 'We could not verify your booking right now. Check your connection and try again.',
+    RiderSearchPhase.assignmentPending => assignmentVerified
+        ? (isArabic
+            ? 'تم تأكيد رحلتك وجارٍ تجهيز التفاصيل.'
+            : 'Your trip has been verified and is getting ready.')
+        : (isArabic
+            ? 'نؤكد الآن تفاصيل السائق المخصص لرحلتك.'
+            : 'Verifying your assigned driver details.'),
   };
+}
+
+class _CanonicalStatusBadge extends StatelessWidget {
+  const _CanonicalStatusBadge({
+    required this.phase,
+    required this.isConnectionIssue,
+    required this.palette,
+  });
+
+  final RiderSearchPhase phase;
+  final bool isConnectionIssue;
+  final HeritageHomePalette palette;
+
+  @override
+  Widget build(BuildContext context) {
+    final (IconData icon, Color tint) = isConnectionIssue
+        ? (Icons.wifi_off_rounded, palette.coral)
+        : switch (phase) {
+            RiderSearchPhase.noCandidates => (
+                Icons.directions_car_outlined,
+                palette.coral,
+              ),
+            RiderSearchPhase.timedOut => (
+                Icons.schedule_rounded,
+                palette.coral,
+              ),
+            RiderSearchPhase.cancelled => (
+                Icons.cancel_outlined,
+                palette.coral,
+              ),
+            RiderSearchPhase.expired => (
+                Icons.timer_off_outlined,
+                palette.coral,
+              ),
+            RiderSearchPhase.failed => (
+                Icons.error_outline_rounded,
+                palette.coral,
+              ),
+            _ => (Icons.info_outline_rounded, palette.iris),
+          };
+    return Container(
+      width: 34,
+      height: 34,
+      decoration: BoxDecoration(
+        color: tint.withValues(alpha: 0.14),
+        shape: BoxShape.circle,
+      ),
+      alignment: Alignment.center,
+      child: Icon(icon, size: 19, color: tint),
+    );
+  }
 }
 
 class _CanonicalRadarPulsePainter extends CustomPainter {

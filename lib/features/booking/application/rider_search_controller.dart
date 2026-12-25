@@ -240,13 +240,13 @@ class RiderSearchController extends ChangeNotifier {
   }
 
   /// Rechecks the *same* booking. Repeated calls share one in-flight read.
-  Future<void> refresh({bool allowMatching = true}) {
+  Future<void> refresh({bool allowMatching = true, bool silent = false}) {
     if (_disposed ||
         _sessionInvalidated ||
         _attempt?.phase == RiderCancellationAttemptPhase.pending) {
       return Future<void>.value();
     }
-    return _requestRefresh(allowMatching: allowMatching);
+    return _requestRefresh(allowMatching: allowMatching, silent: silent);
   }
 
   /// Explicit retry always starts with a canonical read. The matching endpoint
@@ -263,12 +263,16 @@ class RiderSearchController extends ChangeNotifier {
     return _requestRefresh();
   }
 
-  Future<void> _requestRefresh({bool allowMatching = true}) {
+  Future<void> _requestRefresh({
+    bool allowMatching = true,
+    bool silent = false,
+  }) {
     if (_disposed || _sessionInvalidated) return Future<void>.value();
     final pending = _pending;
     if (pending != null) return pending;
-    final operation =
-        Future<void>.microtask(() => _load(allowMatching: allowMatching));
+    final operation = Future<void>.microtask(
+      () => _load(allowMatching: allowMatching, silent: silent),
+    );
     return _pending = operation.whenComplete(() => _pending = null);
   }
 
@@ -345,7 +349,7 @@ class RiderSearchController extends ChangeNotifier {
     _set(_currentView(RiderSearchPhase.unresolved));
   }
 
-  Future<void> _load({bool allowMatching = true}) async {
+  Future<void> _load({bool allowMatching = true, bool silent = false}) async {
     final generation = ++_generation;
     if (allowMatching) {
       _timeout?.cancel();
@@ -358,7 +362,9 @@ class RiderSearchController extends ChangeNotifier {
       _set(_currentView(RiderSearchPhase.unresolved));
       return;
     }
-    _set(_currentView(RiderSearchPhase.loading));
+    if (!(silent && _lastVerified != null)) {
+      _set(_currentView(RiderSearchPhase.loading));
+    }
     try {
       final booking = await _readWithDeadline();
       if (!_isCurrent(generation)) return;
@@ -421,13 +427,17 @@ class RiderSearchController extends ChangeNotifier {
                       phase == RiderSearchPhase.searching)
               ? RiderSearchPhase.noCandidates
               : phase;
-      _set(_currentView(
-          _searchTimedOut &&
-                  (visiblePhase == RiderSearchPhase.waiting ||
-                      visiblePhase == RiderSearchPhase.searching)
-              ? RiderSearchPhase.timedOut
-              : visiblePhase,
-          booking: booking));
+      final nextState = _currentView(
+        _searchTimedOut &&
+                (visiblePhase == RiderSearchPhase.waiting ||
+                    visiblePhase == RiderSearchPhase.searching)
+            ? RiderSearchPhase.timedOut
+            : visiblePhase,
+        booking: booking,
+      );
+      if (!silent || _hasMeaningfulChange(_state, nextState)) {
+        _set(nextState);
+      }
       if (booking.status == RiderBookingSearchStatus.cancelled) {
         _cancellationCoordinator.reconcileTerminalBooking(
           riderId: _ownerSession.user!.id,
@@ -865,6 +875,31 @@ class RiderSearchController extends ChangeNotifier {
     if (_disposed) return;
     _state = value;
     notifyListeners();
+  }
+
+  bool _hasMeaningfulChange(
+    RiderSearchViewState previous,
+    RiderSearchViewState next,
+  ) {
+    final prevBooking = previous.booking;
+    final nextBooking = next.booking;
+    final bookingChanged =
+        prevBooking?.bookingRequestId != nextBooking?.bookingRequestId ||
+            prevBooking?.version != nextBooking?.version ||
+            prevBooking?.status != nextBooking?.status ||
+            prevBooking?.riderId != nextBooking?.riderId ||
+            prevBooking?.paymentMethod != nextBooking?.paymentMethod;
+    return previous.phase != next.phase ||
+        bookingChanged ||
+        previous.cancellation != next.cancellation ||
+        previous.rejection != next.rejection ||
+        previous.assignment != next.assignment ||
+        previous.matchingResult?.state != next.matchingResult?.state ||
+        previous.matchingFailure != next.matchingFailure ||
+        previous.matchingInProgress != next.matchingInProgress ||
+        previous.verifiedTrip?.tripId != next.verifiedTrip?.tripId ||
+        previous.verifiedTrip?.version != next.verifiedTrip?.version ||
+        previous.verifiedTrip?.status != next.verifiedTrip?.status;
   }
 
   @override
