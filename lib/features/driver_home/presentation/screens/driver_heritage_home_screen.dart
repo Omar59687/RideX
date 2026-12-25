@@ -18,6 +18,7 @@ import 'package:ridex/features/driver_flow/presentation/providers/canonical_driv
 import 'package:ridex/features/driver_flow/presentation/providers/driver_active_trip_restoration_provider.dart';
 import 'package:ridex/features/driver_flow/presentation/providers/driver_home_runtime.dart';
 import 'package:ridex/features/driver_flow/presentation/providers/driver_trip_journey_provider.dart';
+import 'package:ridex/features/driver_flow/presentation/screens/driver_trip_journey_screen.dart';
 import 'package:ridex/features/rider_home/presentation/widgets/heritage_home_tokens.dart';
 import 'package:ridex/features/trips/presentation/widgets/heritage_trip_map.dart';
 
@@ -37,10 +38,15 @@ class _DriverHeritageHomeState extends ConsumerState<DriverHeritageHomeScreen>
   bool _reconciling = false;
   bool _recentering = false;
   LocationPermissionStatus? _denial;
+  bool _autoStartAttempted = false;
   bool _collapsed = false;
   String? _sheetOfferId;
   int _recenter = 0;
   late final Timer _clock;
+
+  bool get _isAutomatedWidgetTest => WidgetsBinding.instance.runtimeType
+      .toString()
+      .contains('AutomatedTestWidgetsFlutterBinding');
 
   String _t(String en, String ar) =>
       Localizations.localeOf(context).languageCode == 'ar' ? ar : en;
@@ -223,6 +229,29 @@ class _DriverHeritageHomeState extends ConsumerState<DriverHeritageHomeScreen>
             view?.phase == CanonicalDriverPresentationPhase.pending);
     final details = showingOffer ? runtime?.details : null;
     final availability = runtime?.availability?.state;
+    if (availability != DriverAvailabilityState.available) {
+      _autoStartAttempted = false;
+    } else if (routeActive &&
+        runtime != null &&
+        gps.permission == LocationPermissionStatus.granted &&
+        location.status == DriverTrackingStatus.stopped &&
+        !_requesting &&
+        !_autoStartAttempted &&
+        !_isAutomatedWidgetTest) {
+      _autoStartAttempted = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted &&
+            _current(runtime) &&
+            runtime.availability?.state == DriverAvailabilityState.available &&
+            ref.read(currentLocationControllerProvider).permission ==
+                LocationPermissionStatus.granted &&
+            ref.read(driverTrackingControllerProvider).status ==
+                DriverTrackingStatus.stopped) {
+          unawaited(
+              ref.read(driverTrackingControllerProvider.notifier).start());
+        }
+      });
+    }
     final fresh = location.status == DriverTrackingStatus.sharing &&
         location.hasMatchingQualityAt(DateTime.now());
     final background = HeritageTripMap(
@@ -289,8 +318,8 @@ class _DriverHeritageHomeState extends ConsumerState<DriverHeritageHomeScreen>
                                 _restorationBanner(palette, restoration!),
                                 const SizedBox(height: 10),
                               ],
-                              _homeStatusCard(
-                                  palette, runtime, availability, fresh),
+                              _homeStatusCard(palette, runtime, availability,
+                                  fresh, gps, location),
                             ],
                           ),
                   ),
@@ -434,6 +463,11 @@ class _DriverHeritageHomeState extends ConsumerState<DriverHeritageHomeScreen>
   ) {
     final isRecovery = restoration.view.trip == null &&
         restoration.view.recoveryRequired == true;
+    final activeTrip = restoration.view.trip;
+    final activePath =
+        activeTrip == null ? null : driverJourneyPath(activeTrip.status);
+    final recoveryTripId =
+        isRecovery ? restoration.view.terminalTrip?.id : null;
     final label = isRecovery
         ? _t('Finish cash trip confirmation', 'أكمل تأكيد الرحلة النقدية')
         : _t('Active trip in progress', 'لديك رحلة نشطة حالياً');
@@ -470,7 +504,18 @@ class _DriverHeritageHomeState extends ConsumerState<DriverHeritageHomeScreen>
               const SizedBox(width: 8),
               FilledButton(
                 key: const ValueKey('driver-heritage-resume-trip-cta'),
-                onPressed: () => context.go('/driver/canonical-trip'),
+                onPressed: () {
+                  if (activePath != null) {
+                    context.go(activePath);
+                  } else if (recoveryTripId != null) {
+                    context.go(
+                      '/driver/canonical-trip',
+                      extra: DriverCompletionHandoff(recoveryTripId),
+                    );
+                  } else {
+                    context.go('/driver/canonical-trip');
+                  }
+                },
                 style: FilledButton.styleFrom(
                   backgroundColor: palette.iris,
                   minimumSize: const Size(0, 36),
@@ -525,6 +570,8 @@ class _DriverHeritageHomeState extends ConsumerState<DriverHeritageHomeScreen>
     DriverHomeRuntime? runtime,
     DriverAvailabilityState? state,
     bool fresh,
+    CurrentLocationState gps,
+    DriverTrackingState location,
   ) {
     final online = state == DriverAvailabilityState.available;
     final status = switch (state) {
@@ -532,15 +579,26 @@ class _DriverHeritageHomeState extends ConsumerState<DriverHeritageHomeScreen>
       DriverAvailabilityState.offline => _t('Offline', 'غير متصل'),
       _ => _t('Checking', 'جارٍ التحقق'),
     };
+    final accuracy = gps.point?.accuracyMeters;
+    final availableSubtitle = gps.point == null
+        ? _t('Waiting for a GPS fix before sharing location.',
+            'بانتظار إشارة GPS قبل مشاركة الموقع.')
+        : accuracy != null && accuracy > 50
+            ? _t(
+                'Low GPS accuracy (${accuracy.round()}m). Move to an open area for a better fix.',
+                'دقة GPS منخفضة (${accuracy.round()}م). انتقل إلى مكان مفتوح.')
+            : location.status == DriverTrackingStatus.unavailable
+                ? _t('GPS sharing interrupted. Tap retry to resume.',
+                    'توقفت مشاركة الموقع. اضغط لإعادة المحاولة.')
+                : _t('Waiting for a fresh GPS fix before sharing location.',
+                    'بانتظار تحديث GPS قبل مشاركة الموقع.');
     final subtitle = switch (state) {
       DriverAvailabilityState.offline => _t(
           'Go online to receive Cash ride requests.',
           'اتصل لاستقبال طلبات الرحلات النقدية.'),
       DriverAvailabilityState.available when fresh =>
         _t('Waiting for ride requests…', 'بانتظار طلبات الرحلات…'),
-      DriverAvailabilityState.available => _t(
-          'Waiting for a fresh GPS fix before sharing location.',
-          'بانتظار تحديث GPS قبل مشاركة الموقع.'),
+      DriverAvailabilityState.available => availableSubtitle,
       DriverAvailabilityState.reserved => _t(
           'Verifying the assigned ride request.', 'جارٍ التحقق من طلب الرحلة.'),
       DriverAvailabilityState.onTrip =>

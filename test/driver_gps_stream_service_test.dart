@@ -465,7 +465,7 @@ void main() {
       expect(platform.requestedSettings.length, 2);
       for (final settings in platform.requestedSettings) {
         expect(settings, isA<AndroidSettings>());
-        expect((settings! as AndroidSettings).forceLocationManager, isTrue);
+        expect((settings! as AndroidSettings).forceLocationManager, isFalse);
         expect(settings.accuracy, LocationAccuracy.high);
         expect(settings.distanceFilter, 0);
       }

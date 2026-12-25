@@ -17,7 +17,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 /// notification is followed by a full RLS read; no payload is projected into
 /// Rider-visible Trip state.
 final class SupabaseRiderTripTrackingRepository
-    implements RiderTripTrackingRepository {
+    implements RiderTripTrackingRepository, RiderActiveTripDiscoveryRepository {
   SupabaseRiderTripTrackingRepository(
     this._client, {
     required TripRealtimeAdapter realtime,
@@ -28,6 +28,38 @@ final class SupabaseRiderTripTrackingRepository
   final SupabaseClient _client;
   final TripRealtimeAdapter _realtime;
   final SessionState Function() _readSession;
+
+  @override
+  Future<RiderAssignedTrip?> findActiveTrip() async {
+    final owner = _captureOwner();
+    try {
+      await _verifyProfile(owner);
+      final rows = await _client
+          .from('trips')
+          .select('id')
+          .eq('rider_id', owner.riderId)
+          .inFilter(
+            'status',
+            const ['accepted', 'driverArriving', 'driverArrived', 'inProgress'],
+          )
+          .order('created_at', ascending: false)
+          .limit(1);
+      _requireCurrent(owner);
+      if (rows.isEmpty) return null;
+      final tripId = rows.first['id'];
+      if (tripId is! String || !isCanonicalTripId(tripId)) {
+        throw const _TripReadFailure();
+      }
+      final trip = await _readTrip(tripId, owner);
+      if (trip == null || trip.isTerminal) return null;
+      return trip;
+    } on _SessionReplaced {
+      rethrow;
+    } on Object {
+      _requireCurrent(owner);
+      rethrow;
+    }
+  }
 
   @override
   Future<RiderAssignedTrip?> findByBooking({

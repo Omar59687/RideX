@@ -205,8 +205,8 @@ void main() {
     'missing offered time': (r) => r.remove('offered_at'),
     'malformed timestamp': (r) => r['offered_at'] = 'yesterday',
     'timezone ambiguous': (r) => r['offered_at'] = '2026-11-10T12:00:00',
-    'longer than 15 seconds': (r) => r['expires_at'] =
-        f.now.add(const Duration(seconds: 16)).toIso8601String(),
+    'longer than 60 seconds': (r) => r['expires_at'] =
+        f.now.add(const Duration(seconds: 61)).toIso8601String(),
     'future offer': (r) {
       r['offered_at'] = f.now.add(const Duration(seconds: 1)).toIso8601String();
       r['expires_at'] =

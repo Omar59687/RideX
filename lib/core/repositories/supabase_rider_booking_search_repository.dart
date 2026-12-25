@@ -32,18 +32,14 @@ final class SupabaseRiderBookingSearchRepository
           .from('booking_requests')
           .select('id,rider_id,version,status,payment_method')
           .eq('rider_id', owner.riderId)
-          .inFilter('status', const ['confirmed', 'searching', 'matched'])
+          .eq('payment_method', PaymentMethod.cash.backendValue)
+          .inFilter('status', const ['confirmed', 'searching'])
           .order('created_at', ascending: false)
-          .limit(2);
+          .limit(1);
       _requireCurrent(owner);
       await _verifyProfile(owner);
-      if (rows.length > 1) {
-        throw const RiderBookingSearchReadException(
-          RiderBookingSearchReadFailure.invalidResponse,
-        );
-      }
       if (rows.isEmpty) return null;
-      final row = rows.single;
+      final row = rows.first;
       if (row['id'] is! String ||
           !isCanonicalTripId(row['id'] as String) ||
           row['rider_id'] != owner.riderId ||
@@ -145,9 +141,15 @@ final class SupabaseRiderBookingSearchRepository
   }
 
   void _requireCurrent(_RiderReadOwner owner) {
-    if (!identical(_readSession(), owner.session) ||
-        _client.auth.currentUser?.id != owner.riderId ||
-        !identical(_client.auth.currentSession, owner.sdkSession)) {
+    final session = _readSession();
+    final sdkSession = _client.auth.currentSession;
+    if (session.status != SessionStatus.authenticated ||
+        session.role != RideRole.rider ||
+        session.user?.id.toLowerCase() != owner.riderId.toLowerCase() ||
+        session.user?.isBlocked == true ||
+        sdkSession == null ||
+        sdkSession.isExpired ||
+        sdkSession.user.id.toLowerCase() != owner.riderId.toLowerCase()) {
       throw const RiderBookingSearchReadException(
         RiderBookingSearchReadFailure.unavailable,
       );

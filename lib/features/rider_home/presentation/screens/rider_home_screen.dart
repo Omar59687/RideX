@@ -200,7 +200,10 @@ class _RiderHomeScreenState extends ConsumerState<RiderHomeScreen>
       });
       _retryTimer?.cancel();
       _retryTimer = null;
-    } on Object {
+    } on Object catch (error, _) {
+      debugPrint(
+        'RiderHomeScreen._restoreActiveTrip failed: ${error.runtimeType}',
+      );
       if (mounted && ref.read(sessionControllerProvider).user?.id == riderId) {
         _markUncertain(
           'Active Booking or Trip status is unavailable. Home is not confirmed as clear.',

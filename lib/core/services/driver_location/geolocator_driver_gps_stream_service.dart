@@ -31,12 +31,10 @@ class GeolocatorDriverGpsStreamService implements DriverGpsStreamService {
     required int distanceFilter,
     Duration? timeLimit,
   }) {
-    // FusedLocationClient can launch a settings-resolution dialog even after
-    // an access check succeeds (or settings change during that check). Android's
-    // LocationManager returns an unavailable/error result without that UI.
+    // Use fused location on Android (GPS + Wi-Fi/cell) for fast <50m fixes indoors.
     if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
       return AndroidSettings(
-        forceLocationManager: true,
+        forceLocationManager: false,
         accuracy: accuracy,
         distanceFilter: distanceFilter,
         timeLimit: timeLimit,

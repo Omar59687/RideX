@@ -190,6 +190,25 @@ class _VehicleTypeSelectionScreenState
     };
   }
 
+  bool _isDefiniteNonCommitFailure(FareFailure failure) {
+    return switch (failure) {
+      FareFailure.expired ||
+      FareFailure.notFound ||
+      FareFailure.versionConflict ||
+      FareFailure.unsupportedPaymentMethod ||
+      FareFailure.pricingUnavailable ||
+      FareFailure.unauthorized ||
+      FareFailure.forbidden =>
+        true,
+      FareFailure.timedOut ||
+      FareFailure.networkFailure ||
+      FareFailure.unavailable ||
+      FareFailure.invalidResponse ||
+      FareFailure.mutationBlocked =>
+        false,
+    };
+  }
+
   Future<void> _requestCashRide() async {
     if (_submitting || !mounted) return;
     final draft = ref.read(bookingControllerProvider);
@@ -298,12 +317,20 @@ class _VehicleTypeSelectionScreenState
       }
 
       lockDispatched = true;
-      await repository.lockQuote(
-        bookingRequestId: booking.bookingRequestId,
-        fareQuoteId: quote.id,
-        expectedBookingVersion: booking.version,
-        expectedQuoteVersion: quote.quoteVersion,
-      );
+      try {
+        await repository.lockQuote(
+          bookingRequestId: booking.bookingRequestId,
+          fareQuoteId: quote.id,
+          expectedBookingVersion: booking.version,
+          expectedQuoteVersion: quote.quoteVersion,
+        );
+      } on FareException catch (error) {
+        if (_isDefiniteNonCommitFailure(error.failure)) {
+          lockDispatched = false;
+          await lockController.clear(command);
+        }
+        rethrow;
+      }
       if (!mounted || !_hasOwner(ownerId)) {
         _resetSubmitting();
         return;
@@ -338,7 +365,20 @@ class _VehicleTypeSelectionScreenState
       if (!hasConfirmedReference &&
           ref.read(pendingFareLockStoreProvider)
               is ConfirmedBookingTransferStore) {
-        await lockController.resolveConfirmedEvidence(handoff.command);
+        try {
+          await lockController.resolveConfirmedEvidence(handoff.command);
+        } on Object {
+          if (!mounted || !_hasOwner(ownerId)) {
+            _resetSubmitting();
+            return;
+          }
+          _draftBooking = null;
+          _submitting = false;
+          context.go(
+            '/rider/confirmation?booking=${Uri.encodeQueryComponent(booking.bookingRequestId)}',
+          );
+          return;
+        }
         if (!mounted || !_hasOwner(ownerId)) {
           _resetSubmitting();
           return;

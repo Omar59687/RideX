@@ -708,9 +708,14 @@ class DriverTrackingController
       }
       return;
     }
-    if (status == DriverTrackingConnectionStatus.channelError ||
-        status == DriverTrackingConnectionStatus.closed ||
+    if (status == DriverTrackingConnectionStatus.closed ||
         status == DriverTrackingConnectionStatus.timedOut) {
+      // Do not kill GPS publishing on transient Realtime channel blips;
+      // keep heartbeats publishing to driver_record_location while online.
+      _connectionFailurePending = true;
+      return;
+    }
+    if (status == DriverTrackingConnectionStatus.channelError) {
       _connectionFailurePending = true;
       _setUnavailable(DriverLocationFailure.networkFailure);
       unawaited(_cancelSubscription(_generation));

@@ -304,6 +304,7 @@ final class _OfferObservation {
     final status = row['status'];
     final offered = timestamp('offered_at');
     final expires = timestamp('expires_at');
+    final ttl = expires.difference(offered);
     if (owner != driver.toLowerCase() ||
         version is! int ||
         version < 1 ||
@@ -315,7 +316,8 @@ final class _OfferObservation {
           'expired',
           'cancelled',
         }.contains(status) ||
-        expires.difference(offered) != const Duration(seconds: 15)) {
+        ttl < const Duration(seconds: 15) ||
+        ttl > const Duration(seconds: 60)) {
       throw const FormatException('Invalid discovery row');
     }
     return _OfferObservation(

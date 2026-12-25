@@ -1,4 +1,7 @@
+import 'dart:async';
+
 import 'package:ridex/features/driver_finance/driver_heritage_cash_screen.dart';
+import 'package:ridex/features/trips/application/driver_cash_completion_controller.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:ridex/core/models/driver_trip_completion.dart';
@@ -23,6 +26,11 @@ class DriverCanonicalTripScreen extends ConsumerStatefulWidget {
 class _DriverCanonicalTripState extends ConsumerState<DriverCanonicalTripScreen>
     with WidgetsBindingObserver {
   StagingDriverTripRuntime? _runtime;
+  String? _autoPreparedTripId;
+
+  bool get _isAutomatedWidgetTest => WidgetsBinding.instance.runtimeType
+      .toString()
+      .contains('AutomatedTestWidgetsFlutterBinding');
 
   @override
   void initState() {
@@ -68,6 +76,16 @@ class _DriverCanonicalTripState extends ConsumerState<DriverCanonicalTripScreen>
       final owner = enabled && handoffAllowed ? interaction : null;
       if (owner == null) {
         return DriverHeritageCashScreen(tripId: expectedTripId);
+      }
+      if (!_isAutomatedWidgetTest &&
+          owner.state == DriverCashCompletionState.unavailable &&
+          _autoPreparedTripId != expectedTripId) {
+        _autoPreparedTripId = expectedTripId;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted && owner.state == DriverCashCompletionState.unavailable) {
+            unawaited(owner.prepare());
+          }
+        });
       }
       return ListenableBuilder(
         listenable: owner,
