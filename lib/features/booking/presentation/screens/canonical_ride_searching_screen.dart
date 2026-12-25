@@ -67,6 +67,7 @@ class _CanonicalRideSearchingScreenState
     with WidgetsBindingObserver, SingleTickerProviderStateMixin {
   late final AnimationController _pulseController;
   Timer? _assignmentPoll;
+  Timer? _pollCutoff;
   bool _foreground = true;
 
   bool get _isAutomatedWidgetTest => WidgetsBinding.instance.runtimeType
@@ -77,9 +78,6 @@ class _CanonicalRideSearchingScreenState
   void didChangeAppLifecycleState(AppLifecycleState state) {
     final resumed = state == AppLifecycleState.resumed;
     _foreground = resumed;
-    if (resumed && mounted && ModalRoute.of(context)?.isCurrent == true) {
-      unawaited(_controller.refresh(allowMatching: false));
-    }
   }
 
   late RiderSearchController _controller;
@@ -103,7 +101,14 @@ class _CanonicalRideSearchingScreenState
     WidgetsBinding.instance.addObserver(this);
     final interval = widget.assignmentPollInterval;
     if (interval != null && interval >= const Duration(seconds: 2)) {
+      _pollCutoff = Timer(widget.softTimeout, () {
+        _assignmentPoll?.cancel();
+      });
       _assignmentPoll = Timer.periodic(interval, (timer) {
+        if (_controller.state.phase == RiderSearchPhase.timedOut) {
+          timer.cancel();
+          return;
+        }
         if (!_foreground ||
             !mounted ||
             ModalRoute.of(context)?.isCurrent != true ||
@@ -188,6 +193,7 @@ class _CanonicalRideSearchingScreenState
   void dispose() {
     _pulseController.dispose();
     _assignmentPoll?.cancel();
+    _pollCutoff?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     _dismissCancellationDialog();
     _controller.dispose();

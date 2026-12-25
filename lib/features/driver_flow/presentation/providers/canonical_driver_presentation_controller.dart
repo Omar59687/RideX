@@ -602,6 +602,12 @@ final class CanonicalDriverPresentationController extends ChangeNotifier {
     if (restorationEnabled && _result?.trip != null) _publish();
     final offer = _attempt ?? _result?.offer;
     if (offer != null && offer.expiredAt(_clock()) && _expired.add(offer.id)) {
+      if (_decisionPending && _handedOff) {
+        // Once a dispatched command crosses its deadline, a late reply cannot
+        // safely establish whether acceptance or expiry won on the server.
+        _unknown = true;
+        _result = null;
+      }
       _publish();
     }
   }
@@ -672,6 +678,12 @@ final class CanonicalDriverPresentationController extends ChangeNotifier {
       // Command reconciliation is not the final presentation read.
       final read = await repository.readTrip(trip.id);
       if (!_operationCurrent(generation, recovery: recovery)) {
+        _retainUnknown();
+        return;
+      }
+      if (_attempt?.expiredAt(_clock()) == true) {
+        // A final Trip read that returns after the offer deadline is too late
+        // to resolve which concurrent server transition won.
         _retainUnknown();
         return;
       }
