@@ -77,7 +77,9 @@ final class CanonicalDriverPresentationView {
   CanonicalDriverTrip? get trip => _show &&
           {
             CanonicalDriverPresentationPhase.trip,
-            CanonicalDriverPresentationPhase.recoveryRequired
+            CanonicalDriverPresentationPhase.recoveryRequired,
+            if (_controller._stopUnknown)
+              CanonicalDriverPresentationPhase.unknown,
           }.contains(phase) &&
           _controller._result?.trip != null &&
           (!_controller.restorationEnabled ||
@@ -91,6 +93,9 @@ final class CanonicalDriverPresentationView {
   bool get restorationEnabled => _controller.restorationEnabled;
   bool get recoveryRequired =>
       _current && _controller.recoveryHints?.value.requiresRecovery == true;
+  bool get stopRecheckAvailable => _current && _controller._stopUnknown;
+  bool get canConfirmNextStop =>
+      _current && !_controller._stopUnknown && !_controller._stopPending;
   bool get gpsFresh {
     final hint = _controller.locationHints?.value;
     if (trip == null ||
@@ -192,6 +197,8 @@ final class CanonicalDriverPresentationController extends ChangeNotifier {
   String? _key;
   bool _connected = false, _disposed = false, _revoked = false;
   bool _decisionPending = false, _unknown = false, _handedOff = false;
+  bool _stopUnknown = false;
+  bool _stopPending = false;
   bool _stale = false;
   Timer? _retry, _refreshRetry;
   int _recoveryReads = 0;
@@ -346,6 +353,10 @@ final class CanonicalDriverPresentationController extends ChangeNotifier {
       }
       _connected = true;
       if (_unknown) {
+        if (_stopUnknown) {
+          unawaited(refresh());
+          return;
+        }
         _scheduleRecovery();
         return;
       }
@@ -433,8 +444,8 @@ final class CanonicalDriverPresentationController extends ChangeNotifier {
 
   Future<void> refresh() async {
     if (!enabled || !_authorized || !_connected || _stale) return;
-    if (_decisionPending || _unknown) {
-      return; // Only explicit recovery may reconcile.
+    if (_decisionPending || (_unknown && !_stopUnknown)) {
+      return; // Only command-correlated recovery may reconcile.
     }
     final generation = ++_generation;
     _result = null;
@@ -452,6 +463,10 @@ final class CanonicalDriverPresentationController extends ChangeNotifier {
       if (restored.outcome == CanonicalDriverOutcome.observed) {
         if (restored.trip != null) {
           _admitTrip(restored);
+          if (_stopUnknown && _phase == CanonicalDriverPresentationPhase.trip) {
+            _unknown = false;
+            _stopUnknown = false;
+          }
           if (_phase == CanonicalDriverPresentationPhase.trip &&
               _terminal(restored.trip!.status)) {
             _phase = CanonicalDriverPresentationPhase.terminal;
@@ -480,6 +495,10 @@ final class CanonicalDriverPresentationController extends ChangeNotifier {
     }
     if (_pinnedTrip != null) {
       _admitTrip(result);
+      if (_stopUnknown && _phase == CanonicalDriverPresentationPhase.trip) {
+        _unknown = false;
+        _stopUnknown = false;
+      }
     } else if (result.outcome == CanonicalDriverOutcome.observed) {
       final offer = result.offer;
       if (offer != null &&
@@ -575,7 +594,7 @@ final class CanonicalDriverPresentationController extends ChangeNotifier {
 
   void _onRestorationHint() {
     if (!restorationEnabled || !_authorized) return;
-    if (!_decisionPending && !_unknown) unawaited(refresh());
+    if (!_decisionPending && (!_unknown || _stopUnknown)) unawaited(refresh());
   }
 
   void tick() {
@@ -729,6 +748,52 @@ final class CanonicalDriverPresentationController extends ChangeNotifier {
       _retainUnknown();
     } finally {
       _finishDecision();
+    }
+  }
+
+  Future<void> confirmNextStop(
+    CanonicalDriverPresentationView displayed,
+  ) async {
+    if (!identical(displayed._controller, this) ||
+        !displayed._current ||
+        !_connected ||
+        _stale ||
+        _decisionPending ||
+        _stopPending) {
+      return;
+    }
+    final trip = _pinnedTrip;
+    if (trip == null || trip.status != DriverTripLifecycleStatus.inProgress) {
+      return;
+    }
+    final remaining = trip.stops.where((stop) => !stop.reached);
+    if (remaining.isEmpty) {
+      return;
+    }
+    final next = remaining.first;
+    _stopPending = true;
+    final generation = ++_generation;
+    _publish();
+    try {
+      if (!_readCurrent(generation)) return;
+      final key = _createKey();
+      if (!_readCurrent(generation)) return;
+      final result = await repository.reachTripStop(trip, next.sequence, key);
+      if (!_readCurrent(generation)) return;
+      _admitTrip(result, expected: trip);
+      final confirmed = _phase == CanonicalDriverPresentationPhase.trip &&
+          _pinnedTrip?.stops.length == trip.stops.length &&
+          _pinnedTrip!.stops[next.sequence - 1].reached;
+      _unknown = !confirmed;
+      _stopUnknown = !confirmed;
+    } on Object {
+      if (_readCurrent(generation)) {
+        _unknown = true;
+        _stopUnknown = true;
+      }
+    } finally {
+      _stopPending = false;
+      _publish();
     }
   }
 

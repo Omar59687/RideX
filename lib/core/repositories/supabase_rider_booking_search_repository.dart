@@ -12,7 +12,9 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 /// Participant-scoped status read for one BookingRequest. The ID is only a
 /// locator; both the authenticated Rider profile and row ownership are checked.
 final class SupabaseRiderBookingSearchRepository
-    implements RiderBookingSearchRepository {
+    implements
+        RiderBookingSearchRepository,
+        RiderActiveBookingDiscoveryRepository {
   SupabaseRiderBookingSearchRepository(
     this._client, {
     required SessionState Function() readSession,
@@ -20,6 +22,58 @@ final class SupabaseRiderBookingSearchRepository
 
   final SupabaseClient _client;
   final SessionState Function() _readSession;
+
+  @override
+  Future<RiderBookingSearchSnapshot?> findActiveBooking() async {
+    final owner = _captureOwner();
+    try {
+      await _verifyProfile(owner);
+      final rows = await _client
+          .from('booking_requests')
+          .select('id,rider_id,version,status,payment_method')
+          .eq('rider_id', owner.riderId)
+          .inFilter('status', const ['confirmed', 'searching', 'matched'])
+          .order('created_at', ascending: false)
+          .limit(2);
+      _requireCurrent(owner);
+      await _verifyProfile(owner);
+      if (rows.length > 1) {
+        throw const RiderBookingSearchReadException(
+          RiderBookingSearchReadFailure.invalidResponse,
+        );
+      }
+      if (rows.isEmpty) return null;
+      final row = rows.single;
+      if (row['id'] is! String ||
+          !isCanonicalTripId(row['id'] as String) ||
+          row['rider_id'] != owner.riderId ||
+          row['version'] is! int ||
+          row['status'] is! String ||
+          row['payment_method'] != PaymentMethod.cash.backendValue) {
+        throw const RiderBookingSearchReadException(
+          RiderBookingSearchReadFailure.invalidResponse,
+        );
+      }
+      return RiderBookingSearchSnapshot(
+        bookingRequestId: row['id'] as String,
+        riderId: row['rider_id'] as String,
+        version: row['version'] as int,
+        status: RiderBookingSearchStatus.fromBackendValue(
+          row['status'] as String,
+        ),
+        paymentMethod: PaymentMethod.fromBackendValue(
+          row['payment_method'] as String,
+        ),
+      );
+    } on RiderBookingSearchReadException {
+      rethrow;
+    } on Object {
+      _requireCurrent(owner);
+      throw const RiderBookingSearchReadException(
+        RiderBookingSearchReadFailure.unavailable,
+      );
+    }
+  }
 
   @override
   Future<RiderBookingSearchSnapshot?> readBooking({
@@ -209,7 +263,8 @@ final class SupabaseRiderBookingCancellationRepository
     if (!_isCurrent(owner)) throw const RiderBookingCancellationUnknown();
   }
 
-  RiderCancellationRejection _mapCancellationCode(String? code) => switch (code) {
+  RiderCancellationRejection _mapCancellationCode(String? code) =>
+      switch (code) {
         '40001' => RiderCancellationRejection.staleVersion,
         '55000' => RiderCancellationRejection.notCancellable,
         'P0002' => RiderCancellationRejection.notFound,

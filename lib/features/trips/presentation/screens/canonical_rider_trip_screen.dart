@@ -173,7 +173,10 @@ class _CanonicalRiderTripScreenState
     final routePhase = isEnRoute ? 'en_route' : 'to_pickup';
     final destination = isEnRoute ? trip.destination.point : trip.pickup.point;
     final intermediatePoints = isEnRoute
-        ? trip.stops.map((s) => s.point).toList(growable: false)
+        ? trip.stops
+            .where((s) => !s.reached)
+            .map((s) => s.point)
+            .toList(growable: false)
         : const <LocationPoint>[];
 
     final tripChanged = _lastRouteTripId != trip.tripId;
@@ -937,7 +940,16 @@ class _CanonicalRiderTripScreenState
                             ],
 
                             // Expanded fare & route details below the fold
-                            SizedBox(height: isEnRoute ? 48 : 56),
+                            if (trip.stops.isNotEmpty) ...[
+                              const SizedBox(height: 18),
+                              _CanonicalStopsCard(
+                                stops: trip.stops,
+                                palette: palette,
+                                isArabic: isArabic,
+                              ),
+                              const SizedBox(height: 12),
+                            ] else
+                              SizedBox(height: isEnRoute ? 48 : 56),
                             Container(
                               width: double.infinity,
                               padding: const EdgeInsets.all(14),
@@ -1766,6 +1778,105 @@ class _CanonicalRecoveryScaffold extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+class _CanonicalStopsCard extends StatelessWidget {
+  const _CanonicalStopsCard({
+    required this.stops,
+    required this.palette,
+    required this.isArabic,
+  });
+
+  final List<RiderTripPlace> stops;
+  final HeritageHomePalette palette;
+  final bool isArabic;
+
+  @override
+  Widget build(BuildContext context) {
+    final firstUnreachedIndex = stops.indexWhere((s) => !s.reached);
+    return Container(
+      key: const ValueKey('canonical-trip-stops'),
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      decoration: BoxDecoration(
+        color: palette.surface,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: palette.line),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            isArabic ? 'المحطات' : 'Stops',
+            style: TextStyle(
+              fontSize: 12.5,
+              fontWeight: FontWeight.w700,
+              color: palette.secondary,
+            ),
+          ),
+          const SizedBox(height: 8),
+          for (var i = 0; i < stops.length; i++) ...[
+            if (i > 0) const SizedBox(height: 8),
+            _stopItem(stops[i], i, i == firstUnreachedIndex),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _stopItem(RiderTripPlace stop, int index, bool isNext) {
+    final stopNumber = stop.sequence ?? index + 1;
+    final label =
+        stop.label ?? (isArabic ? 'المحطة $stopNumber' : 'Stop $stopNumber');
+    final statusLabel = stop.reached
+        ? (isArabic ? 'تم الوصول' : 'Reached')
+        : isNext
+            ? (isArabic ? 'التالية' : 'Next')
+            : (isArabic ? 'قيد الانتظار' : 'Pending');
+    final statusColor = stop.reached
+        ? palette.aqua
+        : isNext
+            ? palette.iris
+            : palette.secondary;
+    return Row(
+      children: [
+        Icon(
+          stop.reached
+              ? Icons.check_circle_rounded
+              : isNext
+                  ? Icons.radio_button_unchecked_rounded
+                  : Icons.circle_outlined,
+          size: 18,
+          color: statusColor,
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: 13.5,
+              fontWeight:
+                  stop.reached || isNext ? FontWeight.w700 : FontWeight.w500,
+              color: stop.reached ? palette.secondary : palette.ink,
+              decoration: stop.reached ? TextDecoration.lineThrough : null,
+            ),
+          ),
+        ),
+        const SizedBox(width: 8),
+        Text(
+          statusLabel,
+          style: TextStyle(
+            fontSize: 12,
+            fontWeight: FontWeight.w600,
+            color: statusColor,
+          ),
+        ),
+      ],
     );
   }
 }

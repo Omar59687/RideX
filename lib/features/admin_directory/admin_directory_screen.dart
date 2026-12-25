@@ -5,8 +5,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:ridex/core/providers/admin_directory_provider.dart';
 import 'package:ridex/core/providers/session_providers.dart';
+import 'package:ridex/core/models/ride_role.dart';
+import 'package:ridex/core/services/supabase/supabase_client_provider.dart';
 import 'package:ridex/features/p9_backend/admin_contract.dart';
 import 'package:ridex/features/rider_home/presentation/widgets/heritage_home_tokens.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import 'admin_directory_contract.dart';
 import 'admin_heritage_icon.dart';
@@ -55,7 +58,7 @@ String _title(BuildContext c, AdminDirectorySection section) =>
         ),
     };
 
-class _DirectoryBody extends StatefulWidget {
+class _DirectoryBody extends ConsumerStatefulWidget {
   const _DirectoryBody({
     super.key,
     required this.gateway,
@@ -64,10 +67,10 @@ class _DirectoryBody extends StatefulWidget {
   final AdminDirectoryGateway gateway;
   final AdminDirectorySection section;
   @override
-  State<_DirectoryBody> createState() => _DirectoryBodyState();
+  ConsumerState<_DirectoryBody> createState() => _DirectoryBodyState();
 }
 
-class _DirectoryBodyState extends State<_DirectoryBody> {
+class _DirectoryBodyState extends ConsumerState<_DirectoryBody> {
   final _search = TextEditingController();
   Timer? _debounce;
   int _generation = 0;
@@ -748,27 +751,69 @@ class _DirectoryBodyState extends State<_DirectoryBody> {
   }
 
   Future<void> _openApplication(AdminDriverApplication app) async {
+    final details = app.applicationDetails;
+    final vehicle = details['vehicle'] is Map
+        ? (details['vehicle'] as Map).cast<String, dynamic>()
+        : const <String, dynamic>{};
     final action = await _sheet(
       title: app.displayName,
       subtitle: '${app.driverUserId} · ${app.email}',
       rows: [
         (t('Status', 'الحالة'), _label(app.status)),
         (t('Submitted', 'تاريخ التقديم'), _date(app.createdAt)),
+        (
+          t('National ID', 'الرقم الوطني'),
+          '${details['national_id_number'] ?? 'Unavailable'}'
+        ),
+        (
+          t('License number', 'رقم الرخصة'),
+          '${details['driver_license_number'] ?? 'Unavailable'}'
+        ),
+        (t('City', 'المدينة'), '${details['city'] ?? 'Unavailable'}'),
+        (
+          t('Vehicle', 'المركبة'),
+          '${vehicle['make'] ?? 'Unavailable'} ${vehicle['model'] ?? ''}'
+        ),
+        (t('Category', 'الفئة'), '${vehicle['type'] ?? 'Unavailable'}'),
+        (
+          t('Year and color', 'السنة واللون'),
+          '${vehicle['model_year'] ?? 'Unavailable'} · ${vehicle['color'] ?? 'Unavailable'}'
+        ),
+        (
+          t('Plate and seats', 'اللوحة والمقاعد'),
+          '${vehicle['registration_plate'] ?? 'Unavailable'} · ${vehicle['seat_capacity'] ?? 'Unavailable'}'
+        ),
         if (app.rejectionReason case final reason?)
           (t('Rejection reason', 'سبب الرفض'), reason),
       ],
       note: t(
-        'Submitted documents are unavailable in the current authorized projection.',
-        'المستندات غير متاحة ضمن البيانات المصرح بها حاليًا.',
+        'Document links are private and expire after one minute.',
+        'روابط المستندات خاصة وتنتهي صلاحيتها بعد دقيقة واحدة.',
       ),
-      actions: app.status == 'pending'
-          ? [
-              ('reject', t('Reject application', 'رفض الطلب')),
-              ('approve', t('Approve application', 'قبول الطلب')),
-            ]
-          : const [],
+      actions: [
+        if (details['license_object_key'] is String)
+          ('view-license', t('View driver license', 'عرض رخصة القيادة')),
+        if (details['registration_object_key'] is String)
+          (
+            'view-registration',
+            t('View vehicle registration', 'عرض رخصة المركبة')
+          ),
+        if (app.status == 'pending') ...[
+          ('reject', t('Reject application', 'رفض الطلب')),
+          ('approve', t('Approve application', 'قبول الطلب')),
+        ],
+      ],
     );
     if (!_current || action == null) return;
+    if (action == 'view-license' || action == 'view-registration') {
+      await _openPrivateApplicationDocument(
+        app,
+        action == 'view-license'
+            ? details['license_object_key']
+            : details['registration_object_key'],
+      );
+      return;
+    }
     String? reason;
     if (action == 'reject') {
       reason = await _reason(t('Rejection reason', 'سبب الرفض'));
@@ -784,6 +829,38 @@ class _DirectoryBodyState extends State<_DirectoryBody> {
         throw const AdminDirectoryException(AdminDirectoryFailure.unavailable);
       }
     });
+  }
+
+  Future<void> _openPrivateApplicationDocument(
+    AdminDriverApplication app,
+    Object? rawKey,
+  ) async {
+    final session = ref.read(sessionControllerProvider);
+    final client = ref.read(supabaseClientProvider);
+    final key = rawKey is String ? rawKey : '';
+    if (!_current ||
+        session.role != RideRole.admin ||
+        session.user?.isBlocked != false ||
+        client == null ||
+        client.auth.currentUser?.id != session.user?.id ||
+        !key.startsWith('${app.driverUserId}/') ||
+        key.contains('..')) {
+      return;
+    }
+    try {
+      final url = await client.storage
+          .from('driver-applications')
+          .createSignedUrl(key, 60);
+      if (!_current) return;
+      await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
+    } on Object {
+      if (!mounted || !_current) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+            content: Text(t('Document preview is unavailable.',
+                'معاينة المستند غير متاحة.'))),
+      );
+    }
   }
 
   Future<void> _command(Future<void> Function() action) async {

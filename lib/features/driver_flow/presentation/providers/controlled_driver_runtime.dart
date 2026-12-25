@@ -268,7 +268,10 @@ final class ControlledDriverRuntime {
 /// Pins the approved vehicle/Driver/backend in addition to B07/B09 checks.
 /// Canonical vehicle eligibility is reread on every profile authorization.
 final class _ApprovedPort
-    implements CanonicalDriverPort, CanonicalDriverOfferDiscoveryPort {
+    implements
+        CanonicalDriverPort,
+        CanonicalDriverOfferDiscoveryPort,
+        CanonicalTripStopCommandPort {
   _ApprovedPort(this.inputs, this.active, this.journal)
       : _owner = inputs.port.currentOwner,
         _sdkSession = inputs.port.sessionIdentity;
@@ -380,6 +383,21 @@ final class _ApprovedPort
   @override
   Future<Object?> declineOffer(String id, int version, String key) =>
       _command(id, version, key, false);
+  @override
+  Future<Object?> reachTripStop(
+    String id,
+    int sequence,
+    int version,
+    String key,
+  ) =>
+      _read(() {
+        final port = inputs.port;
+        if (port is! CanonicalTripStopCommandPort) {
+          throw StateError('Stop confirmation is unavailable.');
+        }
+        return (port as CanonicalTripStopCommandPort)
+            .reachTripStop(id, sequence, version, key);
+      });
   Future<Object?> _command(
       String id, int version, String key, bool accept) async {
     _check();

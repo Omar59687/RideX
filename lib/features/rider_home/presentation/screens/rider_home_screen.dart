@@ -1,5 +1,17 @@
+import 'dart:async';
+
 import 'package:ridex/app/config/env_config.dart';
+import 'package:ridex/app/theme/app_spacing.dart';
+import 'package:ridex/core/models/driver_trip_completion.dart';
+import 'package:ridex/core/models/fare_lock_recovery.dart';
+import 'package:ridex/core/models/ride_role.dart';
+import 'package:ridex/core/models/rider_booking_search.dart';
+import 'package:ridex/core/models/session_status.dart';
+import 'package:ridex/core/providers/rider_booking_integration_providers.dart';
 import 'package:ridex/core/providers/rider_notification_preferences.dart';
+import 'package:ridex/core/providers/rider_trip_tracking_providers.dart';
+import 'package:ridex/core/repositories/rider_booking_search_repository.dart';
+import 'package:ridex/core/repositories/rider_trip_tracking_repository.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -26,7 +38,14 @@ class RiderHomeScreen extends ConsumerStatefulWidget {
   ConsumerState<RiderHomeScreen> createState() => _RiderHomeScreenState();
 }
 
-class _RiderHomeScreenState extends ConsumerState<RiderHomeScreen> {
+class _RiderHomeScreenState extends ConsumerState<RiderHomeScreen>
+    with WidgetsBindingObserver {
+  bool _restoring = false;
+  bool _restorationResolved = false;
+  String? _restoreMessage;
+  String? _attemptedSessionId;
+  Timer? _retryTimer;
+  bool _navigatedToRecovery = false;
   bool _mapExpanded = false;
   final TransformationController _mapTransformController =
       TransformationController();
@@ -35,15 +54,188 @@ class _RiderHomeScreenState extends ConsumerState<RiderHomeScreen> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _mapTransformController.addListener(_handleTransformChanged);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _restoreActiveTrip());
   }
 
   @override
   void dispose() {
+    _retryTimer?.cancel();
+    WidgetsBinding.instance.removeObserver(this);
     _mapTransformController
       ..removeListener(_handleTransformChanged)
       ..dispose();
     super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _attemptedSessionId = null;
+      _navigatedToRecovery = false;
+      unawaited(_restoreActiveTrip());
+    }
+  }
+
+  bool _isLiveRiderSession(SessionState session) {
+    final user = session.user;
+    return session.status == SessionStatus.authenticated &&
+        session.role == RideRole.rider &&
+        user != null &&
+        !user.isBlocked &&
+        isCanonicalTripId(user.id);
+  }
+
+  Future<void> _restoreActiveTrip() async {
+    if (_restoring || !mounted) return;
+    final session = ref.read(sessionControllerProvider);
+    final bookingRepository = ref.read(riderBookingSearchRepositoryProvider);
+    if (!_isLiveRiderSession(session) ||
+        bookingRepository is! RiderActiveBookingDiscoveryRepository) {
+      _retryTimer?.cancel();
+      _retryTimer = null;
+      if (_restoreMessage != null || !_restorationResolved) {
+        setState(() {
+          _restoreMessage = null;
+          _restorationResolved = true;
+        });
+      }
+      return;
+    }
+    final riderId = session.user!.id;
+    if (_attemptedSessionId == riderId) return;
+    final tripRepository = ref.read(riderTripTrackingRepositoryProvider);
+    _attemptedSessionId = riderId;
+    _restoring = true;
+    setState(() => _restoreMessage = 'Checking for an active Trip…');
+    try {
+      final pendingFare = await ref
+          .read(pendingFareLockControllerProvider.notifier)
+          .recoverCanonically();
+      if (!mounted || ref.read(sessionControllerProvider).user?.id != riderId) {
+        return;
+      }
+      if (pendingFare != null &&
+          pendingFare.status != FareLockRecoveryStatus.confirmed) {
+        _markUncertain(
+          'A previous Booking request needs canonical recovery. Home is not confirmed as clear.',
+        );
+        return;
+      }
+      if (pendingFare != null) {
+        final pendingBooking = await bookingRepository.readBooking(
+          bookingRequestId: pendingFare.command.bookingRequestId,
+        );
+        if (!mounted ||
+            ref.read(sessionControllerProvider).user?.id != riderId) {
+          return;
+        }
+        if (pendingBooking == null) {
+          _markUncertain(
+            'The previous Booking is not yet visible canonically. Retry recovery.',
+          );
+          return;
+        }
+        if ({
+          RiderBookingSearchStatus.confirmed,
+          RiderBookingSearchStatus.searching,
+          RiderBookingSearchStatus.matched,
+        }.contains(pendingBooking.status)) {
+          _navigateToBooking(pendingBooking.bookingRequestId);
+          return;
+        }
+      }
+
+      final tripDiscovery = tripRepository is RiderActiveTripDiscoveryRepository
+          ? tripRepository as RiderActiveTripDiscoveryRepository
+          : null;
+      final trip =
+          tripDiscovery == null ? null : await tripDiscovery.findActiveTrip();
+      if (!mounted || ref.read(sessionControllerProvider).user?.id != riderId) {
+        return;
+      }
+      if (trip != null && !trip.isTerminal) {
+        if (_navigatedToRecovery) return;
+        _navigatedToRecovery = true;
+        context.go(
+          '/rider/canonical-trip?trip=${Uri.encodeQueryComponent(trip.tripId)}'
+          '&booking=${Uri.encodeQueryComponent(trip.bookingRequestId)}&restored=true',
+        );
+        return;
+      }
+
+      final booking =
+          await (bookingRepository as RiderActiveBookingDiscoveryRepository)
+              .findActiveBooking();
+      if (!mounted || ref.read(sessionControllerProvider).user?.id != riderId) {
+        return;
+      }
+      if (booking != null) {
+        if (booking.status == RiderBookingSearchStatus.matched &&
+            tripRepository is RiderTripTrackingRepository) {
+          final assigned = await tripRepository.findByBooking(
+            bookingRequestId: booking.bookingRequestId,
+          );
+          if (!mounted ||
+              ref.read(sessionControllerProvider).user?.id != riderId) {
+            return;
+          }
+          if (assigned != null && !assigned.isTerminal) {
+            if (_navigatedToRecovery) return;
+            _navigatedToRecovery = true;
+            context.go(
+              '/rider/canonical-trip?trip=${Uri.encodeQueryComponent(assigned.tripId)}'
+              '&booking=${Uri.encodeQueryComponent(assigned.bookingRequestId)}&restored=true',
+            );
+            return;
+          }
+        }
+        _navigateToBooking(booking.bookingRequestId);
+        return;
+      }
+      setState(() {
+        _restoreMessage = null;
+        _restorationResolved = true;
+      });
+      _retryTimer?.cancel();
+      _retryTimer = null;
+    } on Object {
+      if (mounted && ref.read(sessionControllerProvider).user?.id == riderId) {
+        _markUncertain(
+          'Active Booking or Trip status is unavailable. Home is not confirmed as clear.',
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _restoring = false);
+        if (ref.read(sessionControllerProvider).user?.id != riderId) {
+          _attemptedSessionId = null;
+          scheduleMicrotask(_restoreActiveTrip);
+        }
+      }
+    }
+  }
+
+  void _navigateToBooking(String bookingRequestId) {
+    if (_navigatedToRecovery || !mounted) return;
+    _navigatedToRecovery = true;
+    context.go(
+      '/rider/cash-searching?booking=${Uri.encodeQueryComponent(bookingRequestId)}&restored=true',
+    );
+  }
+
+  void _markUncertain(String message) {
+    if (!mounted) return;
+    setState(() {
+      _restoreMessage = message;
+      _restorationResolved = false;
+    });
+    _retryTimer ??= Timer.periodic(const Duration(seconds: 8), (_) {
+      if (!mounted || _restorationResolved || _restoring) return;
+      _attemptedSessionId = null;
+      unawaited(_restoreActiveTrip());
+    });
   }
 
   void _handleTransformChanged() {
@@ -92,6 +284,16 @@ class _RiderHomeScreenState extends ConsumerState<RiderHomeScreen> {
 
   @override
   Widget build(BuildContext context) {
+    ref.listen(sessionControllerProvider, (previous, next) {
+      if (previous?.user?.id == next.user?.id) return;
+      _attemptedSessionId = null;
+      _restorationResolved = false;
+      _navigatedToRecovery = false;
+      _restoreMessage = null;
+      _retryTimer?.cancel();
+      _retryTimer = null;
+      unawaited(_restoreActiveTrip());
+    });
     final l10n = context.l10n;
     final theme = Theme.of(context);
     final palette = HeritageHomePalette.of(context);
@@ -151,6 +353,53 @@ class _RiderHomeScreenState extends ConsumerState<RiderHomeScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
+                  if (_restoreMessage != null)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
+                      child: Semantics(
+                        liveRegion: true,
+                        child: Material(
+                          key: const ValueKey('rider-home-restoration-banner'),
+                          color: palette.surface,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(14),
+                            side: BorderSide(color: palette.line),
+                          ),
+                          child: Padding(
+                            padding: const EdgeInsets.all(AppSpacing.md),
+                            child: Row(
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                    _restoreMessage!,
+                                    style: theme.textTheme.bodySmall?.copyWith(
+                                      color: palette.ink,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                ),
+                                if (_restoring)
+                                  const SizedBox(
+                                    width: 18,
+                                    height: 18,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                    ),
+                                  )
+                                else
+                                  TextButton(
+                                    onPressed: () {
+                                      _attemptedSessionId = null;
+                                      unawaited(_restoreActiveTrip());
+                                    },
+                                    child: Text(isArabic ? 'إعادة' : 'Retry'),
+                                  ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
                   if (p9Notifications != null)
                     ListenableBuilder(
                       listenable: p9Notifications,

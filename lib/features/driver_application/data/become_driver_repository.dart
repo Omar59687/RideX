@@ -12,6 +12,10 @@ class DriverApplicationSubmission {
     required this.vehicleYear,
     required this.vehicleColor,
     required this.plateNumber,
+    this.vehicleType = 'economy',
+    this.seatCapacity = 4,
+    this.licenseObjectKey = '',
+    this.registrationObjectKey = '',
   });
 
   final String nationalId;
@@ -22,6 +26,10 @@ class DriverApplicationSubmission {
   final int vehicleYear;
   final String vehicleColor;
   final String plateNumber;
+  final String vehicleType;
+  final int seatCapacity;
+  final String licenseObjectKey;
+  final String registrationObjectKey;
 }
 
 @immutable
@@ -76,20 +84,31 @@ final class SupabaseBecomeDriverRepository implements BecomeDriverRepository {
         'rider_submit_driver_application',
         params: {
           'requested_national_id': submission.nationalId.trim(),
-          'requested_license_number': submission.licenseNumber.trim(),
           'requested_city': submission.city.trim(),
+          'requested_vehicle_type': submission.vehicleType,
           'requested_vehicle_make': submission.vehicleMake.trim(),
           'requested_vehicle_model': submission.vehicleModel.trim(),
-          'requested_vehicle_year': submission.vehicleYear,
           'requested_vehicle_color': submission.vehicleColor.trim(),
-          'requested_plate_number': submission.plateNumber.trim().toUpperCase(),
+          'requested_vehicle_registration_plate':
+              submission.plateNumber.trim().toUpperCase(),
+          'requested_vehicle_seat_capacity': submission.seatCapacity,
+          'requested_vehicle_model_year': submission.vehicleYear,
+          'requested_driver_license_number': submission.licenseNumber.trim(),
+          'requested_license_object_key': submission.licenseObjectKey,
+          'requested_registration_object_key': submission.registrationObjectKey,
         },
       ).timeout(const Duration(seconds: 15));
 
       if (response is Map) {
-        final appId = response['application_id']?.toString() ?? '';
+        final appId = response['user_id']?.toString() ??
+            response['application_id']?.toString() ??
+            '';
         final status = response['approval_status']?.toString() ?? 'pending';
-        final plate = response['plate_number']?.toString() ??
+        final details = response['application_details'];
+        final vehicle = details is Map ? details['vehicle'] : null;
+        final plate = (vehicle is Map ? vehicle['registration_plate'] : null)
+                ?.toString() ??
+            response['plate_number']?.toString() ??
             submission.plateNumber.trim().toUpperCase();
         return DriverApplicationResult(
           applicationId: appId,

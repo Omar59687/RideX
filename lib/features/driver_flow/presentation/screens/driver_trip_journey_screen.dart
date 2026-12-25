@@ -48,6 +48,9 @@ class _JourneyState extends ConsumerState<DriverTripJourneyScreen>
   RouteResult? _route;
   bool _routing = false;
   bool _confirmingCancellation = false;
+  bool _confirmingStop = false;
+  bool _stopUnverified = false;
+  int _stopKeyCounter = 0;
   bool _requestingGps = false;
   (DriverTripJourney, String, DriverTripLifecycleStatus)? _trackingStage;
   DateTime? _routePublishedAt;
@@ -221,6 +224,16 @@ class _JourneyState extends ConsumerState<DriverTripJourneyScreen>
     final details = path == null ? null : journey?.details;
     final active = status == DriverTripLifecycleStatus.inProgress;
     final waiting = status == DriverTripLifecycleStatus.driverArrived;
+    final canonicalStops = trip?.stops ?? const <CanonicalTripStop>[];
+    CanonicalTripStop? nextStop;
+    if (active) {
+      for (final stop in canonicalStops) {
+        if (!stop.reached) {
+          nextStop = stop;
+          break;
+        }
+      }
+    }
     final now = DateTime.now().toUtc();
     final tracking = ref.watch(driverTrackingControllerProvider);
     final gps = ref.watch(currentLocationControllerProvider);
@@ -462,13 +475,85 @@ class _JourneyState extends ConsumerState<DriverTripJourneyScreen>
                       if (!_collapsed && path != null) ...[
                         if (active) ...[
                           _placeRow(palette, place, true),
-                          if (details != null)
+                          if (canonicalStops.isNotEmpty) ...[
+                            for (final stop in canonicalStops)
+                              _stopRow(
+                                palette,
+                                stop,
+                                isNext: nextStop?.sequence == stop.sequence,
+                              ),
+                            if (nextStop != null &&
+                                journey != null &&
+                                journey.port is CanonicalTripStopCommandPort)
+                              Padding(
+                                padding:
+                                    const EdgeInsets.only(top: 6, bottom: 4),
+                                child: OutlinedButton.icon(
+                                  key: const ValueKey(
+                                      'driver-journey-confirm-stop'),
+                                  onPressed: _confirmingStop ||
+                                          progression?.busy == true ||
+                                          progression?.unverified == true
+                                      ? null
+                                      : () => unawaited(
+                                            _confirmStopReached(
+                                              journey,
+                                              trip!,
+                                              nextStop!,
+                                            ),
+                                          ),
+                                  style: OutlinedButton.styleFrom(
+                                    minimumSize: const Size(0, 44),
+                                    foregroundColor: palette.iris,
+                                    side: BorderSide(color: palette.iris),
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(14),
+                                    ),
+                                  ),
+                                  icon: _confirmingStop
+                                      ? SizedBox.square(
+                                          dimension: 16,
+                                          child: CircularProgressIndicator(
+                                            strokeWidth: 2,
+                                            color: palette.iris,
+                                          ),
+                                        )
+                                      : const Icon(
+                                          Icons.check_circle_outline_rounded,
+                                          size: 18,
+                                        ),
+                                  label: Text(
+                                    _t(
+                                      'Confirm stop ${nextStop.sequence} reached',
+                                      'تأكيد الوصول للمحطة ${nextStop.sequence}',
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            if (_stopUnverified)
+                              Padding(
+                                padding: const EdgeInsets.only(bottom: 4),
+                                child: Text(
+                                  _t(
+                                    'Stop confirmation could not be verified. Check trip status before retrying.',
+                                    'تعذر التحقق من تأكيد المحطة. تحقق من حالة الرحلة قبل إعادة المحاولة.',
+                                  ),
+                                  style: TextStyle(
+                                    color: palette.coral,
+                                    fontSize: 12.5,
+                                  ),
+                                ),
+                              ),
+                          ] else if (details != null)
                             for (final stop in details.stops)
                               ListTile(
-                                  dense: true,
-                                  title: Text(stop.label.isEmpty
+                                dense: true,
+                                title: Text(
+                                  stop.label.isEmpty
                                       ? _t('Intermediate stop', 'محطة وسيطة')
-                                      : stop.label)),
+                                      : stop.label,
+                                ),
+                              ),
                           Divider(color: palette.line),
                         ],
                         Row(
@@ -683,6 +768,92 @@ class _JourneyState extends ConsumerState<DriverTripJourneyScreen>
         _ => _t('No verified assignment is available.',
             'لا توجد رحلة معينة ومؤكدة.'),
       };
+
+  Future<void> _confirmStopReached(
+    DriverTripJourney journey,
+    CanonicalDriverTrip trip,
+    CanonicalTripStop stop,
+  ) async {
+    if (_confirmingStop || !_current(journey)) return;
+    final port = journey.port;
+    if (port is! CanonicalTripStopCommandPort) return;
+    final stopPort = port as CanonicalTripStopCommandPort;
+    final key =
+        'stop-${trip.id}-${stop.sequence}-${trip.version}-${++_stopKeyCounter}';
+    setState(() {
+      _confirmingStop = true;
+      _stopUnverified = false;
+    });
+    try {
+      await stopPort
+          .reachTripStop(trip.id, stop.sequence, trip.version, key)
+          .timeout(const Duration(seconds: 15));
+    } on Object {
+      // A response can be lost after commit; reconcile canonically without replay.
+    }
+    if (!_current(journey)) {
+      if (mounted) setState(() => _confirmingStop = false);
+      return;
+    }
+    await journey.progression.refresh();
+    if (!mounted) return;
+    final updated = journey.progression.trip;
+    final confirmed = updated != null &&
+        updated.stops.length >= stop.sequence &&
+        updated.stops[stop.sequence - 1].reached;
+    setState(() {
+      _confirmingStop = false;
+      _stopUnverified = !confirmed;
+    });
+  }
+
+  Widget _stopRow(
+    HeritageHomePalette palette,
+    CanonicalTripStop stop, {
+    required bool isNext,
+  }) =>
+      ListTile(
+        contentPadding: EdgeInsets.zero,
+        dense: true,
+        leading: Icon(
+          stop.reached
+              ? Icons.check_circle_rounded
+              : Icons.radio_button_unchecked_rounded,
+          size: 18,
+          color: stop.reached
+              ? palette.aqua
+              : isNext
+                  ? palette.iris
+                  : palette.secondary,
+        ),
+        title: Text(
+          stop.label?.isNotEmpty == true
+              ? stop.label!
+              : _t('Stop ${stop.sequence}', 'المحطة ${stop.sequence}'),
+          style: TextStyle(
+            fontWeight:
+                stop.reached || isNext ? FontWeight.w700 : FontWeight.w500,
+            decoration: stop.reached ? TextDecoration.lineThrough : null,
+            color: stop.reached ? palette.secondary : palette.ink,
+          ),
+        ),
+        trailing: Text(
+          stop.reached
+              ? _t('Reached', 'تم الوصول')
+              : isNext
+                  ? _t('Next', 'التالية')
+                  : _t('Pending', 'قيد الانتظار'),
+          style: TextStyle(
+            fontSize: 12,
+            fontWeight: FontWeight.w600,
+            color: stop.reached
+                ? palette.aqua
+                : isNext
+                    ? palette.iris
+                    : palette.secondary,
+          ),
+        ),
+      );
 
   Widget _placeRow(HeritageHomePalette palette, DriverJourneyPlace? place,
           bool active) =>

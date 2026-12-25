@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:ridex/core/models/current_location_state.dart';
 import 'package:ridex/core/models/driver_availability.dart';
+import 'package:ridex/core/models/driver_trip_completion.dart';
 import 'package:ridex/core/providers/driver_tracking_providers.dart';
 import 'package:ridex/core/providers/location_providers.dart';
 import 'package:ridex/core/widgets/ride_current_location_map.dart';
@@ -14,6 +15,7 @@ import 'package:ridex/core/widgets/ride_x_brand.dart';
 import 'package:ridex/features/driver_flow/data/canonical_driver_repository.dart';
 import 'package:ridex/features/driver_flow/data/supabase_canonical_driver_port.dart';
 import 'package:ridex/features/driver_flow/presentation/providers/canonical_driver_presentation_controller.dart';
+import 'package:ridex/features/driver_flow/presentation/providers/driver_active_trip_restoration_provider.dart';
 import 'package:ridex/features/driver_flow/presentation/providers/driver_home_runtime.dart';
 import 'package:ridex/features/driver_flow/presentation/providers/driver_trip_journey_provider.dart';
 import 'package:ridex/features/rider_home/presentation/widgets/heritage_home_tokens.dart';
@@ -56,12 +58,22 @@ class _DriverHeritageHomeState extends ConsumerState<DriverHeritageHomeScreen>
     });
   }
 
+  bool _needsCanonicalTripRoute(CanonicalDriverPresentationController? owner) =>
+      owner?.view.trip != null ||
+      (owner?.view.terminalTrip?.status ==
+              DriverTripLifecycleStatus.completed &&
+          owner?.view.recoveryRequired == true);
+
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     // A system permission sheet can make Flutter inactive without leaving the
     // foreground. Keep the operation owner until the app actually backgrounds.
     if (state == AppLifecycleState.inactive) return;
-    setState(() => _foreground = state == AppLifecycleState.resumed);
+    final resumed = state == AppLifecycleState.resumed;
+    setState(() => _foreground = resumed);
+    if (resumed && mounted) {
+      ref.invalidate(driverActiveTripRestorationProvider);
+    }
   }
 
   @override
@@ -169,6 +181,9 @@ class _DriverHeritageHomeState extends ConsumerState<DriverHeritageHomeScreen>
   Widget build(BuildContext context) {
     final routeActive = _foreground && ModalRoute.isCurrentOf(context) != false;
     final runtime = ref.watch(driverHomeRuntimeProvider(routeActive));
+    final restoration =
+        routeActive ? ref.watch(driverActiveTripRestorationProvider) : null;
+    final hasRestorableTrip = _needsCanonicalTripRoute(restoration);
     final assigned = runtime?.assignedTrip;
     final journeyPath =
         assigned == null ? null : driverJourneyPath(assigned.status);
@@ -266,8 +281,18 @@ class _DriverHeritageHomeState extends ConsumerState<DriverHeritageHomeScreen>
                             _t('New ride request', 'طلب رحلة جديد'),
                             _t('${seconds}s', '$seconds ث'),
                           )
-                        : _homeStatusCard(
-                            palette, runtime, availability, fresh),
+                        : Column(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              if (hasRestorableTrip) ...[
+                                _restorationBanner(palette, restoration!),
+                                const SizedBox(height: 10),
+                              ],
+                              _homeStatusCard(
+                                  palette, runtime, availability, fresh),
+                            ],
+                          ),
                   ),
                   if (gps.point != null &&
                       gps.permission == LocationPermissionStatus.granted &&
@@ -401,6 +426,72 @@ class _DriverHeritageHomeState extends ConsumerState<DriverHeritageHomeScreen>
           ? _t('Checking availability', 'جارٍ التحقق من التوفر')
           : _t('Availability unavailable', 'حالة التوفر غير متاحة'),
     };
+  }
+
+  Widget _restorationBanner(
+    HeritageHomePalette palette,
+    CanonicalDriverPresentationController restoration,
+  ) {
+    final isRecovery = restoration.view.trip == null &&
+        restoration.view.recoveryRequired == true;
+    final label = isRecovery
+        ? _t('Finish cash trip confirmation', 'أكمل تأكيد الرحلة النقدية')
+        : _t('Active trip in progress', 'لديك رحلة نشطة حالياً');
+    final actionLabel =
+        isRecovery ? _t('Confirm', 'تأكيد') : _t('Resume', 'متابعة');
+    return Semantics(
+      liveRegion: true,
+      child: DecoratedBox(
+        key: const ValueKey('driver-heritage-restoration-banner'),
+        decoration: BoxDecoration(
+          color: palette.surface,
+          border: Border.all(color: palette.iris.withValues(alpha: 0.45)),
+          borderRadius: BorderRadius.circular(16),
+          boxShadow: palette.controlShadow,
+        ),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+          child: Row(
+            children: [
+              Icon(Icons.directions_car_rounded, size: 18, color: palette.iris),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  label,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: palette.ink,
+                    fontWeight: FontWeight.w700,
+                    fontSize: 13,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              FilledButton(
+                key: const ValueKey('driver-heritage-resume-trip-cta'),
+                onPressed: () => context.go('/driver/canonical-trip'),
+                style: FilledButton.styleFrom(
+                  backgroundColor: palette.iris,
+                  minimumSize: const Size(0, 36),
+                  padding: const EdgeInsets.symmetric(horizontal: 14),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                ),
+                child: Text(
+                  actionLabel,
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w700,
+                    fontSize: 12.5,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 
   Widget _banner(HeritageHomePalette palette, String label, String? badge) =>

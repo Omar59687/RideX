@@ -113,7 +113,7 @@ final class SupabaseRiderTripTrackingRepository
 
     final stopRows = await _client
         .from('trip_stops')
-        .select('id,trip_id,sequence,location,label')
+        .select('id,trip_id,sequence,location,label,reached_at,reached_by')
         .eq('trip_id', tripId)
         .order('sequence');
     _requireCurrent(owner);
@@ -121,7 +121,8 @@ final class SupabaseRiderTripTrackingRepository
 
     final vehicle = await _client
         .from('vehicles')
-        .select('id,driver_id,make,model,color,registration_plate,seat_capacity')
+        .select(
+            'id,driver_id,make,model,color,registration_plate,seat_capacity')
         .eq('id', canonicalVehicleId)
         .eq('driver_id', canonicalDriverId)
         .maybeSingle();
@@ -291,7 +292,17 @@ RiderTripPlace _stop(Map<String, dynamic> row, String tripId) {
   }
   final place = _place(row['location']);
   final label = row['label'];
-  return RiderTripPlace(point: place.point, label: label is String ? label : null);
+  final reachedAt = row['reached_at'];
+  final reachedBy = row['reached_by'];
+  if ((reachedAt == null) != (reachedBy == null)) {
+    throw const _TripReadFailure();
+  }
+  return RiderTripPlace(
+    point: place.point,
+    label: label is String ? label : null,
+    sequence: row['sequence'] as int,
+    reached: reachedAt != null,
+  );
 }
 
 String _string(Map<String, dynamic> row, String field) {

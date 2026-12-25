@@ -54,8 +54,8 @@ final class SupabaseAdminAdapter implements AdminBackend {
       throw const AdminAdapterException(AdminFailure.validation);
     }
     return _run(adminId, () async {
-      final rows =
-          _rows(await _transport.rpc('admin_list_driver_applications', {
+      final rows = _rows(
+          await _transport.rpc('admin_list_driver_applications_with_details', {
         'requested_status': status,
         'requested_limit': limit,
         'cursor_created_at': cursor?.createdAt.toUtc().toIso8601String(),
@@ -93,7 +93,8 @@ final class SupabaseAdminAdapter implements AdminBackend {
       // The command returns a profile row. Re-read the authorized projection
       // in the same session before publishing the decision.
       final session = _requireSession(adminId);
-      final written = _row(await _transport.rpc('admin_decide_driver_application', {
+      final written =
+          _row(await _transport.rpc('admin_decide_driver_application', {
         'target_driver_user_id': driverId,
         'expected_profile_version': expectedVersion,
         'requested_decision': decision,
@@ -101,13 +102,17 @@ final class SupabaseAdminAdapter implements AdminBackend {
       }));
       _requireSameSession(adminId, session);
       final version = written['version'];
-      if (written['user_id'] != driverId || version is! int || version <= expectedVersion) {
+      if (written['user_id'] != driverId ||
+          version is! int ||
+          version <= expectedVersion) {
         throw const AdminAdapterException(AdminFailure.unavailable);
       }
       final result = _application(_row(await _transport.rpc(
-        'admin_get_driver_application', {'target_driver_user_id': driverId},
+        'admin_get_driver_application',
+        {'target_driver_user_id': driverId},
       )));
-      if (result.driverUserId != driverId || result.version != version ||
+      if (result.driverUserId != driverId ||
+          result.version != version ||
           result.status != (decision == 'approve' ? 'approved' : 'rejected')) {
         throw const AdminAdapterException(AdminFailure.stale);
       }
@@ -218,6 +223,10 @@ final class SupabaseAdminAdapter implements AdminBackend {
     if (!{'pending', 'approved', 'rejected'}.contains(status)) {
       throw const FormatException('Unexpected Driver approval status.');
     }
+    final details = r['application_details'];
+    if (details != null && details is! Map) {
+      throw const FormatException('Unexpected application detail response.');
+    }
     return AdminDriverApplication(
         driverUserId: r['driver_user_id'] as String,
         displayName: r['display_name'] as String,
@@ -226,7 +235,9 @@ final class SupabaseAdminAdapter implements AdminBackend {
         rejectionReason: r['rejection_reason'] as String?,
         createdAt: _date(r['created_at'])!,
         updatedAt: _date(r['updated_at'])!,
-        version: (r['version'] as num).toInt());
+        version: (r['version'] as num).toInt(),
+        applicationDetails:
+            details == null ? const {} : Map<String, dynamic>.from(details));
   }
 
   AdminTripRecord _trip(Map<String, dynamic> r) => AdminTripRecord(

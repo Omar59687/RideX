@@ -10,6 +10,7 @@ import 'package:ridex/core/providers/driver_cash_completion_providers.dart';
 import 'package:ridex/core/providers/driver_tracking_providers.dart';
 import 'package:ridex/core/providers/location_providers.dart';
 import 'package:ridex/core/providers/session_providers.dart';
+import 'package:ridex/features/driver_flow/data/canonical_driver_repository.dart';
 import 'package:ridex/features/driver_flow/presentation/providers/driver_home_runtime.dart';
 import 'package:ridex/features/driver_flow/presentation/providers/driver_trip_journey_provider.dart';
 import 'package:ridex/features/driver_flow/presentation/screens/driver_trip_journey_screen.dart';
@@ -20,6 +21,42 @@ import 'helpers/driver_journey_fixture.dart';
 import 'helpers/fake_canonical_driver_port.dart' as fixture;
 
 const _action = ValueKey('driver-journey-primary');
+const _confirmStop = ValueKey('driver-journey-confirm-stop');
+
+class _StopJourneyPort extends JourneyPort
+    implements CanonicalTripStopCommandPort {
+  final reachedStops = <(String, int, int, String)>[];
+
+  @override
+  Future<Object?> reachTripStop(
+    String tripId,
+    int sequence,
+    int version,
+    String key,
+  ) async {
+    reachedStops.add((tripId, sequence, version, key));
+    final currentStops = List<Map<String, Object?>>.from(
+      (trip!['trip_stops'] as List).cast<Map<String, Object?>>(),
+    );
+    final updatedStops = [
+      for (final stop in currentStops)
+        if (stop['sequence'] == sequence)
+          {
+            ...stop,
+            'reached_at': DateTime.now().toUtc().toIso8601String(),
+            'reached_by': driver,
+          }
+        else
+          stop,
+    ];
+    trip = {
+      ...trip!,
+      'version': version + 1,
+      'trip_stops': updatedStops,
+    };
+    return {'status': 'ok'};
+  }
+}
 
 Future<void> _frames(WidgetTester tester) async {
   for (var index = 0; index < 4; index++) {
@@ -326,6 +363,56 @@ void main() {
       }, tracking: tracking, path: '/driver/trip');
     });
   }
+
+  testWidgets('inProgress multi-stop progression confirms stops sequentially',
+      (tester) async {
+    final port = _StopJourneyPort()
+      ..assign(DriverTripLifecycleStatus.inProgress);
+    port.trip = {
+      ...port.trip!,
+      'trip_stops': [
+        {
+          'sequence': 1,
+          'label': 'First Circle',
+          'location': {'latitude': 31.9535, 'longitude': 35.9219},
+          'reached_at': null,
+          'reached_by': null,
+        },
+        {
+          'sequence': 2,
+          'label': 'Second Circle',
+          'location': {'latitude': 31.9551, 'longitude': 35.9158},
+          'reached_at': null,
+          'reached_by': null,
+        },
+      ],
+    };
+    await _withJourney(tester, port, (_) async {
+      expect(find.text('Confirm stop 1 reached'), findsOneWidget);
+      expect(find.text('First Circle'), findsOneWidget);
+      expect(find.text('Second Circle'), findsOneWidget);
+      expect(find.text('Next'), findsOneWidget);
+      expect(find.text('Pending'), findsOneWidget);
+
+      await tester.ensureVisible(find.byKey(_confirmStop));
+      await tester.tap(find.byKey(_confirmStop));
+      await _frames(tester);
+
+      expect(port.reachedStops, hasLength(1));
+      expect(port.reachedStops.first.$2, 1);
+      expect(find.text('Reached'), findsOneWidget);
+      expect(find.text('Confirm stop 2 reached'), findsOneWidget);
+
+      await tester.ensureVisible(find.byKey(_confirmStop));
+      await tester.tap(find.byKey(_confirmStop));
+      await _frames(tester);
+
+      expect(port.reachedStops, hasLength(2));
+      expect(port.reachedStops.last.$2, 2);
+      expect(find.text('Reached'), findsNWidgets(2));
+      expect(find.byKey(_confirmStop), findsNothing);
+    }, path: '/driver/trip');
+  });
 
   for (final locale in [const Locale('en'), const Locale('ar')]) {
     for (final brightness in Brightness.values) {

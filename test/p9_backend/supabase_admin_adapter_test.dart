@@ -18,7 +18,7 @@ void main() {
     final page = await adapter.listApplications('admin-1', limit: 1);
     expect(page.items.single.driverUserId, 'driver-1');
     expect(page.nextCursor?.id, 'driver-1');
-    expect(transport.lastName, 'admin_list_driver_applications');
+    expect(transport.lastName, 'admin_list_driver_applications_with_details');
   });
 
   test('submits versioned decision and returns persisted result', () async {

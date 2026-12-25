@@ -5,6 +5,7 @@ import '../domain/driver_trip_transition_policy.dart';
 import 'package:ridex/core/models/driver_authority.dart';
 import 'package:ridex/core/models/driver_availability.dart';
 import 'package:ridex/core/models/driver_trip_completion.dart';
+import 'package:ridex/core/models/location_point.dart';
 import 'package:ridex/core/repositories/driver_eligibility_repository.dart';
 import 'package:ridex/features/driver_flow/domain/driver_flow_contract.dart';
 
@@ -21,6 +22,33 @@ abstract interface class CanonicalDriverPort
   Future<Map<String, Object?>?> readTripForBooking(String bookingId);
   Future<Object?> acceptOffer(String offerId, int version, String key);
   Future<Object?> declineOffer(String offerId, int version, String key);
+}
+
+/// Optional Y08 stop-confirmation port kept separate from [CanonicalDriverPort]
+/// so existing test fakes and unrelated adapters remain compatible.
+abstract interface class CanonicalTripStopCommandPort {
+  Future<Object?> reachTripStop(
+    String tripId,
+    int sequence,
+    int version,
+    String key,
+  );
+}
+
+final class CanonicalTripStop {
+  const CanonicalTripStop({
+    required this.sequence,
+    required this.label,
+    required this.reached,
+    required this.point,
+    this.reachedAt,
+  });
+
+  final int sequence;
+  final String? label;
+  final bool reached;
+  final LocationPoint point;
+  final DateTime? reachedAt;
 }
 
 enum CanonicalDriverOutcome {
@@ -97,7 +125,8 @@ final class CanonicalDriverTrip {
         vehicleId = _id(row['vehicle_id']),
         version = _version(row['version']),
         status =
-            DriverTripLifecycleStatus.fromBackendValue(_text(row['status'])) {
+            DriverTripLifecycleStatus.fromBackendValue(_text(row['status'])),
+        stops = _tripStops(row['trip_stops']) {
     if (row['payment_method'] != 'cash') {
       throw const FormatException('Only canonical Cash reads are supported.');
     }
@@ -105,6 +134,72 @@ final class CanonicalDriverTrip {
   final String id, driverId, riderId, bookingId, quoteId, vehicleId;
   final int version;
   final DriverTripLifecycleStatus status;
+  final List<CanonicalTripStop> stops;
+}
+
+String? _locationLabel(Object? value) {
+  if (value is Map) {
+    final label = value['label'];
+    if (label is String && label.trim().isNotEmpty) return label.trim();
+  }
+  return null;
+}
+
+String? _locationText(Object? value) {
+  final label = _locationLabel(value);
+  if (label != null) return label;
+  if (value is Map && value['latitude'] is num && value['longitude'] is num) {
+    return '${(value['latitude'] as num).toStringAsFixed(5)}, '
+        '${(value['longitude'] as num).toStringAsFixed(5)}';
+  }
+  return null;
+}
+
+LocationPoint _locationPoint(Object? value) {
+  if (value is! Map ||
+      value['latitude'] is! num ||
+      value['longitude'] is! num) {
+    throw const FormatException('Invalid canonical Trip location.');
+  }
+  return LocationPoint(
+    latitude: (value['latitude'] as num).toDouble(),
+    longitude: (value['longitude'] as num).toDouble(),
+  );
+}
+
+List<CanonicalTripStop> _tripStops(Object? raw) {
+  if (raw == null) return const [];
+  if (raw is! List || raw.length > 3) {
+    throw const FormatException('Invalid Trip stops.');
+  }
+  final rows = raw.whereType<Map>().toList()
+    ..sort((a, b) =>
+        (a['sequence'] as int? ?? 0).compareTo(b['sequence'] as int? ?? 0));
+  if (rows.length != raw.length) {
+    throw const FormatException('Invalid Trip stops.');
+  }
+  final result = <CanonicalTripStop>[];
+  for (var index = 0; index < rows.length; index++) {
+    final row = rows[index];
+    if (row['sequence'] != index + 1) {
+      throw const FormatException('Trip stops are not contiguous.');
+    }
+    final reachedAt = row['reached_at'];
+    final reachedBy = row['reached_by'];
+    if ((reachedAt == null) != (reachedBy == null)) {
+      throw const FormatException('Invalid stop confirmation.');
+    }
+    final label = row['label'] ?? _locationText(row['location']);
+    result.add(CanonicalTripStop(
+      sequence: index + 1,
+      label: label is String ? label : null,
+      reached: reachedAt != null,
+      point: _locationPoint(row['location']),
+      reachedAt:
+          reachedAt is String ? DateTime.tryParse(reachedAt)?.toUtc() : null,
+    ));
+  }
+  return List.unmodifiable(result);
 }
 
 /// Revocable point-in-time read, not a UI authorization lease. A future host
@@ -333,6 +428,38 @@ final class CanonicalDriverRepository {
     } on Object catch (error) {
       return _failure(error);
     }
+  }
+
+  Future<CanonicalDriverResult> reachTripStop(
+    CanonicalDriverTrip trip,
+    int sequence,
+    String key,
+  ) async {
+    try {
+      _check();
+      final port = _port;
+      if (port is! CanonicalTripStopCommandPort) {
+        return _result(CanonicalDriverOutcome.unsupported);
+      }
+      final stopPort = port as CanonicalTripStopCommandPort;
+      if (trip.driverId != _owner.driverId?.toLowerCase() ||
+          sequence < 1 ||
+          sequence > trip.stops.length ||
+          trip.status != DriverTripLifecycleStatus.inProgress ||
+          trip.stops.take(sequence - 1).any((stop) => !stop.reached) ||
+          trip.stops[sequence - 1].reached) {
+        return _result(CanonicalDriverOutcome.rejected);
+      }
+      await _authorize();
+      await stopPort
+          .reachTripStop(trip.id, sequence, trip.version, key)
+          .timeout(commandTimeout);
+      _check();
+    } on Object {
+      // A response can be lost after commit. Reconcile this exact Trip once;
+      // this method never replays the mutation.
+    }
+    return readTrip(trip.id);
   }
 
   /// Scope health hints to this exact SDK/authority lifetime; never a lease.

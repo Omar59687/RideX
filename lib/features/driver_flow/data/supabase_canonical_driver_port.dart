@@ -38,7 +38,10 @@ abstract interface class DriverHomePort
 /// backend identity and AuthService's single-client/epoch binding. Never creates
 /// an SDK client, signs in, handles credentials or calls service-only matching.
 final class SupabaseCanonicalDriverPort
-    implements DriverHomePort, DriverTripJourneyPort {
+    implements
+        DriverHomePort,
+        DriverTripJourneyPort,
+        CanonicalTripStopCommandPort {
   SupabaseCanonicalDriverPort._(
       this._access, this._binding, this._clientIdentity,
       {required bool ownsBinding, DriverOfferCommandJournal? offerJournal})
@@ -125,7 +128,7 @@ final class SupabaseCanonicalDriverPort
   static const _offerColumns =
       'id,driver_id,booking_request_id,fare_quote_id,vehicle_id,status,version,offered_at,expires_at';
   static const _tripColumns =
-      'id,driver_id,rider_id,booking_request_id,fare_quote_id,vehicle_id,status,version,payment_method';
+      'id,driver_id,rider_id,booking_request_id,fare_quote_id,vehicle_id,status,version,payment_method,trip_stops(sequence,location,label,reached_at,reached_by)';
 
   @override
   Future<List<Map<String, Object?>>> readOfferedRows(DateTime after) async {
@@ -471,6 +474,20 @@ final class SupabaseCanonicalDriverPort
       'idempotency_key': key,
     });
   }
+
+  @override
+  Future<Object?> reachTripStop(
+    String tripId,
+    int sequence,
+    int version,
+    String key,
+  ) =>
+      _command('driver_reach_trip_stop', {
+        'target_trip_id': tripId,
+        'target_sequence': sequence,
+        'expected_version': version,
+        'idempotency_key': key,
+      });
 
   Future<Object?> _command(String name, Map<String, Object?> params) async {
     final owner = currentOwner;

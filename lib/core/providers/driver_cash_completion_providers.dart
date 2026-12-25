@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:ridex/app/config/env_config.dart';
 import 'package:ridex/core/models/driver_authority.dart';
@@ -73,10 +75,98 @@ final approvedDriverCompletionBackendsProvider =
   return DriverBackendRegistry(approved);
 });
 
+/// Read-only recovery allowlist derived dynamically from deployment
+/// configuration (`EnvConfig.supabaseUrl`). Stays fail-closed when backend
+/// configuration is absent or invalid. No mutation coordinator is composed from
+/// this registry.
+final driverRestorationBackendsProvider =
+    Provider<DriverBackendRegistry>((ref) {
+  if (!EnvConfig.hasBackendConfig) {
+    return DriverBackendRegistry(const []);
+  }
+  try {
+    final configured = Uri.parse(EnvConfig.supabaseUrl.trim());
+    if (configured.scheme.toLowerCase() == 'https' &&
+        configured.host.isNotEmpty) {
+      final slug = configured.host
+          .split('.')
+          .first
+          .replaceAll(RegExp(r'[^A-Za-z0-9._:-]'), '');
+      if (slug.isNotEmpty) {
+        return DriverBackendRegistry([
+          DriverBackendIdentity(
+            endpoint: configured,
+            namespace: 'ridex-driver-cash-$slug-v1',
+          ),
+        ]);
+      }
+    }
+  } on FormatException {
+    // Invalid deployment configuration stays unavailable.
+  } on ArgumentError {
+    // Invalid deployment configuration stays unavailable.
+  }
+  return DriverBackendRegistry(const []);
+});
+
 /// Native app support directory; errors are handled by the staging gateway.
 final driverCompletionStoreFactoryProvider =
     Provider<Future<DriverCompletionCommandStore> Function()>(
         (ref) => openApplicationCompletionStore);
+
+/// Canonical Cash journal reconciliation for startup/resume. It is read-only:
+/// no completion coordinator, RPC dispatcher or receipt fabrication is exposed.
+final driverCashReadRecoveryProvider =
+    ChangeNotifierProvider.autoDispose<DriverCashRecoveryController?>((ref) {
+  final session = ref.watch(sessionControllerProvider);
+  final user = session.user;
+  if (session.status != SessionStatus.authenticated ||
+      session.role != RideRole.driver ||
+      user == null ||
+      user.isBlocked ||
+      user.driverApprovalStatus != DriverApprovalStatus.approved) {
+    return null;
+  }
+  final access = ref
+      .watch(supabaseInitializationProvenanceProvider)
+      .driverAccess(ref.watch(driverRestorationBackendsProvider));
+  final auth = ref.watch(authServiceProvider);
+  if (access == null ||
+      auth == null ||
+      access.client?.auth.currentUser?.id != user.id) {
+    return null;
+  }
+  final authority = auth.driverBinding(access);
+  if (!authority.currentOwner.isUsable ||
+      authority.currentOwner.driverId?.toLowerCase() != user.id.toLowerCase()) {
+    unawaited(authority.dispose());
+    return null;
+  }
+  final source = SupabaseDriverCompletionSource(
+    access: access,
+    authority: authority,
+  );
+  final repository = SupabaseDriverCashCompletionComposition(
+    access: access,
+    authority: authority,
+  );
+  final recovery = DriverCashRecoveryController(
+    source: source,
+    authority: authority,
+    repository: repository,
+    openJournal: ref.watch(driverCompletionStoreFactoryProvider),
+  );
+  final authSubscription = auth.authStateChanges().listen((_) {
+    recovery.observeAuthority();
+  }, onError: (Object _) => recovery.observeAuthority());
+  ref.onDispose(() {
+    recovery.dispose();
+    source.dispose();
+    unawaited(authSubscription.cancel());
+    unawaited(authority.dispose());
+  });
+  return recovery;
+});
 
 /// Session-scoped owner for the canonical Driver screen. Never consumed by the
 /// existing MockTrip screen. Each mounted owner is permanently one-attempt;
