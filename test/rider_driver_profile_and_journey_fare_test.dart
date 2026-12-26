@@ -1,28 +1,47 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:ridex/app/router/app_router.dart';
+import 'package:ridex/app/theme/app_theme.dart';
 import 'package:ridex/core/models/app_user.dart';
 import 'package:ridex/core/models/driver_authority.dart';
+import 'package:ridex/core/models/driver_trip_completion.dart';
 import 'package:ridex/core/models/location_point.dart';
+import 'package:ridex/core/models/payment_method.dart';
 import 'package:ridex/core/models/ride_role.dart';
+import 'package:ridex/core/models/rider_assigned_trip.dart';
 import 'package:ridex/core/models/session_status.dart';
 import 'package:ridex/core/models/trip_realtime.dart';
+import 'package:ridex/core/providers/driver_cash_completion_providers.dart';
+import 'package:ridex/core/providers/driver_tracking_providers.dart';
+import 'package:ridex/core/providers/location_providers.dart';
+import 'package:ridex/core/providers/rider_trip_tracking_providers.dart';
 import 'package:ridex/core/providers/session_providers.dart';
+import 'package:ridex/core/providers/trip_realtime_providers.dart';
 import 'package:ridex/core/repositories/supabase_rider_trip_tracking_repository.dart';
 import 'package:ridex/core/services/supabase/auth_service.dart';
+import 'package:ridex/core/services/supabase/supabase_client_provider.dart';
 import 'package:ridex/core/services/supabase/supabase_initialization_provenance.dart';
 import 'package:ridex/core/services/trips/trip_realtime_adapter.dart';
 import 'package:ridex/core/services/trips/trip_realtime_source.dart';
 import 'package:ridex/features/driver_flow/data/canonical_driver_repository.dart';
 import 'package:ridex/features/driver_flow/data/driver_trip_journey_port.dart';
 import 'package:ridex/features/driver_flow/data/supabase_canonical_driver_port.dart';
+import 'package:ridex/features/driver_flow/presentation/providers/driver_home_runtime.dart';
+import 'package:ridex/features/driver_flow/presentation/providers/driver_trip_journey_provider.dart';
+import 'package:ridex/features/trips/presentation/screens/canonical_rider_trip_screen.dart';
+import 'package:ridex/l10n/generated/app_localizations.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'driver_authority_foundation_test.dart' as auth;
+import 'helpers/driver_journey_fixture.dart';
 import 'helpers/fake_canonical_driver_port.dart' as f;
+import 'helpers/fake_rider_trip_tracking_repository.dart';
 
 const _riderId = 'b7000000-0000-4000-8000-000000000001';
 const _driverId = 'a7000000-0000-4000-8000-000000000001';
@@ -102,6 +121,7 @@ void main() {
     setUp(() async {
       rpcResponse = {
         'display_name': '  Tariq Al-Majali  ',
+        'driver_phone': '  +962791234567  ',
         'rating_average': 4.85,
         'rating_count': 42,
       };
@@ -187,16 +207,29 @@ void main() {
       );
     });
 
-    test('populates driver displayName, ratingAverage, and ratingCount',
+    test('populates driver displayName, phone, ratingAverage, and ratingCount',
         () async {
       final trip = await repository.findByTrip(tripId: _tripId);
       expect(trip, isNotNull);
       expect(trip!.driver.driverId, _driverId);
       expect(trip.driver.displayName, 'Tariq Al-Majali');
+      expect(trip.driver.phone, '+962791234567');
       expect(trip.driver.ratingAverage, 4.85);
       expect(trip.driver.ratingCount, 42);
       expect(rpcRequests, hasLength(1));
       expect(rpcRequests.single.$2, {'target_trip_id': _tripId});
+    });
+
+    test('treats blank driver_phone as null', () async {
+      rpcResponse = {
+        'display_name': 'Tariq Al-Majali',
+        'driver_phone': '   ',
+        'rating_average': 4.85,
+        'rating_count': 42,
+      };
+      final trip = await repository.findByTrip(tripId: _tripId);
+      expect(trip, isNotNull);
+      expect(trip!.driver.phone, isNull);
     });
 
     test('falls back to null driver details when RPC returns null', () async {
@@ -386,4 +419,166 @@ void main() {
       }
     });
   });
+
+  group('Mutual contact phone & Call actions', () {
+    testWidgets(
+        'CanonicalRiderTripScreen displays driver phone, copy, and call action',
+        (tester) async {
+      final trip = RiderAssignedTrip(
+        tripId: riderTripIdFixture,
+        bookingRequestId: riderBookingIdFixture,
+        riderId: riderIdFixture,
+        version: 2,
+        status: DriverTripLifecycleStatus.driverArriving,
+        paymentMethod: PaymentMethod.cash,
+        pickup: RiderTripPlace(
+          point: LocationPoint(latitude: 31.9539, longitude: 35.9106),
+          label: 'Abdali Mall',
+        ),
+        destination: RiderTripPlace(
+          point: LocationPoint(latitude: 31.9700, longitude: 35.8900),
+          label: 'University of Jordan',
+        ),
+        routeDistanceMeters: 4200,
+        routeDurationSeconds: 780,
+        originalFareFils: 3500,
+        currentFareFils: 3750,
+        currency: 'JOD',
+        driver: RiderDriverSummary(
+          driverId: _driverId,
+          displayName: 'Yousuf Ahmad',
+          phone: '+962791234567',
+          ratingAverage: 4.9,
+          ratingCount: 128,
+        ),
+        vehicle: RiderVehicleSummary(
+          vehicleId: _vehicleId,
+          make: 'Toyota',
+          model: 'Camry',
+          color: 'White',
+          registrationPlate: '20-12345',
+          seatCapacity: 4,
+        ),
+        acceptedAt: DateTime.utc(2026, 12, 26, 0, 10),
+        updatedAt: DateTime.utc(2026, 12, 26, 0, 12),
+      );
+      final repo = FakeRiderTripTrackingRepository(trip: trip);
+      addTearDown(repo.close);
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            supabaseClientProvider.overrideWithValue(null),
+            sessionControllerProvider.overrideWith(_RiderTestSession.new),
+            riderTripTrackingRepositoryProvider.overrideWithValue(repo),
+            riderTripLocationAdapterProvider.overrideWithValue(null),
+          ],
+          child: MaterialApp(
+            theme: AppTheme.light(),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: const CanonicalRiderTripScreen(
+              tripId: riderTripIdFixture,
+              bookingRequestId: riderBookingIdFixture,
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Yousuf Ahmad'), findsOneWidget);
+      expect(find.text('4.9'), findsOneWidget);
+      expect(find.text('White Toyota Camry'), findsOneWidget);
+      expect(find.text('20-12345'), findsOneWidget);
+      expect(find.text('+962791234567'), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('canonical-trip-call-driver')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey('canonical-trip-copy-driver-phone')),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('DriverTripJourneyScreen displays rider phone and call action',
+        (tester) async {
+      final port = _RiderContactJourneyPort()
+        ..assign(DriverTripLifecycleStatus.driverArriving);
+      final container = ProviderContainer(overrides: [
+        sessionControllerProvider.overrideWith(JourneySession.new),
+        driverHeritageHomeEnabledProvider.overrideWithValue(true),
+        driverHomePortFactoryProvider.overrideWithValue(() => port),
+        driverJourneyRouteReaderProvider.overrideWithValue((_) async => null),
+        driverCashRuntimeEnabledProvider.overrideWithValue(true),
+        locationRepositoryProvider.overrideWithValue(journeyLocation()),
+        driverTrackingControllerProvider.overrideWith(
+          () => JourneyTracking(const DriverTrackingState.initial()),
+        ),
+      ]);
+      final router = container.read(appRouterProvider);
+      try {
+        router.go('/driver/arrival');
+        await tester.pumpWidget(
+          UncontrolledProviderScope(
+            container: container,
+            child: MaterialApp.router(
+              routerConfig: router,
+              theme: AppTheme.light(),
+              localizationsDelegates: AppLocalizations.localizationsDelegates,
+              supportedLocales: AppLocalizations.supportedLocales,
+            ),
+          ),
+        );
+        for (var i = 0; i < 4; i++) {
+          await tester.pump(const Duration(milliseconds: 350));
+        }
+
+        expect(find.text('Omar Al-Masri'), findsOneWidget);
+        expect(find.text('+962790001122'), findsOneWidget);
+        expect(
+          find.byKey(const ValueKey('driver-journey-call-rider')),
+          findsOneWidget,
+        );
+      } finally {
+        await tester.pumpWidget(const SizedBox.shrink());
+        router.dispose();
+        container.dispose();
+      }
+    });
+  });
+}
+
+class _RiderTestSession extends SessionController {
+  @override
+  SessionState build() => const SessionState(
+        status: SessionStatus.authenticated,
+        user: AppUser(
+          id: riderIdFixture,
+          name: 'Omar Test',
+          email: 'omar@ridex.jo',
+          role: RideRole.rider,
+        ),
+      );
+}
+
+class _RiderContactJourneyPort extends JourneyPort {
+  @override
+  Future<DriverJourneyDetails?> readJourney(CanonicalDriverTrip trip) async =>
+      DriverJourneyDetails(
+        pickup: DriverJourneyPlace(
+          'Rainbow Street',
+          LocationPoint(latitude: 31.9504, longitude: 35.9282),
+        ),
+        destination: DriverJourneyPlace(
+          'Abdali Mall',
+          LocationPoint(latitude: 31.9632, longitude: 35.9082),
+        ),
+        stops: const [],
+        passengerName: 'Omar Al-Masri',
+        passengerPhone: '+962790001122',
+        passengerEmail: 'omarrider@gmail.com',
+        currentFareFils: 3500,
+        arrivedAt: DateTime.now().toUtc().subtract(const Duration(seconds: 40)),
+      );
 }

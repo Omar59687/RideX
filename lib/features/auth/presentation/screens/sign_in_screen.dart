@@ -3,7 +3,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:ridex/app/config/env_config.dart';
 import 'package:ridex/app/l10n/l10n_extensions.dart';
-import 'package:ridex/app/theme/app_radii.dart';
 import 'package:ridex/app/theme/app_spacing.dart';
 import 'package:ridex/core/providers/session_providers.dart';
 import 'package:ridex/core/utils/validators.dart';
@@ -11,10 +10,7 @@ import 'package:ridex/core/widgets/app_button.dart';
 import 'package:ridex/core/widgets/app_text_field.dart';
 import 'package:ridex/core/widgets/heritage_language_pill.dart';
 import 'package:ridex/features/auth/presentation/screens/forgot_password_screen.dart';
-import 'package:ridex/features/auth/presentation/screens/verify_otp_screen.dart';
-import 'package:ridex/features/auth/presentation/widgets/auth_method_tabs.dart';
 import 'package:ridex/features/auth/presentation/widgets/auth_shell.dart';
-import 'package:ridex/features/auth/presentation/widgets/jordan_phone_field.dart';
 
 class SignInScreen extends ConsumerStatefulWidget {
   const SignInScreen({
@@ -30,11 +26,8 @@ class SignInScreen extends ConsumerStatefulWidget {
 
 class _SignInScreenState extends ConsumerState<SignInScreen> {
   final _emailFormKey = GlobalKey<FormState>();
-  final _phoneFormKey = GlobalKey<FormState>();
   late final TextEditingController _emailController;
   late final TextEditingController _passwordController;
-  final _phoneController = TextEditingController(text: '+962 ');
-  AuthMethod _method = AuthMethod.email;
   String? _errorText;
   bool _submitting = false;
 
@@ -54,7 +47,6 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
   void dispose() {
     _emailController.dispose();
     _passwordController.dispose();
-    _phoneController.dispose();
     super.dispose();
   }
 
@@ -90,40 +82,13 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
           ],
         ),
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          AuthMethodTabs(
-            selected: _method,
-            phoneEnabled: mockMode,
-            onSelected: (method) => setState(() {
-              _method = method;
-              _errorText = null;
-            }),
-          ),
-          if (!mockMode) ...[
-            const SizedBox(height: AppSpacing.sm),
-            _InfoBanner(
-              icon: Icons.info_outline_rounded,
-              text: l10n.phoneUnavailableBanner,
-            ),
-          ],
-          const SizedBox(height: AppSpacing.lg),
-          AnimatedSwitcher(
-            duration: MediaQuery.disableAnimationsOf(context)
-                ? Duration.zero
-                : const Duration(milliseconds: 160),
-            child: _method == AuthMethod.email
-                ? _buildEmailForm(context, mockMode)
-                : _buildPhoneForm(context),
-          ),
-        ],
-      ),
+      child: _buildEmailForm(context, mockMode),
     );
   }
 
   Widget _buildEmailForm(BuildContext context, bool mockMode) {
     final l10n = context.l10n;
+    final isArabic = Localizations.localeOf(context).languageCode == 'ar';
     return Form(
       key: _emailFormKey,
       child: Column(
@@ -132,7 +97,7 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
         children: [
           AppTextField(
             controller: _emailController,
-            label: l10n.emailLabel,
+            label: isArabic ? 'البريد الإلكتروني' : 'Email address',
             hint: l10n.emailHint,
             validator: emailValidator,
             keyboardType: TextInputType.emailAddress,
@@ -190,30 +155,6 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
     );
   }
 
-  Widget _buildPhoneForm(BuildContext context) {
-    final l10n = context.l10n;
-    return Form(
-      key: _phoneFormKey,
-      child: Column(
-        key: const ValueKey('phone-form'),
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          JordanPhoneField(
-            controller: _phoneController,
-            onFieldSubmitted: (_) => _submitPhone(),
-          ),
-          const SizedBox(height: AppSpacing.lg),
-          AppButton(
-            label: l10n.continueWithPhone,
-            trailing: Icons.arrow_forward_rounded,
-            onPressed: _submitPhone,
-          ),
-          _buildError(context),
-        ],
-      ),
-    );
-  }
-
   Widget _buildError(BuildContext context) {
     if (_errorText == null) return const SizedBox.shrink();
     return Padding(
@@ -246,13 +187,6 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
     });
   }
 
-  void _submitPhone() {
-    setState(() => _errorText = null);
-    if (!_phoneFormKey.currentState!.validate()) return;
-    final phone = JordanPhone.normalize(_phoneController.text);
-    context.push('/verify-otp', extra: VerifyOtpExtra(phone));
-  }
-
   Future<void> _continueAsDemo() async {
     if (_submitting) return;
     setState(() {
@@ -265,40 +199,5 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
       _submitting = false;
       _errorText = ref.read(sessionControllerProvider).errorMessage;
     });
-  }
-}
-
-class _InfoBanner extends StatelessWidget {
-  const _InfoBanner({required this.icon, required this.text});
-
-  final IconData icon;
-  final String text;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    return Container(
-      padding: const EdgeInsets.all(AppSpacing.sm),
-      decoration: BoxDecoration(
-        color: colors.surfaceContainerHighest.withValues(alpha: 0.7),
-        borderRadius: BorderRadius.circular(AppRadii.control),
-        border: Border.all(color: colors.outline),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Icon(icon, size: 18, color: colors.onSurfaceVariant),
-          const SizedBox(width: AppSpacing.xs),
-          Expanded(
-            child: Text(
-              text,
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: colors.onSurfaceVariant,
-                  ),
-            ),
-          ),
-        ],
-      ),
-    );
   }
 }

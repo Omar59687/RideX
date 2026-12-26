@@ -90,9 +90,7 @@ class _SignUpScreenState extends ConsumerState<SignUpScreen> {
     setState(() => _errorText = null);
     if (!_step2Key.currentState!.validate()) return;
     setState(() => _submitting = true);
-    final rawPhone = _phoneController.text.trim();
-    final normalizedPhone =
-        rawPhone.isEmpty ? null : JordanPhone.normalize(rawPhone);
+    final normalizedPhone = JordanPhone.normalize(_phoneController.text.trim());
     final error = await ref.read(sessionControllerProvider.notifier).signUp(
           name: _nameController.text.trim(),
           email: _emailController.text.trim(),
@@ -170,19 +168,22 @@ class _SignUpScreenState extends ConsumerState<SignUpScreen> {
           const SizedBox(height: AppSpacing.md),
           AppTextField(
             controller: _phoneController,
-            label:
-                isArabic ? 'رقم الهاتف (اختياري)' : 'Phone number (optional)',
+            label: isArabic ? 'رقم الهاتف' : 'Phone number',
             hint: '+962 7X XXX XXXX',
             keyboardType: TextInputType.phone,
             textDirection: TextDirection.ltr,
             textInputAction: TextInputAction.done,
             autofillHints: const [AutofillHints.telephoneNumber],
             validator: (value) {
-              if (value == null || value.trim().isEmpty) return null;
+              if (value == null || value.trim().isEmpty) {
+                return isArabic
+                    ? 'يرجى إدخال رقم هاتفك الأردني'
+                    : 'Please enter your Jordan mobile number';
+              }
               if (!JordanPhone.isValid(value)) {
                 return isArabic
-                    ? 'أدخل رقم هاتف أردني صالح'
-                    : 'Enter a valid Jordan mobile number';
+                    ? 'أدخل رقم هاتف أردني صحيح (مثل 079 123 4567)'
+                    : 'Enter a valid Jordan number (e.g. 079 123 4567)';
               }
               return null;
             },

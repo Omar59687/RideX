@@ -2,8 +2,10 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:url_launcher/url_launcher.dart';
 import 'package:ridex/app/config/env_config.dart';
 import 'package:ridex/core/models/driver_trip_completion.dart';
 import 'package:ridex/core/models/location_point.dart';
@@ -254,6 +256,51 @@ class _CanonicalRiderTripScreenState
     }
   }
 
+  Future<void> _callPhone(String phone, {required bool isArabic}) async {
+    final uri = Uri(scheme: 'tel', path: phone);
+    try {
+      final launched = await launchUrl(uri);
+      if (!launched && mounted) {
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(
+            SnackBar(
+              content: Text(
+                isArabic
+                    ? 'تعذر فتح تطبيق الهاتف.'
+                    : 'Could not open the phone dialer.',
+              ),
+            ),
+          );
+      }
+    } on Object {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            content: Text(
+              isArabic
+                  ? 'تعذر فتح تطبيق الهاتف.'
+                  : 'Could not open the phone dialer.',
+            ),
+          ),
+        );
+    }
+  }
+
+  Future<void> _copyPhone(String phone, {required bool isArabic}) async {
+    await Clipboard.setData(ClipboardData(text: phone));
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(isArabic ? 'تم نسخ رقم الهاتف' : 'Phone copied'),
+        ),
+      );
+  }
+
   @override
   Widget build(BuildContext context) {
     final palette = HeritageHomePalette.of(context);
@@ -494,6 +541,9 @@ class _CanonicalRiderTripScreenState
 
     final driverName = trip.driver.displayName ??
         (isArabic ? 'السائق المعيّن' : 'Assigned driver');
+    final driverPhone = trip.driver.phone?.trim().isNotEmpty == true
+        ? trip.driver.phone!.trim()
+        : null;
     final driverRating = trip.driver.ratingAverage;
     final driverRatingCount = trip.driver.ratingCount;
     final vehicleParts = [
@@ -916,6 +966,99 @@ class _CanonicalRiderTripScreenState
                               ],
                             ),
 
+                            if (driverPhone != null) ...[
+                              const SizedBox(height: 12),
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 12,
+                                  vertical: 8,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: palette.surface,
+                                  borderRadius: BorderRadius.circular(12),
+                                  border: Border.all(color: palette.line),
+                                ),
+                                child: Row(
+                                  children: [
+                                    Icon(
+                                      Icons.phone_outlined,
+                                      size: 16,
+                                      color: palette.aqua,
+                                    ),
+                                    const SizedBox(width: 8),
+                                    Expanded(
+                                      child: Text(
+                                        driverPhone,
+                                        textDirection: TextDirection.ltr,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          fontSize: 13.5,
+                                          fontWeight: FontWeight.w700,
+                                          color: palette.ink,
+                                          fontFeatures: const [
+                                            FontFeature.tabularFigures(),
+                                          ],
+                                        ),
+                                      ),
+                                    ),
+                                    IconButton(
+                                      key: const ValueKey(
+                                        'canonical-trip-copy-driver-phone',
+                                      ),
+                                      visualDensity: VisualDensity.compact,
+                                      constraints:
+                                          const BoxConstraints.tightFor(
+                                        width: 32,
+                                        height: 32,
+                                      ),
+                                      padding: EdgeInsets.zero,
+                                      tooltip: isArabic
+                                          ? 'نسخ رقم الهاتف'
+                                          : 'Copy phone',
+                                      onPressed: () => unawaited(
+                                        _copyPhone(
+                                          driverPhone,
+                                          isArabic: isArabic,
+                                        ),
+                                      ),
+                                      icon: Icon(
+                                        Icons.copy_rounded,
+                                        size: 16,
+                                        color: palette.iris,
+                                      ),
+                                    ),
+                                    IconButton(
+                                      key: const ValueKey(
+                                        'canonical-trip-call-driver',
+                                      ),
+                                      visualDensity: VisualDensity.compact,
+                                      constraints:
+                                          const BoxConstraints.tightFor(
+                                        width: 32,
+                                        height: 32,
+                                      ),
+                                      padding: EdgeInsets.zero,
+                                      tooltip: isArabic
+                                          ? 'الاتصال بالسائق'
+                                          : 'Call driver',
+                                      onPressed: () => unawaited(
+                                        _callPhone(
+                                          driverPhone,
+                                          isArabic: isArabic,
+                                        ),
+                                      ),
+                                      icon: Icon(
+                                        Icons.call_rounded,
+                                        size: 17,
+                                        color: palette.aqua,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
+
                             const SizedBox(height: 16),
 
                             // Call & Message Iris buttons (.da-actions-pair)
@@ -925,10 +1068,17 @@ class _CanonicalRiderTripScreenState
                                   child: _CanonicalActionPill(
                                     icon: Icons.call_outlined,
                                     label: isArabic ? 'اتصال' : 'Call',
-                                    onPressed: () => showComingSoonDialog(
-                                      context,
-                                      feature: 'Calling your driver',
-                                    ),
+                                    onPressed: driverPhone != null
+                                        ? () => unawaited(
+                                              _callPhone(
+                                                driverPhone,
+                                                isArabic: isArabic,
+                                              ),
+                                            )
+                                        : () => showComingSoonDialog(
+                                              context,
+                                              feature: 'Calling your driver',
+                                            ),
                                   ),
                                 ),
                                 const SizedBox(width: 10),

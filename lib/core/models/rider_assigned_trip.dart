@@ -28,10 +28,12 @@ class RiderDriverSummary extends Equatable {
   RiderDriverSummary({
     required String driverId,
     String? displayName,
+    String? phone,
     this.ratingAverage,
     this.ratingCount,
   })  : driverId = _canonicalId(driverId, 'driverId'),
-        displayName = _optionalText(displayName, 'displayName', 200) {
+        displayName = _optionalText(displayName, 'displayName', 200),
+        phone = _optionalText(phone, 'phone', 40) {
     if (ratingAverage != null &&
         (!ratingAverage!.isFinite ||
             ratingAverage! < 0 ||
@@ -58,6 +60,7 @@ class RiderDriverSummary extends Equatable {
 
   final String driverId;
   final String? displayName;
+  final String? phone;
   final double? ratingAverage;
   final int? ratingCount;
 
@@ -65,6 +68,7 @@ class RiderDriverSummary extends Equatable {
   List<Object?> get props => [
         driverId,
         displayName,
+        phone,
         ratingAverage,
         ratingCount,
       ];

@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:url_launcher/url_launcher.dart';
 import 'package:ridex/app/config/env_config.dart';
 import 'package:ridex/app/theme/app_text_styles.dart';
 import 'package:ridex/core/models/driver_location.dart';
@@ -825,6 +826,11 @@ class _JourneyState extends ConsumerState<DriverTripJourneyScreen>
                                                 'Phone copied',
                                                 'تم نسخ رقم الهاتف',
                                               ),
+                                              callPhone: passengerPhone,
+                                              callTooltip: _t(
+                                                'Call passenger',
+                                                'الاتصال بالراكب',
+                                              ),
                                             )
                                           else if (passengerName == null &&
                                               passengerEmail != null)
@@ -1520,6 +1526,8 @@ class _JourneyState extends ConsumerState<DriverTripJourneyScreen>
     String value, {
     required String tooltip,
     required String copiedMessage,
+    String? callPhone,
+    String? callTooltip,
   }) =>
       Row(
         children: [
@@ -1545,8 +1553,53 @@ class _JourneyState extends ConsumerState<DriverTripJourneyScreen>
             onPressed: () => unawaited(_copyContact(value, copiedMessage)),
             icon: Icon(Icons.copy_rounded, size: 15, color: palette.iris),
           ),
+          if (callPhone != null)
+            IconButton(
+              key: const ValueKey('driver-journey-call-rider'),
+              visualDensity: VisualDensity.compact,
+              constraints: const BoxConstraints.tightFor(width: 28, height: 28),
+              padding: EdgeInsets.zero,
+              tooltip: callTooltip ?? _t('Call passenger', 'الاتصال بالراكب'),
+              onPressed: () => unawaited(_callContact(callPhone)),
+              icon: Icon(Icons.call_rounded, size: 16, color: palette.aqua),
+            ),
         ],
       );
+
+  Future<void> _callContact(String phone) async {
+    final uri = Uri(scheme: 'tel', path: phone);
+    try {
+      final launched = await launchUrl(uri);
+      if (!launched && mounted) {
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(
+            SnackBar(
+              content: Text(
+                _t(
+                  'Could not open the phone dialer.',
+                  'تعذر فتح تطبيق الهاتف.',
+                ),
+              ),
+            ),
+          );
+      }
+    } on Object {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            content: Text(
+              _t(
+                'Could not open the phone dialer.',
+                'تعذر فتح تطبيق الهاتف.',
+              ),
+            ),
+          ),
+        );
+    }
+  }
 
   Future<void> _copyContact(String value, String message) async {
     await Clipboard.setData(ClipboardData(text: value));

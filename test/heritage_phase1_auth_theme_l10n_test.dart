@@ -134,6 +134,7 @@ void main() {
       final step1Fields = find.byType(TextFormField);
       await tester.enterText(step1Fields.at(0), 'Zaid Mansour');
       await tester.enterText(step1Fields.at(1), 'zaid@example.com');
+      await tester.enterText(step1Fields.at(2), '0791234567');
       final continueBtn = find.widgetWithText(ElevatedButton, 'Continue');
       await tester.ensureVisible(continueBtn);
       await tester.tap(continueBtn);
@@ -147,6 +148,7 @@ void main() {
       expect(find.text('STEP 1 OF 2'), findsOneWidget);
       expect(find.text('Zaid Mansour'), findsOneWidget);
       expect(find.text('zaid@example.com'), findsOneWidget);
+      expect(find.text('0791234567'), findsOneWidget);
 
       // Advance again to Step 2
       await tester.tap(find.widgetWithText(ElevatedButton, 'Continue'));
@@ -172,11 +174,11 @@ void main() {
       expect(repo.signedUpName, 'Zaid Mansour');
       expect(repo.signedUpEmail, 'zaid@example.com');
       expect(repo.signedUpPassword, 'RideX2026!');
-      expect(repo.signedUpPhone, isNull);
+      expect(repo.signedUpPhone, '+962791234567');
     });
 
     testWidgets(
-        'validates optional Jordan phone on step 1 and submits normalized E.164',
+        'validates mandatory Jordan phone on step 1 and submits normalized E.164',
         (tester) async {
       final repo = _FakeAuthRepo();
       final prefs = InMemoryAppearancePreferences();
@@ -199,11 +201,26 @@ void main() {
       final step1Fields = find.byType(TextFormField);
       await tester.enterText(step1Fields.at(0), 'Zaid Mansour');
       await tester.enterText(step1Fields.at(1), 'zaid@example.com');
-      await tester.enterText(step1Fields.at(2), '0761234567');
       await tester.tap(find.widgetWithText(ElevatedButton, 'Continue'));
       await tester.pumpAndSettle();
 
-      expect(find.text('Enter a valid Jordan mobile number'), findsOneWidget);
+      expect(
+        find.text('Please enter your Jordan mobile number'),
+        findsOneWidget,
+      );
+      expect(find.text('STEP 1 OF 2'), findsOneWidget);
+
+      await tester.enterText(step1Fields.at(2), '0761234567');
+      final invalidContinueBtn =
+          find.widgetWithText(ElevatedButton, 'Continue');
+      await tester.ensureVisible(invalidContinueBtn);
+      await tester.tap(invalidContinueBtn);
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text('Enter a valid Jordan number (e.g. 079 123 4567)'),
+        findsOneWidget,
+      );
       expect(find.text('STEP 1 OF 2'), findsOneWidget);
 
       await tester.enterText(step1Fields.at(2), '0791234567');
@@ -266,6 +283,7 @@ void main() {
       final step1Fields = find.byType(TextFormField);
       await tester.enterText(step1Fields.at(0), 'Zaid Mansour');
       await tester.enterText(step1Fields.at(1), 'zaid@example.com');
+      await tester.enterText(step1Fields.at(2), '0791234567');
       await tester.tap(find.widgetWithText(ElevatedButton, 'Continue'));
       await tester.pumpAndSettle();
 

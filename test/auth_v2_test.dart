@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:ridex/app/theme/app_theme.dart';
 import 'package:ridex/core/mocks/mock_repositories.dart';
 import 'package:ridex/core/models/app_user.dart';
@@ -9,8 +10,6 @@ import 'package:ridex/features/auth/presentation/screens/sign_in_screen.dart';
 import 'package:ridex/features/auth/presentation/screens/sign_up_screen.dart';
 import 'package:ridex/features/auth/presentation/screens/verify_otp_screen.dart';
 import 'package:ridex/features/auth/presentation/widgets/jordan_phone_field.dart';
-
-import 'helpers/test_app.dart';
 
 void main() {
   test('Jordan phone formatting and validation are deterministic', () {
@@ -36,7 +35,7 @@ void main() {
     );
     await tester.pump();
 
-    expect(find.text('Email'), findsWidgets);
+    expect(find.text('Email address'), findsOneWidget);
     expect(find.text('Password'), findsOneWidget);
     final signIn = find.widgetWithText(ElevatedButton, 'Sign in');
     await tester.ensureVisible(signIn);
@@ -47,8 +46,7 @@ void main() {
     expect(repository.password, '123456');
   });
 
-  testWidgets('production configuration disables phone sign-in',
-      (tester) async {
+  testWidgets('sign-in shows email address and password only', (tester) async {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
@@ -62,14 +60,14 @@ void main() {
     );
     await tester.pump();
 
+    expect(find.text('Email address'), findsOneWidget);
+    expect(find.text('Password'), findsOneWidget);
+    expect(find.text('Phone'), findsNothing);
+    expect(find.text('Mobile number'), findsNothing);
     expect(
       find.textContaining('Phone sign-in is not available'),
-      findsOneWidget,
+      findsNothing,
     );
-    await tester.tap(find.text('Phone'));
-    await tester.pump();
-    expect(find.text('Mobile number'), findsNothing);
-    expect(find.text('Email'), findsWidgets);
   });
 
   testWidgets('public signup clearly creates a Rider account', (tester) async {
@@ -119,25 +117,37 @@ void main() {
     expect(button.onPressed, isNull);
   });
 
-  testWidgets('mock phone OTP signs in as rider with deterministic code',
+  testWidgets('mock phone OTP verifies directly with deterministic code',
       (tester) async {
-    await tester.pumpWidget(buildTestApp());
-    await tester.pump(const Duration(milliseconds: 950));
-    await tester.pumpAndSettle();
+    final router = GoRouter(
+      initialLocation: '/verify-otp',
+      routes: [
+        GoRoute(
+          path: '/verify-otp',
+          builder: (_, __) => const VerifyOtpScreen(
+            phone: '+962791234567',
+            backendConfigured: false,
+          ),
+        ),
+        GoRoute(
+          path: '/rider/home',
+          builder: (_, __) => const Scaffold(body: Text('Rider home route')),
+        ),
+      ],
+    );
+    addTearDown(router.dispose);
 
-    await tester.ensureVisible(find.text('Skip'));
-    await tester.tap(find.text('Skip'));
-    await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('Sign in'));
-    await tester.tap(find.text('Sign in'));
-    await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('Phone'));
-    await tester.tap(find.text('Phone'));
-    await tester.pumpAndSettle();
-
-    await tester.enterText(find.byType(TextFormField), '0791234567');
-    await tester.ensureVisible(find.text('Continue with phone'));
-    await tester.tap(find.text('Continue with phone'));
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          authRepositoryProvider.overrideWith((ref) => MockAuthRepository()),
+        ],
+        child: MaterialApp.router(
+          routerConfig: router,
+          theme: AppTheme.light(),
+        ),
+      ),
+    );
     await tester.pumpAndSettle();
 
     expect(find.text('Verify your number'), findsOneWidget);
@@ -147,7 +157,7 @@ void main() {
     await tester.tap(find.text('Verify and continue'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Good morning, Ahmed'), findsOneWidget);
+    expect(find.text('Rider home route'), findsOneWidget);
   });
 }
 

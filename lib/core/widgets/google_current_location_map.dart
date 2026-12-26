@@ -6,6 +6,8 @@ import 'package:ridex/core/models/location_point.dart';
 import 'package:ridex/core/services/diagnostics/app_error_reporter.dart';
 import 'package:ridex/core/services/maps/ride_map_service.dart';
 
+const Color _kGoogleLocationBlue = Color(0xFF1A73E8);
+
 class GoogleCurrentLocationMap extends StatefulWidget {
   const GoogleCurrentLocationMap({
     super.key,
@@ -52,17 +54,21 @@ class _GoogleCurrentLocationMapState extends State<GoogleCurrentLocationMap> {
         zoom: point == null ? 1 : 16,
       ),
       mapType: MapType.normal,
-      markers: point == null
+      markers: const {},
+      circles: point == null
           ? const {}
           : {
-              Marker(
-                markerId: const MarkerId('current-location'),
-                position: target,
-                infoWindow: const InfoWindow(title: 'Current location'),
+              Circle(
+                circleId: const CircleId('current-location-halo'),
+                center: target,
+                radius: 28,
+                fillColor: _kGoogleLocationBlue.withValues(alpha: 0.12),
+                strokeColor: _kGoogleLocationBlue.withValues(alpha: 0.30),
+                strokeWidth: 1,
               ),
             },
       myLocationButtonEnabled: false,
-      myLocationEnabled: false,
+      myLocationEnabled: point != null,
       compassEnabled: false,
       mapToolbarEnabled: false,
       zoomControlsEnabled: false,

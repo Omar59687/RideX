@@ -166,6 +166,7 @@ final class SupabaseRiderTripTrackingRepository
     }
 
     String? driverDisplayName;
+    String? driverPhone;
     double? driverRatingAverage;
     int? driverRatingCount;
     try {
@@ -188,6 +189,13 @@ final class SupabaseRiderTripTrackingRepository
               trimmed.length <= 200 &&
               !isCanonicalTripId(trimmed)) {
             driverDisplayName = trimmed;
+          }
+        }
+        final rawPhone = record['driver_phone'];
+        if (rawPhone is String) {
+          final trimmed = rawPhone.trim();
+          if (trimmed.isNotEmpty && trimmed.length <= 40) {
+            driverPhone = trimmed;
           }
         }
         final rawAverage = record['rating_average'];
@@ -234,6 +242,7 @@ final class SupabaseRiderTripTrackingRepository
         driver: RiderDriverSummary(
           driverId: canonicalDriverId,
           displayName: driverDisplayName,
+          phone: driverPhone,
           ratingAverage: driverRatingAverage,
           ratingCount: driverRatingCount,
         ),

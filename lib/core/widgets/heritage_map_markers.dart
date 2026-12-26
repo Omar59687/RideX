@@ -54,6 +54,30 @@ class HeritageMapMarkers {
   const HeritageMapMarkers._();
 
   static final Map<(int, bool), HeritageMapMarkerBundle> _cache = {};
+  static final Map<int, BitmapDescriptor> _blueDotCache = {};
+
+  /// Loads and caches a DPR-aware Google-Maps-style current-location blue dot
+  /// (`#1A73E8` fill, crisp white ring, soft 20% halo, subtle upward directional
+  /// heading beam/cone) anchored at `(0.5, 0.5)`.
+  ///
+  /// Falls back to an azure marker descriptor if bitmap encoding fails (for
+  /// example, in headless widget tests).
+  static Future<BitmapDescriptor> currentLocationBlueDot(
+    double devicePixelRatio,
+  ) async {
+    final effectiveDpr = devicePixelRatio.clamp(2.0, 4.0);
+    final cacheKey = effectiveDpr.round();
+    final existing = _blueDotCache[cacheKey];
+    if (existing != null) return existing;
+
+    try {
+      final descriptor = await _renderBlueDotWithHeading(dpr: effectiveDpr);
+      _blueDotCache[cacheKey] = descriptor;
+      return descriptor;
+    } on Object {
+      return BitmapDescriptor.defaultMarkerWithHue(BitmapDescriptor.hueAzure);
+    }
+  }
 
   /// Returns a previously cached marker bundle synchronously if available.
   static HeritageMapMarkerBundle? cached(
@@ -533,6 +557,100 @@ class HeritageMapMarkers {
       dpr: dpr,
       logicalW: logicalW,
       logicalH: logicalH,
+    );
+  }
+
+  /// Renders a 48x48 logical Google-Maps-style blue location dot with a soft
+  /// directional heading beam/cone pointing upward (north / -Y), anchored at
+  /// `(0.5, 0.5)`.
+  static Future<BitmapDescriptor> _renderBlueDotWithHeading({
+    required double dpr,
+  }) async {
+    const logicalSize = 48.0;
+    const blue = Color(0xFF1A73E8);
+    final physSize = (logicalSize * dpr).round();
+
+    final recorder = ui.PictureRecorder();
+    final canvas = Canvas(
+      recorder,
+      Rect.fromLTWH(0, 0, physSize.toDouble(), physSize.toDouble()),
+    );
+    canvas.scale(dpr, dpr);
+
+    const center = Offset(logicalSize / 2, logicalSize / 2);
+
+    // Subtle soft directional heading beam/cone pointing upward (north / -Y).
+    const coneRadius = 21.0;
+    const coneStartAngle = -math.pi / 2 - (32 * math.pi / 180);
+    const coneSweepAngle = 64 * math.pi / 180;
+    final conePath = Path()
+      ..moveTo(center.dx, center.dy)
+      ..arcTo(
+        Rect.fromCircle(center: center, radius: coneRadius),
+        coneStartAngle,
+        coneSweepAngle,
+        false,
+      )
+      ..close();
+    canvas.drawPath(
+      conePath,
+      Paint()
+        ..isAntiAlias = true
+        ..shader = ui.Gradient.radial(
+          center,
+          coneRadius,
+          [
+            blue.withValues(alpha: 0.36),
+            blue.withValues(alpha: 0.14),
+            blue.withValues(alpha: 0.0),
+          ],
+          const [0.0, 0.58, 1.0],
+        ),
+    );
+
+    // Soft translucent 20% blue accuracy halo around the dot.
+    canvas.drawCircle(
+      center,
+      11.5,
+      Paint()
+        ..isAntiAlias = true
+        ..color = blue.withValues(alpha: 0.20),
+    );
+
+    // Subtle contact shadow under the white ring.
+    canvas.drawCircle(
+      Offset(center.dx, center.dy + 0.7),
+      8.6,
+      Paint()
+        ..isAntiAlias = true
+        ..color = const Color(0xFF000000).withValues(alpha: 0.16),
+    );
+
+    // Crisp white outer ring.
+    canvas.drawCircle(
+      center,
+      8.2,
+      Paint()
+        ..isAntiAlias = true
+        ..color = Colors.white,
+    );
+
+    // Google Maps blue core dot.
+    canvas.drawCircle(
+      center,
+      6.0,
+      Paint()
+        ..isAntiAlias = true
+        ..color = blue,
+    );
+
+    return _encodeToBitmapDescriptor(
+      recorder: recorder,
+      physW: physSize,
+      physH: physSize,
+      dpr: dpr,
+      logicalW: logicalSize,
+      logicalH: logicalSize,
     );
   }
 
