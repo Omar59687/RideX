@@ -821,6 +821,16 @@ class _VehicleTypeSelectionScreenState
     );
   }
 
+  String _localizedVehicleName(VehicleType vehicle, bool isArabic) {
+    if (!isArabic) return vehicle.name;
+    return switch (vehicle.id) {
+      'economy' => 'اقتصادي',
+      'standard' => 'مريح',
+      'premium' => 'بريميوم',
+      _ => vehicle.name,
+    };
+  }
+
   String _confirmLabel({
     required VehicleType? vehicle,
     required bool isArabic,
@@ -828,7 +838,8 @@ class _VehicleTypeSelectionScreenState
     if (vehicle == null) {
       return isArabic ? 'اختر فئة المركبة' : 'Choose a ride';
     }
-    return isArabic ? 'تأكيد ${vehicle.name}' : 'Confirm ${vehicle.name}';
+    final name = _localizedVehicleName(vehicle, isArabic);
+    return isArabic ? 'تأكيد $name' : 'Confirm $name';
   }
 
   String _liveConfirmLabel({
@@ -853,9 +864,10 @@ class _VehicleTypeSelectionScreenState
       return isArabic ? 'اختر فئة المركبة' : 'Choose a ride';
     }
     final formatted = estimatedFare.toStringAsFixed(2);
+    final name = _localizedVehicleName(vehicle, isArabic);
     return isArabic
-        ? 'طلب ${vehicle.name} · $formatted د.أ'
-        : 'Request ${vehicle.name} · JOD $formatted';
+        ? 'طلب $name · $formatted د.أ'
+        : 'Request $name · JOD $formatted';
   }
 }
 
@@ -1147,6 +1159,7 @@ class _HeritagePaymentSelector extends StatelessWidget {
                 title: isArabic ? 'نقداً' : 'Cash',
                 subtitle: isArabic ? 'الدفع للسائق' : 'Pay driver',
                 selected: selected == PaymentMethod.cash,
+                isArabic: isArabic,
                 palette: palette,
                 onTap: () => onSelected(PaymentMethod.cash),
               ),
@@ -1157,8 +1170,9 @@ class _HeritagePaymentSelector extends StatelessWidget {
                 semanticsKey: const ValueKey('card-payment-option'),
                 icon: Icons.credit_card_outlined,
                 title: isArabic ? 'بطاقة' : 'Card',
-                subtitle: isArabic ? 'غير متاح للدفع' : 'Unavailable',
+                subtitle: isArabic ? 'غير متاح حالياً' : 'Unavailable',
                 selected: selected == PaymentMethod.card,
+                isArabic: isArabic,
                 palette: palette,
                 onTap: () => onSelected(PaymentMethod.card),
               ),
@@ -1169,8 +1183,8 @@ class _HeritagePaymentSelector extends StatelessWidget {
           const SizedBox(height: 6),
           Text(
             isArabic
-                ? 'معالجة الدفع بالبطاقة غير متاحة حالياً في هذا الإصدار. الدفع النقدي فقط هو المدعوم.'
-                : 'Real card payment processing is not available in this build. Selecting Card records a booking payment method only and does not charge a card.',
+                ? 'الدفع بالبطاقة غير متاح حالياً. الدفع النقدي مدعوم.'
+                : 'Real card payment processing is not available yet. Cash is supported.',
             style: TextStyle(
               fontSize: 11.5,
               height: 1.35,
@@ -1190,6 +1204,7 @@ class _HeritagePaymentPill extends StatelessWidget {
     required this.title,
     required this.subtitle,
     required this.selected,
+    required this.isArabic,
     required this.palette,
     required this.onTap,
   });
@@ -1199,6 +1214,7 @@ class _HeritagePaymentPill extends StatelessWidget {
   final String title;
   final String subtitle;
   final bool selected;
+  final bool isArabic;
   final HeritageHomePalette palette;
   final VoidCallback onTap;
 
@@ -1208,9 +1224,11 @@ class _HeritagePaymentPill extends StatelessWidget {
       key: semanticsKey,
       button: true,
       selected: selected,
-      label: selected
-          ? '$title, selected payment method'
-          : '$title, payment method',
+      label: isArabic
+          ? (selected ? '$title، طريقة الدفع المختارة' : '$title، طريقة دفع')
+          : (selected
+              ? '$title, selected payment method'
+              : '$title, payment method'),
       child: Material(
         color: selected ? palette.soft : palette.surface,
         borderRadius: BorderRadius.circular(13),
@@ -1383,15 +1401,12 @@ class _HeritageConfirmCta extends StatelessWidget {
       height: 52,
       child: DecoratedBox(
         decoration: BoxDecoration(
-          color: active
-              ? HeritageHomePalette.light.iris
-              : palette.line.withValues(alpha: 0.7),
+          color: active ? palette.iris : palette.line.withValues(alpha: 0.7),
           borderRadius: BorderRadius.circular(999),
           boxShadow: active
               ? [
                   BoxShadow(
-                    color:
-                        HeritageHomePalette.light.iris.withValues(alpha: 0.28),
+                    color: palette.iris.withValues(alpha: 0.28),
                     blurRadius: 20,
                     offset: const Offset(0, 8),
                   ),

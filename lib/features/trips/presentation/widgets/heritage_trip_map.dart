@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:ridex/app/theme/app_text_styles.dart';
 import 'package:ridex/core/models/location_point.dart';
 import 'package:ridex/features/rider_home/presentation/widgets/heritage_home_tokens.dart';
 
@@ -528,7 +529,7 @@ class _HeritageTripMapPainter extends CustomPainter {
           canvas,
           projector.project(pickupPoint!),
           palette.coral,
-          haloColor: palette.iris,
+          haloColor: palette.coral,
         );
       }
 
@@ -539,6 +540,7 @@ class _HeritageTripMapPainter extends CustomPainter {
           projector.project(destinationPoint!),
           palette.aqua,
           haloColor: palette.aqua,
+          isDestination: true,
         );
       }
 
@@ -561,6 +563,10 @@ class _HeritageTripMapPainter extends CustomPainter {
           text: TextSpan(
             text: '$badgeNumber',
             style: TextStyle(
+              fontFamily: isArabic
+                  ? AppTextStyles.arabicFontFamily
+                  : AppTextStyles.fontFamily,
+              fontFamilyFallback: AppTextStyles.fontFamilyFallback,
               color: palette.iris,
               fontSize: 11.5,
               fontWeight: FontWeight.w800,
@@ -612,13 +618,14 @@ class _HeritageTripMapPainter extends CustomPainter {
   }
 
   void _drawBlueGpsDot(Canvas canvas, Offset pt) {
+    const googleBlue = Color(0xFF1A73E8);
     canvas.drawCircle(
       pt,
       16,
-      Paint()..color = const Color(0xFF2563EB).withValues(alpha: 0.22),
+      Paint()..color = googleBlue.withValues(alpha: 0.22),
     );
     canvas.drawCircle(pt, 7.2, Paint()..color = Colors.white);
-    canvas.drawCircle(pt, 5.2, Paint()..color = const Color(0xFF2563EB));
+    canvas.drawCircle(pt, 5.2, Paint()..color = googleBlue);
   }
 
   /// Exact top-down car illustration from `renderArrivalMapSvg()` lines 3258-3263.
@@ -668,6 +675,7 @@ class _HeritageTripMapPainter extends CustomPainter {
     Offset tip,
     Color color, {
     required Color haloColor,
+    bool isDestination = false,
   }) {
     canvas.drawCircle(
       tip,
@@ -714,11 +722,23 @@ class _HeritageTripMapPainter extends CustomPainter {
         ..style = PaintingStyle.stroke
         ..strokeWidth = 2.4,
     );
-    canvas.drawCircle(
-      Offset(tip.dx, tip.dy - 29),
-      5.0,
-      Paint()..color = Colors.white,
-    );
+    final corePaint = Paint()..color = Colors.white;
+    final coreCenter = Offset(tip.dx, tip.dy - 29);
+    if (isDestination) {
+      canvas.save();
+      canvas.translate(coreCenter.dx, coreCenter.dy);
+      canvas.rotate(math.pi / 4);
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(
+          const Rect.fromLTWH(-4.6, -4.6, 9.2, 9.2),
+          const Radius.circular(2.0),
+        ),
+        corePaint,
+      );
+      canvas.restore();
+    } else {
+      canvas.drawCircle(coreCenter, 5.0, corePaint);
+    }
   }
 
   void _drawLabel(
@@ -735,6 +755,10 @@ class _HeritageTripMapPainter extends CustomPainter {
       text: TextSpan(
         text: text,
         style: TextStyle(
+          fontFamily: isArabic
+              ? AppTextStyles.arabicFontFamily
+              : AppTextStyles.fontFamily,
+          fontFamilyFallback: AppTextStyles.fontFamilyFallback,
           color: color,
           fontSize: fontSize,
           fontWeight: weight,

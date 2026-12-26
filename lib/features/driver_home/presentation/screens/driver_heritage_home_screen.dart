@@ -60,7 +60,13 @@ class _DriverHeritageHomeState extends ConsumerState<DriverHeritageHomeScreen>
         state == AppLifecycleState.resumed ||
         state == AppLifecycleState.inactive;
     _clock = Timer.periodic(const Duration(seconds: 1), (_) {
-      if (_foreground) setState(() {});
+      if (!_foreground || !mounted) return;
+      final runtime = ref.read(driverHomeRuntimeProvider(true));
+      final view = runtime?.presentation.view;
+      final offerActive = view?.offer != null &&
+          (view?.phase == CanonicalDriverPresentationPhase.offer ||
+              view?.phase == CanonicalDriverPresentationPhase.pending);
+      if (offerActive) setState(() {});
     });
   }
 
@@ -370,23 +376,43 @@ class _DriverHeritageHomeState extends ConsumerState<DriverHeritageHomeScreen>
                   ),
                   boxShadow: palette.controlShadow,
                 ),
-                child: SingleChildScrollView(
-                  padding: EdgeInsets.fromLTRB(
-                    20,
-                    showingOffer ? 6 : 10,
-                    20,
-                    showingOffer ? 18 : 14,
-                  ),
-                  child: showingOffer
-                      ? _offerSheet(
+                child: showingOffer
+                    ? Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Flexible(
+                            child: SingleChildScrollView(
+                              padding: const EdgeInsets.fromLTRB(20, 6, 20, 10),
+                              child: _offerSheetBody(
+                                palette,
+                                runtime!,
+                                view!,
+                                details,
+                                seconds,
+                              ),
+                            ),
+                          ),
+                          _offerSheetFooter(
+                            palette,
+                            runtime,
+                            view,
+                            details,
+                            countdownProgress,
+                            seconds,
+                          ),
+                        ],
+                      )
+                    : SingleChildScrollView(
+                        padding: const EdgeInsets.fromLTRB(20, 10, 20, 14),
+                        child: _homeSheet(
                           palette,
-                          runtime!,
-                          view!,
-                          details,
-                          countdownProgress,
-                        )
-                      : _homeSheet(palette, runtime, view, availability, fresh),
-                ),
+                          runtime,
+                          view,
+                          availability,
+                          fresh,
+                        ),
+                      ),
               ),
             ),
           ],
@@ -722,8 +748,8 @@ class _DriverHeritageHomeState extends ConsumerState<DriverHeritageHomeScreen>
         if (runtime == null)
           _muted(
               palette,
-              _t('Connect an approved Driver environment to receive requests.',
-                  'اتصل ببيئة سائق معتمدة لاستقبال الطلبات.')),
+              _t('Driver services aren’t available right now.',
+                  'خدمات السائق غير متاحة حالياً.')),
         if (runtime != null && state == null && runtime.loading)
           const Center(child: CircularProgressIndicator()),
         if (view?.trip != null || state == DriverAvailabilityState.onTrip)
@@ -769,8 +795,8 @@ class _DriverHeritageHomeState extends ConsumerState<DriverHeritageHomeScreen>
             busy
                 ? _t('Checking…', 'جارٍ التحقق…')
                 : online
-                    ? _t('Go offline', 'عدم الاتصال')
-                    : _t('Go online', 'الاتصال'),
+                    ? _t('Go offline', 'إيقاف الاستقبال')
+                    : _t('Go online', 'ابدأ الاستقبال'),
             busy || status == CanonicalDriverPresentationPhase.unknown
                 ? null
                 : () => unawaited(online
@@ -798,15 +824,15 @@ class _DriverHeritageHomeState extends ConsumerState<DriverHeritageHomeScreen>
     );
   }
 
-  Widget _offerSheet(
+  Widget _offerSheetBody(
     HeritageHomePalette palette,
     DriverHomeRuntime runtime,
     CanonicalDriverPresentationView view,
     DriverOfferDetails? details,
-    double? countdownProgress,
+    int seconds,
   ) {
-    final actions = view.canDecide && details != null;
     final ar = Localizations.localeOf(context).languageCode == 'ar';
+    final urgent = seconds <= 5;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -830,13 +856,18 @@ class _DriverHeritageHomeState extends ConsumerState<DriverHeritageHomeScreen>
                     Text(
                       '${(details.fareFils / 1000).toStringAsFixed(details.fareFils % 10 == 0 ? 2 : 3)} ${ar ? 'د.أ' : 'JOD'}',
                       style: TextStyle(
-                          color: palette.ink,
-                          fontSize: 28,
-                          fontWeight: FontWeight.w800),
+                        color: palette.ink,
+                        fontSize: 28,
+                        fontWeight: FontWeight.w800,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
                     ),
                   ],
                 ),
               ),
+              _countdownPill(palette, _t('${seconds}s', '$seconds ث'),
+                  urgent: urgent),
+              const SizedBox(width: 8),
               _cashChip(palette, _t('Cash ride', 'رحلة نقدية')),
             ],
           ),
@@ -845,7 +876,6 @@ class _DriverHeritageHomeState extends ConsumerState<DriverHeritageHomeScreen>
               palette, palette.coral, _t('Pickup', 'الانطلاق'), details.pickup),
           _place(palette, palette.aqua, _t('Destination', 'الوجهة'),
               details.destination),
-          Divider(color: palette.line, height: 20),
         ],
         if (details == null)
           _muted(
@@ -861,49 +891,109 @@ class _DriverHeritageHomeState extends ConsumerState<DriverHeritageHomeScreen>
             child:
                 Text(_t('Retry ride details', 'إعادة محاولة تحميل التفاصيل')),
           ),
-        if (!_collapsed && countdownProgress != null) ...[
-          const SizedBox(height: 4),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(999),
-            child: LinearProgressIndicator(
-              value: countdownProgress,
-              minHeight: 4,
-              backgroundColor: palette.line,
-              color: palette.iris,
-              semanticsLabel: _t(
-                'Request time remaining',
-                'الوقت المتبقي للطلب',
-              ),
-            ),
-          ),
-          const SizedBox(height: 10),
-        ],
-        const SizedBox(height: 8),
-        _primary(
-          palette,
-          view.phase == CanonicalDriverPresentationPhase.pending || _deciding
-              ? _t('Checking decision…', 'جارٍ التحقق من القرار…')
-              : _t('Accept ride', 'قبول الرحلة'),
-          actions && !_deciding
-              ? () => unawaited(_decide(runtime, CanonicalOfferDecision.accept))
-              : null,
-          loading: view.phase == CanonicalDriverPresentationPhase.pending ||
-              _deciding,
-        ),
-        TextButton(
-          onPressed: view.canDecide && !_deciding
-              ? () =>
-                  unawaited(_decide(runtime, CanonicalOfferDecision.decline))
-              : null,
-          style: TextButton.styleFrom(
-            foregroundColor: palette.secondary,
-            minimumSize: const Size.fromHeight(44),
-          ),
-          child: Text(_t('Decline', 'رفض')),
-        ),
       ],
     );
   }
+
+  Widget _offerSheetFooter(
+    HeritageHomePalette palette,
+    DriverHomeRuntime runtime,
+    CanonicalDriverPresentationView view,
+    DriverOfferDetails? details,
+    double? countdownProgress,
+    int seconds,
+  ) {
+    final actions = view.canDecide && details != null;
+    final urgent = seconds <= 5;
+    return Container(
+      padding: const EdgeInsets.fromLTRB(20, 10, 20, 18),
+      decoration: BoxDecoration(
+        color: palette.bg,
+        border: Border(top: BorderSide(color: palette.line)),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (countdownProgress != null) ...[
+            ClipRRect(
+              borderRadius: BorderRadius.circular(999),
+              child: LinearProgressIndicator(
+                value: countdownProgress,
+                minHeight: 6,
+                backgroundColor: palette.line,
+                color: urgent ? palette.coral : palette.iris,
+                semanticsLabel: _t(
+                  'Request time remaining',
+                  'الوقت المتبقي للطلب',
+                ),
+              ),
+            ),
+            const SizedBox(height: 12),
+          ],
+          _primary(
+            palette,
+            view.phase == CanonicalDriverPresentationPhase.pending || _deciding
+                ? _t('Checking decision…', 'جارٍ التحقق من القرار…')
+                : _t('Accept ride', 'قبول الرحلة'),
+            actions && !_deciding
+                ? () =>
+                    unawaited(_decide(runtime, CanonicalOfferDecision.accept))
+                : null,
+            loading: view.phase == CanonicalDriverPresentationPhase.pending ||
+                _deciding,
+          ),
+          const SizedBox(height: 10),
+          TextButton(
+            onPressed: view.canDecide && !_deciding
+                ? () =>
+                    unawaited(_decide(runtime, CanonicalOfferDecision.decline))
+                : null,
+            style: TextButton.styleFrom(
+              foregroundColor: palette.secondary,
+              backgroundColor: palette.surface,
+              side: BorderSide(color: palette.line),
+              minimumSize: const Size.fromHeight(46),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(15),
+              ),
+            ),
+            child: Text(
+              _t('Decline', 'رفض'),
+              style: const TextStyle(fontWeight: FontWeight.w700),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _countdownPill(
+    HeritageHomePalette palette,
+    String label, {
+    required bool urgent,
+  }) =>
+      Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+        decoration: BoxDecoration(
+          color: urgent ? palette.coral.withValues(alpha: 0.16) : palette.soft,
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(
+            color: urgent
+                ? palette.coral.withValues(alpha: 0.45)
+                : palette.iris.withValues(alpha: 0.25),
+          ),
+        ),
+        child: Text(
+          label,
+          style: TextStyle(
+            color: urgent ? palette.coral : palette.iris,
+            fontWeight: FontWeight.w800,
+            fontSize: 13,
+            fontFeatures: const [FontFeature.tabularFigures()],
+          ),
+        ),
+      );
 
   Widget _place(HeritageHomePalette palette, Color color, String title,
           String value) =>
@@ -911,8 +1001,12 @@ class _DriverHeritageHomeState extends ConsumerState<DriverHeritageHomeScreen>
         contentPadding: EdgeInsets.zero,
         leading: Icon(Icons.circle, size: 10, color: color),
         title: _muted(palette, title),
-        subtitle: Text(value,
-            style: TextStyle(color: palette.ink, fontWeight: FontWeight.w800)),
+        subtitle: Text(
+          value,
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(color: palette.ink, fontWeight: FontWeight.w800),
+        ),
       );
 
   Widget _chip(HeritageHomePalette palette, String label) => Container(
@@ -969,7 +1063,10 @@ class _DriverHeritageHomeState extends ConsumerState<DriverHeritageHomeScreen>
                 children: [
                   const SizedBox.square(
                     dimension: 18,
-                    child: CircularProgressIndicator(strokeWidth: 2),
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: Colors.white,
+                    ),
                   ),
                   const SizedBox(width: 10),
                   Flexible(child: Text(label, textAlign: TextAlign.center)),

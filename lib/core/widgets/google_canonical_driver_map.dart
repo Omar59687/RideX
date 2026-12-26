@@ -217,6 +217,7 @@ class _GoogleCanonicalDriverMapState extends State<GoogleCanonicalDriverMap> {
   @override
   Widget build(BuildContext context) {
     final isFresh = _fresh;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     final palette = HeritageHomePalette.of(context);
     if (!isFresh) {
       return ColoredBox(
@@ -322,6 +323,7 @@ class _GoogleCanonicalDriverMapState extends State<GoogleCanonicalDriverMap> {
           'canonical-driver-map-${widget.location.tripId}-${widget.location.driverId}',
         ),
         initialCameraPosition: CameraPosition(target: target, zoom: 15),
+        style: isDark ? kHeritageMidnightMapStyle : null,
         padding: widget.mapPadding,
         gestureRecognizers: <Factory<OneSequenceGestureRecognizer>>{
           Factory<OneSequenceGestureRecognizer>(EagerGestureRecognizer.new),

@@ -170,11 +170,28 @@ class _DriverCompletionStatusScreenState
         ),
       ),
       body: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
-          child: verifiedCompletion
-              ? _verifiedCompletionBody(context, controller, event, palette)
-              : _unverifiedBody(context, controller, palette),
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            return SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  minHeight:
+                      (constraints.maxHeight - 32).clamp(0.0, double.infinity),
+                ),
+                child: IntrinsicHeight(
+                  child: verifiedCompletion
+                      ? _verifiedCompletionBody(
+                          context,
+                          controller,
+                          event,
+                          palette,
+                        )
+                      : _unverifiedBody(context, controller, palette),
+                ),
+              ),
+            );
+          },
         ),
       ),
     );

@@ -69,6 +69,8 @@ class _CanonicalRideSearchingScreenState
   late final AnimationController _pulseController;
   Timer? _assignmentPoll;
   Timer? _pollCutoff;
+  Timer? _elapsedTimer;
+  int _elapsedSeconds = 0;
   Duration _pollElapsed = Duration.zero;
   bool _skipNextAssignmentPoll = false;
   bool _foreground = true;
@@ -108,6 +110,32 @@ class _CanonicalRideSearchingScreenState
     _createController();
     WidgetsBinding.instance.addObserver(this);
     _startAssignmentPolling();
+    _startElapsedTimer();
+  }
+
+  void _startElapsedTimer() {
+    _elapsedTimer?.cancel();
+    _elapsedTimer = null;
+    if (_isAutomatedWidgetTest) return;
+    _elapsedTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
+      if (!mounted) {
+        timer.cancel();
+        return;
+      }
+      final phase = _controller.state.phase;
+      final isActive = phase == RiderSearchPhase.searching ||
+          phase == RiderSearchPhase.waiting ||
+          phase == RiderSearchPhase.loading;
+      if (isActive && _foreground) {
+        setState(() => _elapsedSeconds++);
+      }
+    });
+  }
+
+  String _formatElapsed(int seconds) {
+    final m = seconds ~/ 60;
+    final s = (seconds % 60).toString().padLeft(2, '0');
+    return '$m:$s';
   }
 
   void _startAssignmentPolling() {
@@ -152,7 +180,9 @@ class _CanonicalRideSearchingScreenState
   }
 
   void _handleManualRetry({required bool retryMatching}) {
+    setState(() => _elapsedSeconds = 0);
     _startAssignmentPolling();
+    _startElapsedTimer();
     if (retryMatching) {
       unawaited(_controller.retryMatching());
     } else {
@@ -229,6 +259,7 @@ class _CanonicalRideSearchingScreenState
     _pulseController.dispose();
     _assignmentPoll?.cancel();
     _pollCutoff?.cancel();
+    _elapsedTimer?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     _dismissCancellationDialog();
     _controller.dispose();
@@ -376,7 +407,10 @@ class _CanonicalRideSearchingScreenState
                       state.assignment == RiderAssignmentVerification.verified,
                   fallback: rawMessage,
                 );
-          final cancellationCopy = _cancellationCopy(state);
+          final cancellationCopy = _cancellationCopy(
+            state,
+            isArabic: isArabic,
+          );
           final currentSession = ref.read(sessionControllerProvider);
           final riderId = _eligibleRiderId(currentSession);
           final booking = state.booking;
@@ -449,6 +483,23 @@ class _CanonicalRideSearchingScreenState
                           ),
                         ),
                       ),
+                      if (isSearching &&
+                          !isConnectionIssue &&
+                          !_isAutomatedWidgetTest) ...[
+                        const SizedBox(width: 8),
+                        Text(
+                          _formatElapsed(_elapsedSeconds),
+                          key: const ValueKey('canonical-search-elapsed'),
+                          style: TextStyle(
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w600,
+                            color: palette.secondary,
+                            fontFeatures: const [
+                              FontFeature.tabularFigures(),
+                            ],
+                          ),
+                        ),
+                      ],
                     ],
                   ),
                 ),
@@ -928,9 +979,7 @@ class _CanonicalRideSearchingScreenState
               key: const ValueKey('canonical-search-home'),
               onPressed: () => context.go('/rider/home'),
               style: OutlinedButton.styleFrom(
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(14),
-                ),
+                shape: const StadiumBorder(),
                 side: BorderSide(color: palette.line, width: 1.5),
                 foregroundColor: palette.ink,
                 textStyle: const TextStyle(
@@ -977,9 +1026,7 @@ class _CanonicalRideSearchingScreenState
           foregroundColor: Colors.white,
           disabledForegroundColor: palette.secondary,
           elevation: 0,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(14),
-          ),
+          shape: const StadiumBorder(),
           textStyle: const TextStyle(
             fontSize: 15,
             fontWeight: FontWeight.w700,
@@ -1003,9 +1050,7 @@ class _CanonicalRideSearchingScreenState
         key: key,
         onPressed: onPressed,
         style: OutlinedButton.styleFrom(
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(14),
-          ),
+          shape: const StadiumBorder(),
           side: BorderSide(color: palette.coral, width: 1.5),
           foregroundColor: palette.coral,
           textStyle: const TextStyle(
@@ -1030,9 +1075,7 @@ class _CanonicalRideSearchingScreenState
         outlinedButtonTheme: OutlinedButtonThemeData(
           style: OutlinedButton.styleFrom(
             minimumSize: const Size(double.infinity, 50),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(14),
-            ),
+            shape: const StadiumBorder(),
             side: BorderSide(
               color: palette.coral,
               width: 1.5,
@@ -1210,46 +1253,89 @@ String _assignmentLabel(RiderSearchViewState state) {
   };
 }
 
-(String, String)? _cancellationCopy(RiderSearchViewState state) {
+(String, String)? _cancellationCopy(
+  RiderSearchViewState state, {
+  required bool isArabic,
+}) {
   return switch (state.cancellation) {
     RiderCancellationPhase.idle => null,
-    RiderCancellationPhase.cancelling => (
-        'Cancelling booking',
-        'Waiting for the booking service to confirm the cancellation.',
-      ),
-    RiderCancellationPhase.uncertain => (
-        'Cancellation outcome unknown',
-        'The request may or may not have been received. A new cancellation is '
-            'not sent automatically. Check this same booking for an '
-            'authoritative status.',
-      ),
+    RiderCancellationPhase.cancelling => isArabic
+        ? (
+            'جارٍ إلغاء الطلب',
+            'بانتظار تأكيد الإلغاء من خدمة الحجز.',
+          )
+        : (
+            'Cancelling booking',
+            'Waiting for the booking service to confirm the cancellation.',
+          ),
+    RiderCancellationPhase.uncertain => isArabic
+        ? (
+            'حالة الإلغاء غير مؤكدة',
+            'قد يكون طلب الإلغاء وصل أو لم يصل. لم يتم إرسال طلب جديد تلقائياً. تحقق من حالة نفس الطلب.',
+          )
+        : (
+            'Cancellation outcome unknown',
+            'The request may or may not have been received. A new cancellation is '
+                'not sent automatically. Check this same booking for an '
+                'authoritative status.',
+          ),
     RiderCancellationPhase.rejected => switch (state.rejection) {
-        RiderCancellationRejection.staleVersion => (
-            'Cancellation not sent',
-            'The booking changed before the cancellation was accepted. Check '
-                'the same booking, then try again if it is still cancellable.',
-          ),
-        RiderCancellationRejection.notCancellable => (
-            'Cancellation no longer available',
-            'The booking has already moved on. Check its current status.',
-          ),
-        RiderCancellationRejection.notFound => (
-            'Booking not found for this Rider',
-            'No cancellation was confirmed. Check the same booking.',
-          ),
-        RiderCancellationRejection.reasonInvalid => (
-            'Cancellation reason rejected',
-            'Choose a reason between 1 and 100 characters.',
-          ),
-        RiderCancellationRejection.blockedOrDenied => (
-            'Cancellation not allowed',
-            'This account or booking cannot be cancelled right now.',
-          ),
-        RiderCancellationRejection.backend || null => (
-            'Cancellation failed',
-            'The booking service did not confirm the cancellation. Check the '
-                'same booking.',
-          ),
+        RiderCancellationRejection.staleVersion => isArabic
+            ? (
+                'لم يتم إرسال الإلغاء',
+                'تغيرت حالة الطلب قبل قبول الإلغاء. تحقق من نفس الطلب ثم أعد المحاولة إذا كان لا يزال قابلاً للإلغاء.',
+              )
+            : (
+                'Cancellation not sent',
+                'The booking changed before the cancellation was accepted. Check '
+                    'the same booking, then try again if it is still cancellable.',
+              ),
+        RiderCancellationRejection.notCancellable => isArabic
+            ? (
+                'الإلغاء لم يعد متاحاً',
+                'انتقل الطلب إلى حالة أخرى. تحقق من حالته الحالية.',
+              )
+            : (
+                'Cancellation no longer available',
+                'The booking has already moved on. Check its current status.',
+              ),
+        RiderCancellationRejection.notFound => isArabic
+            ? (
+                'لم يتم العثور على الطلب',
+                'لم يتم تأكيد أي إلغاء. تحقق من نفس الطلب.',
+              )
+            : (
+                'Booking not found for this Rider',
+                'No cancellation was confirmed. Check the same booking.',
+              ),
+        RiderCancellationRejection.reasonInvalid => isArabic
+            ? (
+                'سبب الإلغاء غير مقبول',
+                'يرجى اختيار سبب بين 1 و100 حرف.',
+              )
+            : (
+                'Cancellation reason rejected',
+                'Choose a reason between 1 and 100 characters.',
+              ),
+        RiderCancellationRejection.blockedOrDenied => isArabic
+            ? (
+                'الإلغاء غير مسموح',
+                'لا يمكن إلغاء هذا الحساب أو الطلب حالياً.',
+              )
+            : (
+                'Cancellation not allowed',
+                'This account or booking cannot be cancelled right now.',
+              ),
+        RiderCancellationRejection.backend || null => isArabic
+            ? (
+                'تعذر إلغاء الطلب',
+                'لم تؤكد خدمة الحجز عملية الإلغاء. تحقق من نفس الطلب.',
+              )
+            : (
+                'Cancellation failed',
+                'The booking service did not confirm the cancellation. Check the '
+                    'same booking.',
+              ),
       },
   };
 }

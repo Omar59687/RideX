@@ -210,6 +210,7 @@ class _GoogleDriverTripJourneyMapState
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     final driverPoint = widget.driverPoint;
     final pickupPoint =
         widget.pickupPoint ?? (!widget.active ? widget.targetPoint : null);
@@ -295,6 +296,7 @@ class _GoogleDriverTripJourneyMapState
               ? 14.5
               : 12,
         ),
+        style: isDark ? kHeritageMidnightMapStyle : null,
         gestureRecognizers: <Factory<OneSequenceGestureRecognizer>>{
           Factory<OneSequenceGestureRecognizer>(EagerGestureRecognizer.new),
         },

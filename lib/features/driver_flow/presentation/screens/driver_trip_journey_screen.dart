@@ -72,7 +72,12 @@ class _JourneyState extends ConsumerState<DriverTripJourneyScreen>
         state == AppLifecycleState.resumed ||
         state == AppLifecycleState.inactive;
     _clock = Timer.periodic(const Duration(seconds: 1), (_) {
-      if (_foreground) setState(() {});
+      if (!_foreground || !mounted) return;
+      final journey = ref.read(driverTripJourneyProvider(true));
+      if (journey?.progression.trip?.status ==
+          DriverTripLifecycleStatus.driverArrived) {
+        setState(() {});
+      }
     });
   }
 
@@ -355,6 +360,7 @@ class _JourneyState extends ConsumerState<DriverTripJourneyScreen>
     final useGoogleMap = EnvConfig.googleMapsEnabled;
     final targetPoint =
         active ? details?.destination.point : details?.pickup.point;
+    final navigationTarget = nextStop?.point ?? targetPoint;
     final passengerName = _nonEmpty(details?.passengerName);
     final passengerPhone = _nonEmpty(details?.passengerPhone);
     final passengerEmail = _nonEmpty(details?.passengerEmail);
@@ -399,6 +405,12 @@ class _JourneyState extends ConsumerState<DriverTripJourneyScreen>
       );
     }
 
+    final aquaText = isDark ? palette.aqua : const Color(0xFF146B70);
+    final showStopPrimary = active &&
+        nextStop != null &&
+        journey != null &&
+        journey.port is CanonicalTripStopCommandPort;
+    final showFooter = (action != null && journey != null) || path == null;
     final bannerAccent = waiting || active ? palette.aqua : palette.iris;
     final bannerBg = isDark ? const Color(0xFF1E1B34) : const Color(0xFF242233);
     final fareFils = details?.currentFareFils;
@@ -528,8 +540,8 @@ class _JourneyState extends ConsumerState<DriverTripJourneyScreen>
                                             : Icons.directions_car_rounded,
                                 size: 22,
                                 color: waiting || active
-                                    ? const Color(0xFF66D0D5)
-                                    : const Color(0xFFA8A3FF),
+                                    ? HeritageHomePalette.dark.aqua
+                                    : HeritageHomePalette.dark.iris,
                               ),
                             ),
                             const SizedBox(width: 12),
@@ -542,8 +554,8 @@ class _JourneyState extends ConsumerState<DriverTripJourneyScreen>
                                     children: [
                                       _StatusGlowDot(
                                         color: waiting || active
-                                            ? const Color(0xFF66D0D5)
-                                            : const Color(0xFF7C76FF),
+                                            ? HeritageHomePalette.dark.aqua
+                                            : HeritageHomePalette.dark.iris,
                                       ),
                                       const SizedBox(width: 8),
                                       Expanded(
@@ -593,11 +605,11 @@ class _JourneyState extends ConsumerState<DriverTripJourneyScreen>
                                   vertical: 7,
                                 ),
                                 decoration: BoxDecoration(
-                                  color: const Color(0xFF21999F)
+                                  color: HeritageHomePalette.light.aqua
                                       .withValues(alpha: 0.24),
                                   borderRadius: BorderRadius.circular(12),
                                   border: Border.all(
-                                    color: const Color(0xFF66D0D5)
+                                    color: HeritageHomePalette.dark.aqua
                                         .withValues(alpha: 0.36),
                                   ),
                                 ),
@@ -648,7 +660,8 @@ class _JourneyState extends ConsumerState<DriverTripJourneyScreen>
                         ),
                       ),
                     ),
-                  if (displayOrigin != null ||
+                  if (navigationTarget != null ||
+                      displayOrigin != null ||
                       (useGoogleMap &&
                           (details?.pickup.point != null ||
                               details?.destination.point != null ||
@@ -656,23 +669,80 @@ class _JourneyState extends ConsumerState<DriverTripJourneyScreen>
                     PositionedDirectional(
                       end: 14,
                       bottom: 12,
-                      child: Container(
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          boxShadow: palette.shadowIris,
-                        ),
-                        child: Material(
-                          color: palette.iris,
-                          shape: const CircleBorder(),
-                          child: IconButton(
-                            tooltip: _t('Recenter', 'توسيط الخريطة'),
-                            onPressed: () => setState(() => _recenter++),
-                            icon: const Icon(
-                              Icons.my_location_rounded,
-                              color: Colors.white,
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          if (navigationTarget != null) ...[
+                            Material(
+                              color: palette.surface,
+                              borderRadius: BorderRadius.circular(999),
+                              elevation: 2,
+                              child: InkWell(
+                                key: const ValueKey('driver-journey-navigate'),
+                                borderRadius: BorderRadius.circular(999),
+                                onTap: () => unawaited(
+                                  _openExternalNavigation(navigationTarget),
+                                ),
+                                child: Container(
+                                  height: 44,
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 14,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    borderRadius: BorderRadius.circular(999),
+                                    border: Border.all(color: palette.line),
+                                  ),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Icon(
+                                        Icons.navigation_rounded,
+                                        size: 18,
+                                        color: palette.iris,
+                                      ),
+                                      const SizedBox(width: 6),
+                                      Text(
+                                        _t('Navigate', 'الملاحة'),
+                                        style: TextStyle(
+                                          fontFamily: _fontFamily,
+                                          fontFamilyFallback:
+                                              AppTextStyles.fontFamilyFallback,
+                                          color: palette.ink,
+                                          fontSize: 13.5,
+                                          fontWeight: FontWeight.w700,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
                             ),
-                          ),
-                        ),
+                            const SizedBox(width: 10),
+                          ],
+                          if (displayOrigin != null ||
+                              (useGoogleMap &&
+                                  (details?.pickup.point != null ||
+                                      details?.destination.point != null ||
+                                      targetPoint != null)))
+                            Container(
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                boxShadow: palette.shadowIris,
+                              ),
+                              child: Material(
+                                color: palette.iris,
+                                shape: const CircleBorder(),
+                                child: IconButton(
+                                  tooltip: _t('Recenter', 'توسيط الخريطة'),
+                                  onPressed: () => setState(() => _recenter++),
+                                  icon: const Icon(
+                                    Icons.my_location_rounded,
+                                    color: Colors.white,
+                                  ),
+                                ),
+                              ),
+                            ),
+                        ],
                       ),
                     ),
                 ],
@@ -698,554 +768,514 @@ class _JourneyState extends ConsumerState<DriverTripJourneyScreen>
                     ),
                   ],
                 ),
-                child: SingleChildScrollView(
-                  padding: const EdgeInsetsDirectional.fromSTEB(20, 4, 20, 14),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Center(
-                        child: IconButton(
-                          tooltip: _collapsed
-                              ? _t('Expand ride options', 'عرض خيارات الرحلة')
-                              : _t('Collapse ride options', 'طي خيارات الرحلة'),
-                          onPressed: () =>
-                              setState(() => _collapsed = !_collapsed),
-                          icon: Container(
-                            width: 42,
-                            height: 4,
-                            decoration: BoxDecoration(
-                              color: palette.line,
-                              borderRadius: BorderRadius.circular(999),
-                            ),
-                          ),
-                        ),
-                      ),
-                      if (!_collapsed && path != null) ...[
-                        // Passenger Header Row (.drv-passenger-row)
-                        Container(
-                          padding: const EdgeInsets.only(bottom: 12),
-                          margin: const EdgeInsets.only(bottom: 12),
-                          decoration: BoxDecoration(
-                            border: Border(
-                              bottom: BorderSide(color: palette.line),
-                            ),
-                          ),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Row(
-                                children: [
-                                  Container(
-                                    width: 46,
-                                    height: 46,
-                                    decoration: BoxDecoration(
-                                      shape: BoxShape.circle,
-                                      color: palette.soft,
-                                      border: Border.all(
-                                        color: palette.iris
-                                            .withValues(alpha: 0.16),
-                                      ),
-                                    ),
-                                    alignment: Alignment.center,
-                                    child: passengerName != null
-                                        ? Text(
-                                            _initials(passengerName),
-                                            style: TextStyle(
-                                              fontFamily: _fontFamily,
-                                              fontFamilyFallback: AppTextStyles
-                                                  .fontFamilyFallback,
-                                              fontSize: 16,
-                                              fontWeight: FontWeight.w800,
-                                              color: palette.iris,
-                                            ),
-                                          )
-                                        : Icon(
-                                            Icons.person_outline_rounded,
-                                            size: 22,
-                                            color: palette.iris,
-                                          ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Flexible(
+                      child: SingleChildScrollView(
+                        padding:
+                            const EdgeInsetsDirectional.fromSTEB(20, 4, 20, 12),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Center(
+                              child: IconButton(
+                                tooltip: _collapsed
+                                    ? _t('Expand ride options',
+                                        'عرض خيارات الرحلة')
+                                    : _t('Collapse ride options',
+                                        'طي خيارات الرحلة'),
+                                onPressed: () =>
+                                    setState(() => _collapsed = !_collapsed),
+                                icon: Container(
+                                  width: 42,
+                                  height: 4,
+                                  decoration: BoxDecoration(
+                                    color: palette.line,
+                                    borderRadius: BorderRadius.circular(999),
                                   ),
-                                  const SizedBox(width: 12),
-                                  Expanded(
-                                    child: hasAnyPassengerInfo
-                                        ? Text(
-                                            passengerName ??
-                                                _t('Passenger', 'الراكب'),
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                            style: TextStyle(
-                                              fontFamily: _fontFamily,
-                                              fontFamilyFallback: AppTextStyles
-                                                  .fontFamilyFallback,
-                                              fontSize: 16,
-                                              fontWeight: FontWeight.w800,
-                                              color: palette.ink,
-                                            ),
-                                          )
-                                        : Text(
-                                            _t(
-                                              'Passenger details unavailable',
-                                              'بيانات الراكب غير متاحة',
-                                            ),
-                                            style: TextStyle(
-                                              fontFamily: _fontFamily,
-                                              fontFamilyFallback: AppTextStyles
-                                                  .fontFamilyFallback,
-                                              fontSize: 13.5,
-                                              color: palette.secondary,
+                                ),
+                              ),
+                            ),
+                            if (!_collapsed && path != null) ...[
+                              // Passenger Header Row (.drv-passenger-row)
+                              Container(
+                                padding: const EdgeInsets.only(bottom: 12),
+                                margin: const EdgeInsets.only(bottom: 12),
+                                decoration: BoxDecoration(
+                                  border: Border(
+                                    bottom: BorderSide(color: palette.line),
+                                  ),
+                                ),
+                                child: Column(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Row(
+                                      children: [
+                                        Container(
+                                          width: 46,
+                                          height: 46,
+                                          decoration: BoxDecoration(
+                                            shape: BoxShape.circle,
+                                            color: palette.soft,
+                                            border: Border.all(
+                                              color: palette.iris
+                                                  .withValues(alpha: 0.16),
                                             ),
                                           ),
-                                  ),
-                                  const SizedBox(width: 10),
-                                  Container(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 12,
-                                      vertical: 7,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: palette.aqua.withValues(
-                                        alpha: isDark ? 0.18 : 0.13,
-                                      ),
-                                      borderRadius: BorderRadius.circular(12),
-                                      border: Border.all(
-                                        color: palette.aqua
-                                            .withValues(alpha: 0.24),
-                                      ),
-                                    ),
-                                    child: Text(
-                                      fareBadgeText,
-                                      maxLines: 1,
-                                      style: TextStyle(
-                                        fontFamily: _fontFamily,
-                                        fontFamilyFallback:
-                                            AppTextStyles.fontFamilyFallback,
-                                        color: palette.aqua,
-                                        fontSize: 12.5,
-                                        fontWeight: FontWeight.w700,
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                              if (passengerPhone != null) ...[
-                                const SizedBox(height: 10),
-                                _contactRow(
-                                  palette,
-                                  isDark,
-                                  passengerPhone,
-                                  tooltip: _t(
-                                    'Copy phone',
-                                    'نسخ رقم الهاتف',
-                                  ),
-                                  copiedMessage: _t(
-                                    'Phone copied',
-                                    'تم نسخ رقم الهاتف',
-                                  ),
-                                  callPhone: passengerPhone,
-                                  callTooltip: _t(
-                                    'Call passenger',
-                                    'الاتصال بالراكب',
-                                  ),
-                                ),
-                              ] else if (passengerEmail != null) ...[
-                                const SizedBox(height: 10),
-                                _contactRow(
-                                  palette,
-                                  isDark,
-                                  passengerEmail,
-                                  tooltip: _t(
-                                    'Copy email',
-                                    'نسخ البريد الإلكتروني',
-                                  ),
-                                  copiedMessage: _t(
-                                    'Email copied',
-                                    'تم نسخ البريد الإلكتروني',
-                                  ),
-                                ),
-                              ],
-                            ],
-                          ),
-                        ),
-                        // Aqua arrival notice (.drv-arrived-notice)
-                        if (waiting) ...[
-                          Container(
-                            padding: const EdgeInsetsDirectional.fromSTEB(
-                              13,
-                              11,
-                              13,
-                              11,
-                            ),
-                            margin: const EdgeInsets.only(bottom: 12),
-                            decoration: BoxDecoration(
-                              color: palette.aqua.withValues(
-                                alpha: isDark ? 0.18 : 0.13,
-                              ),
-                              borderRadius: BorderRadius.circular(13),
-                              border: Border.all(
-                                color: palette.aqua.withValues(alpha: 0.24),
-                              ),
-                            ),
-                            child: Row(
-                              children: [
-                                Icon(
-                                  Icons.check_circle_outline_rounded,
-                                  size: 18,
-                                  color: palette.aqua,
-                                ),
-                                const SizedBox(width: 9),
-                                Expanded(
-                                  child: Text(
-                                    _t(
-                                      'Passenger notified of your arrival',
-                                      'تم إشعار الراكب بوصولك',
-                                    ),
-                                    style: TextStyle(
-                                      fontFamily: _fontFamily,
-                                      fontFamilyFallback:
-                                          AppTextStyles.fontFamilyFallback,
-                                      color: palette.aqua,
-                                      fontSize: 13,
-                                      fontWeight: FontWeight.w700,
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                          if (elapsed == null)
-                            Padding(
-                              padding: const EdgeInsets.only(bottom: 8),
-                              child: Text(
-                                _t(
-                                  'Arrival time unavailable',
-                                  'وقت الوصول غير متاح',
-                                ),
-                                style: TextStyle(
-                                  fontFamily: _fontFamily,
-                                  fontFamilyFallback:
-                                      AppTextStyles.fontFamilyFallback,
-                                  color: palette.secondary,
-                                  fontSize: 12.5,
-                                ),
-                              ),
-                            ),
-                        ],
-                        // Unified 2-color Heritage Route Card
-                        if (details != null) ...[
-                          HeritageRouteSummaryCard(
-                            pickupLabel: details.pickup.label.isNotEmpty
-                                ? details.pickup.label
-                                : _t('Pickup unavailable',
-                                    'نقطة الانطلاق غير متاحة'),
-                            destinationLabel:
-                                details.destination.label.isNotEmpty
-                                    ? details.destination.label
-                                    : _t('Destination unavailable',
-                                        'الوجهة غير متاحة'),
-                            stopLabels: active && canonicalStops.isNotEmpty
-                                ? const []
-                                : [
-                                    for (final stop in details.stops)
-                                      stop.label.isNotEmpty
-                                          ? stop.label
-                                          : _t('Intermediate stop',
-                                              'محطة وسيطة'),
-                                  ],
-                            highlightDestination: active,
-                          ),
-                          if (active && canonicalStops.isNotEmpty) ...[
-                            const SizedBox(height: 10),
-                            Container(
-                              padding: const EdgeInsetsDirectional.fromSTEB(
-                                12,
-                                6,
-                                12,
-                                8,
-                              ),
-                              decoration: BoxDecoration(
-                                color: palette.surface,
-                                borderRadius: BorderRadius.circular(16),
-                                border: Border.all(color: palette.line),
-                              ),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.stretch,
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  for (var i = 0;
-                                      i < canonicalStops.length;
-                                      i++) ...[
-                                    if (i > 0)
-                                      Divider(height: 1, color: palette.line),
-                                    _stopRow(
-                                      palette,
-                                      canonicalStops[i],
-                                      isNext: nextStop?.sequence ==
-                                          canonicalStops[i].sequence,
-                                    ),
-                                  ],
-                                  if (nextStop != null &&
-                                      journey != null &&
-                                      journey.port
-                                          is CanonicalTripStopCommandPort)
-                                    Padding(
-                                      padding: const EdgeInsets.only(
-                                        top: 6,
-                                        bottom: 2,
-                                      ),
-                                      child: OutlinedButton.icon(
-                                        key: const ValueKey(
-                                          'driver-journey-confirm-stop',
-                                        ),
-                                        onPressed: _confirmingStop ||
-                                                progression?.busy == true ||
-                                                progression?.unverified == true
-                                            ? null
-                                            : () => unawaited(
-                                                  _confirmStopReached(
-                                                    journey,
-                                                    trip!,
-                                                    nextStop!,
+                                          alignment: Alignment.center,
+                                          child: passengerName != null
+                                              ? Text(
+                                                  _initials(passengerName),
+                                                  style: TextStyle(
+                                                    fontFamily: _fontFamily,
+                                                    fontFamilyFallback:
+                                                        AppTextStyles
+                                                            .fontFamilyFallback,
+                                                    fontSize: 16,
+                                                    fontWeight: FontWeight.w800,
+                                                    color: palette.iris,
                                                   ),
-                                                ),
-                                        style: OutlinedButton.styleFrom(
-                                          minimumSize: const Size(0, 44),
-                                          foregroundColor: palette.iris,
-                                          side: BorderSide(color: palette.iris),
-                                          shape: RoundedRectangleBorder(
-                                            borderRadius:
-                                                BorderRadius.circular(14),
-                                          ),
-                                        ),
-                                        icon: _confirmingStop
-                                            ? SizedBox.square(
-                                                dimension: 16,
-                                                child:
-                                                    CircularProgressIndicator(
-                                                  strokeWidth: 2,
+                                                )
+                                              : Icon(
+                                                  Icons.person_outline_rounded,
+                                                  size: 22,
                                                   color: palette.iris,
                                                 ),
-                                              )
-                                            : const Icon(
-                                                Icons
-                                                    .check_circle_outline_rounded,
-                                                size: 18,
-                                              ),
-                                        label: Text(
-                                          _t(
-                                            'Confirm stop ${nextStop.sequence} reached',
-                                            'تأكيد الوصول للمحطة ${nextStop.sequence}',
+                                        ),
+                                        const SizedBox(width: 12),
+                                        Expanded(
+                                          child: hasAnyPassengerInfo
+                                              ? Text(
+                                                  passengerName ??
+                                                      _t('Passenger', 'الراكب'),
+                                                  maxLines: 1,
+                                                  overflow:
+                                                      TextOverflow.ellipsis,
+                                                  style: TextStyle(
+                                                    fontFamily: _fontFamily,
+                                                    fontFamilyFallback:
+                                                        AppTextStyles
+                                                            .fontFamilyFallback,
+                                                    fontSize: 16,
+                                                    fontWeight: FontWeight.w800,
+                                                    color: palette.ink,
+                                                  ),
+                                                )
+                                              : Text(
+                                                  _t(
+                                                    'Passenger details unavailable',
+                                                    'بيانات الراكب غير متاحة',
+                                                  ),
+                                                  style: TextStyle(
+                                                    fontFamily: _fontFamily,
+                                                    fontFamilyFallback:
+                                                        AppTextStyles
+                                                            .fontFamilyFallback,
+                                                    fontSize: 13.5,
+                                                    color: palette.secondary,
+                                                  ),
+                                                ),
+                                        ),
+                                        const SizedBox(width: 10),
+                                        Container(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 12,
+                                            vertical: 7,
                                           ),
-                                          style: TextStyle(
-                                            fontFamily: _fontFamily,
-                                            fontFamilyFallback: AppTextStyles
-                                                .fontFamilyFallback,
-                                            fontWeight: FontWeight.w700,
-                                          ),
-                                        ),
-                                      ),
-                                    ),
-                                  if (_stopUnverified)
-                                    Padding(
-                                      padding: const EdgeInsets.only(top: 6),
-                                      child: Text(
-                                        _t(
-                                          'Stop confirmation could not be verified. Check trip status before retrying.',
-                                          'تعذر التحقق من تأكيد المحطة. تحقق من حالة الرحلة قبل إعادة المحاولة.',
-                                        ),
-                                        style: TextStyle(
-                                          fontFamily: _fontFamily,
-                                          fontFamilyFallback:
-                                              AppTextStyles.fontFamilyFallback,
-                                          color: palette.coral,
-                                          fontSize: 12.5,
-                                        ),
-                                      ),
-                                    ),
-                                ],
-                              ),
-                            ),
-                          ],
-                        ],
-                        if (showGpsRetry)
-                          Padding(
-                            padding: const EdgeInsets.only(top: 6),
-                            child: TextButton.icon(
-                              onPressed: _requestingGps
-                                  ? null
-                                  : () => unawaited(_enableGps(journey)),
-                              icon: Icon(
-                                permissionDenied
-                                    ? Icons.location_off_rounded
-                                    : Icons.gps_not_fixed_rounded,
-                                size: 17,
-                                color: permissionDenied
-                                    ? palette.coral
-                                    : palette.secondary,
-                              ),
-                              label: Text(
-                                permissionDenied
-                                    ? _t('Location permission denied',
-                                        'إذن الموقع مرفوض')
-                                    : _t(
-                                        'No current GPS fix · Retry sharing',
-                                        'لا يوجد موقع حالي · إعادة محاولة المشاركة',
-                                      ),
-                                style: TextStyle(
-                                  fontFamily: _fontFamily,
-                                  fontFamilyFallback:
-                                      AppTextStyles.fontFamilyFallback,
-                                  color: permissionDenied
-                                      ? palette.coral
-                                      : palette.secondary,
-                                  fontSize: 12.5,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                            ),
-                          ),
-                      ],
-                      if (journey != null && !journey.checked)
-                        Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 10),
-                          child: LinearProgressIndicator(
-                            color: palette.iris,
-                            backgroundColor: palette.soft,
-                          ),
-                        )
-                      else if (progression?.unverified == true) ...[
-                        const SizedBox(height: 10),
-                        Container(
-                          padding: const EdgeInsetsDirectional.fromSTEB(
-                            14,
-                            12,
-                            14,
-                            12,
-                          ),
-                          decoration: BoxDecoration(
-                            color: palette.coral.withValues(alpha: 0.10),
-                            borderRadius: BorderRadius.circular(14),
-                            border: Border.all(
-                              color: palette.coral.withValues(alpha: 0.25),
-                            ),
-                          ),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              Text(
-                                _t('Trip status could not be confirmed.',
-                                    'تعذر التحقق من حالة الرحلة.'),
-                                style: TextStyle(
-                                  fontFamily: _fontFamily,
-                                  fontFamilyFallback:
-                                      AppTextStyles.fontFamilyFallback,
-                                  color: palette.coral,
-                                  fontWeight: FontWeight.w700,
-                                  fontSize: 13.5,
-                                ),
-                              ),
-                              const SizedBox(height: 4),
-                              Align(
-                                alignment: AlignmentDirectional.centerStart,
-                                child: TextButton(
-                                  onPressed: progression?.refresh,
-                                  style: TextButton.styleFrom(
-                                    foregroundColor: palette.iris,
-                                    padding: EdgeInsets.zero,
-                                    minimumSize: const Size(0, 34),
-                                  ),
-                                  child: Text(
-                                    _t('Check trip status',
-                                        'تحقق من حالة الرحلة'),
-                                    style: TextStyle(
-                                      fontFamily: _fontFamily,
-                                      fontFamilyFallback:
-                                          AppTextStyles.fontFamilyFallback,
-                                      fontWeight: FontWeight.w700,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
-                      if (action != null && journey != null) ...[
-                        const SizedBox(height: 14),
-                        Container(
-                          height: 54,
-                          decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(999),
-                            boxShadow:
-                                primaryEnabled ? palette.shadowIris : null,
-                          ),
-                          child: FilledButton(
-                            key: const ValueKey('driver-journey-primary'),
-                            onPressed: active
-                                ? cashEnabled &&
-                                        progression != null &&
-                                        !progression.unverified &&
-                                        !progression.busy &&
-                                        trip != null
-                                    ? () {
-                                        if (_current(journey)) {
-                                          context.push(
-                                            '/driver/canonical-trip',
-                                            extra: DriverCompletionHandoff(
-                                              trip.id,
+                                          decoration: BoxDecoration(
+                                            color: palette.aqua.withValues(
+                                              alpha: isDark ? 0.18 : 0.13,
                                             ),
-                                          );
-                                        }
-                                      }
-                                    : null
-                                : progression?.canAdvance == true
-                                    ? () {
-                                        if (_current(journey)) {
-                                          unawaited(progression!.advance());
-                                        }
-                                      }
-                                    : null,
-                            style: FilledButton.styleFrom(
-                              minimumSize: const Size(0, 54),
-                              elevation: 0,
-                              backgroundColor: palette.iris,
-                              disabledBackgroundColor:
-                                  palette.iris.withValues(alpha: 0.45),
-                              foregroundColor: Colors.white,
-                              disabledForegroundColor:
-                                  Colors.white.withValues(alpha: 0.85),
-                              shape: const StadiumBorder(),
-                            ),
-                            child: progression?.busy == true
-                                ? Row(
-                                    mainAxisAlignment: MainAxisAlignment.center,
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      const SizedBox.square(
-                                        dimension: 18,
-                                        child: CircularProgressIndicator(
-                                          strokeWidth: 2,
-                                          color: Colors.white,
+                                            borderRadius:
+                                                BorderRadius.circular(12),
+                                            border: Border.all(
+                                              color: palette.aqua
+                                                  .withValues(alpha: 0.24),
+                                            ),
+                                          ),
+                                          child: Text(
+                                            fareBadgeText,
+                                            maxLines: 1,
+                                            style: TextStyle(
+                                              fontFamily: _fontFamily,
+                                              fontFamilyFallback: AppTextStyles
+                                                  .fontFamilyFallback,
+                                              color: aquaText,
+                                              fontSize: 12.5,
+                                              fontWeight: FontWeight.w700,
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                    if (passengerPhone != null) ...[
+                                      const SizedBox(height: 10),
+                                      _contactRow(
+                                        palette,
+                                        isDark,
+                                        passengerPhone,
+                                        tooltip: _t(
+                                          'Copy phone',
+                                          'نسخ رقم الهاتف',
+                                        ),
+                                        copiedMessage: _t(
+                                          'Phone copied',
+                                          'تم نسخ رقم الهاتف',
+                                        ),
+                                        callPhone: passengerPhone,
+                                        callTooltip: _t(
+                                          'Call passenger',
+                                          'الاتصال بالراكب',
                                         ),
                                       ),
-                                      const SizedBox(width: 10),
-                                      Flexible(
+                                    ] else if (passengerEmail != null) ...[
+                                      const SizedBox(height: 10),
+                                      _contactRow(
+                                        palette,
+                                        isDark,
+                                        passengerEmail,
+                                        tooltip: _t(
+                                          'Copy email',
+                                          'نسخ البريد الإلكتروني',
+                                        ),
+                                        copiedMessage: _t(
+                                          'Email copied',
+                                          'تم نسخ البريد الإلكتروني',
+                                        ),
+                                      ),
+                                    ],
+                                  ],
+                                ),
+                              ),
+                              // Aqua arrival notice (.drv-arrived-notice)
+                              if (waiting) ...[
+                                Container(
+                                  padding: const EdgeInsetsDirectional.fromSTEB(
+                                    13,
+                                    11,
+                                    13,
+                                    11,
+                                  ),
+                                  margin: const EdgeInsets.only(bottom: 12),
+                                  decoration: BoxDecoration(
+                                    color: palette.aqua.withValues(
+                                      alpha: isDark ? 0.18 : 0.13,
+                                    ),
+                                    borderRadius: BorderRadius.circular(13),
+                                    border: Border.all(
+                                      color:
+                                          palette.aqua.withValues(alpha: 0.24),
+                                    ),
+                                  ),
+                                  child: Row(
+                                    children: [
+                                      Icon(
+                                        Icons.check_circle_outline_rounded,
+                                        size: 18,
+                                        color: palette.aqua,
+                                      ),
+                                      const SizedBox(width: 9),
+                                      Expanded(
                                         child: Text(
-                                          action,
+                                          _t(
+                                            'Passenger notified of your arrival',
+                                            'تم إشعار الراكب بوصولك',
+                                          ),
                                           style: TextStyle(
                                             fontFamily: _fontFamily,
                                             fontFamilyFallback: AppTextStyles
                                                 .fontFamilyFallback,
-                                            fontSize: 16,
+                                            color: aquaText,
+                                            fontSize: 13,
                                             fontWeight: FontWeight.w700,
                                           ),
                                         ),
                                       ),
                                     ],
-                                  )
-                                : Text(
-                                    action,
+                                  ),
+                                ),
+                                if (elapsed == null)
+                                  Padding(
+                                    padding: const EdgeInsets.only(bottom: 8),
+                                    child: Text(
+                                      _t(
+                                        'Arrival time unavailable',
+                                        'وقت الوصول غير متاح',
+                                      ),
+                                      style: TextStyle(
+                                        fontFamily: _fontFamily,
+                                        fontFamilyFallback:
+                                            AppTextStyles.fontFamilyFallback,
+                                        color: palette.secondary,
+                                        fontSize: 12.5,
+                                      ),
+                                    ),
+                                  ),
+                              ],
+                              // Unified 2-color Heritage Route Card
+                              if (details != null) ...[
+                                HeritageRouteSummaryCard(
+                                  pickupLabel: details.pickup.label.isNotEmpty
+                                      ? details.pickup.label
+                                      : _t('Pickup unavailable',
+                                          'نقطة الانطلاق غير متاحة'),
+                                  destinationLabel:
+                                      details.destination.label.isNotEmpty
+                                          ? details.destination.label
+                                          : _t('Destination unavailable',
+                                              'الوجهة غير متاحة'),
+                                  stopLabels:
+                                      active && canonicalStops.isNotEmpty
+                                          ? const []
+                                          : [
+                                              for (final stop in details.stops)
+                                                stop.label.isNotEmpty
+                                                    ? stop.label
+                                                    : _t('Intermediate stop',
+                                                        'محطة وسيطة'),
+                                            ],
+                                  highlightDestination: active,
+                                ),
+                                if (active && canonicalStops.isNotEmpty) ...[
+                                  const SizedBox(height: 10),
+                                  Container(
+                                    padding:
+                                        const EdgeInsetsDirectional.fromSTEB(
+                                      12,
+                                      6,
+                                      12,
+                                      8,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: palette.surface,
+                                      borderRadius: BorderRadius.circular(16),
+                                      border: Border.all(color: palette.line),
+                                    ),
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.stretch,
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        for (var i = 0;
+                                            i < canonicalStops.length;
+                                            i++) ...[
+                                          if (i > 0)
+                                            Divider(
+                                                height: 1, color: palette.line),
+                                          _stopRow(
+                                            palette,
+                                            canonicalStops[i],
+                                            isNext: nextStop?.sequence ==
+                                                canonicalStops[i].sequence,
+                                            aquaText: aquaText,
+                                          ),
+                                        ],
+                                        if (_stopUnverified)
+                                          Padding(
+                                            padding:
+                                                const EdgeInsets.only(top: 6),
+                                            child: Text(
+                                              _t(
+                                                'Stop confirmation could not be verified. Check trip status before retrying.',
+                                                'تعذر التحقق من تأكيد المحطة. تحقق من حالة الرحلة قبل إعادة المحاولة.',
+                                              ),
+                                              style: TextStyle(
+                                                fontFamily: _fontFamily,
+                                                fontFamilyFallback:
+                                                    AppTextStyles
+                                                        .fontFamilyFallback,
+                                                color: palette.coral,
+                                                fontSize: 12.5,
+                                              ),
+                                            ),
+                                          ),
+                                      ],
+                                    ),
+                                  ),
+                                ],
+                              ],
+                              if (showGpsRetry)
+                                Padding(
+                                  padding: const EdgeInsets.only(top: 6),
+                                  child: TextButton.icon(
+                                    onPressed: _requestingGps
+                                        ? null
+                                        : () => unawaited(_enableGps(journey)),
+                                    icon: Icon(
+                                      permissionDenied
+                                          ? Icons.location_off_rounded
+                                          : Icons.gps_not_fixed_rounded,
+                                      size: 17,
+                                      color: permissionDenied
+                                          ? palette.coral
+                                          : palette.secondary,
+                                    ),
+                                    label: Text(
+                                      permissionDenied
+                                          ? _t('Location permission denied',
+                                              'إذن الموقع مرفوض')
+                                          : _t(
+                                              'No current GPS fix · Retry sharing',
+                                              'لا يوجد موقع حالي · إعادة محاولة المشاركة',
+                                            ),
+                                      style: TextStyle(
+                                        fontFamily: _fontFamily,
+                                        fontFamilyFallback:
+                                            AppTextStyles.fontFamilyFallback,
+                                        color: permissionDenied
+                                            ? palette.coral
+                                            : palette.secondary,
+                                        fontSize: 12.5,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                            ],
+                            if (journey != null && !journey.checked)
+                              Padding(
+                                padding:
+                                    const EdgeInsets.symmetric(vertical: 10),
+                                child: LinearProgressIndicator(
+                                  color: palette.iris,
+                                  backgroundColor: palette.soft,
+                                ),
+                              )
+                            else if (progression?.unverified == true) ...[
+                              const SizedBox(height: 10),
+                              Container(
+                                padding: const EdgeInsetsDirectional.fromSTEB(
+                                  14,
+                                  12,
+                                  14,
+                                  12,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: palette.coral.withValues(alpha: 0.10),
+                                  borderRadius: BorderRadius.circular(14),
+                                  border: Border.all(
+                                    color:
+                                        palette.coral.withValues(alpha: 0.25),
+                                  ),
+                                ),
+                                child: Column(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
+                                  children: [
+                                    Text(
+                                      _t('Trip status could not be confirmed.',
+                                          'تعذر التحقق من حالة الرحلة.'),
+                                      style: TextStyle(
+                                        fontFamily: _fontFamily,
+                                        fontFamilyFallback:
+                                            AppTextStyles.fontFamilyFallback,
+                                        color: palette.coral,
+                                        fontWeight: FontWeight.w700,
+                                        fontSize: 13.5,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 4),
+                                    Align(
+                                      alignment:
+                                          AlignmentDirectional.centerStart,
+                                      child: TextButton(
+                                        onPressed: progression?.refresh,
+                                        style: TextButton.styleFrom(
+                                          foregroundColor: palette.iris,
+                                          padding: EdgeInsets.zero,
+                                          minimumSize: const Size(0, 34),
+                                        ),
+                                        child: Text(
+                                          _t('Check trip status',
+                                              'تحقق من حالة الرحلة'),
+                                          style: TextStyle(
+                                            fontFamily: _fontFamily,
+                                            fontFamilyFallback: AppTextStyles
+                                                .fontFamilyFallback,
+                                            fontWeight: FontWeight.w700,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                    ),
+                    if (showFooter)
+                      Container(
+                        padding: const EdgeInsetsDirectional.fromSTEB(
+                            20, 10, 20, 14),
+                        decoration: BoxDecoration(
+                          color: palette.bg,
+                          border: Border(top: BorderSide(color: palette.line)),
+                        ),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            if (showStopPrimary) ...[
+                              Container(
+                                height: 54,
+                                decoration: BoxDecoration(
+                                  borderRadius: BorderRadius.circular(999),
+                                  boxShadow: !_confirmingStop &&
+                                          progression?.busy != true &&
+                                          progression?.unverified != true
+                                      ? palette.shadowIris
+                                      : null,
+                                ),
+                                child: FilledButton.icon(
+                                  key: const ValueKey(
+                                    'driver-journey-confirm-stop',
+                                  ),
+                                  onPressed: _confirmingStop ||
+                                          progression?.busy == true ||
+                                          progression?.unverified == true
+                                      ? null
+                                      : () => unawaited(
+                                            _confirmStopReached(
+                                              journey,
+                                              trip!,
+                                              nextStop!,
+                                            ),
+                                          ),
+                                  style: FilledButton.styleFrom(
+                                    minimumSize: const Size(0, 54),
+                                    elevation: 0,
+                                    backgroundColor: palette.iris,
+                                    disabledBackgroundColor:
+                                        palette.iris.withValues(alpha: 0.45),
+                                    foregroundColor: Colors.white,
+                                    disabledForegroundColor:
+                                        Colors.white.withValues(alpha: 0.85),
+                                    shape: const StadiumBorder(),
+                                  ),
+                                  icon: _confirmingStop
+                                      ? const SizedBox.square(
+                                          dimension: 18,
+                                          child: CircularProgressIndicator(
+                                            strokeWidth: 2,
+                                            color: Colors.white,
+                                          ),
+                                        )
+                                      : const Icon(
+                                          Icons.check_circle_outline_rounded,
+                                          size: 20,
+                                        ),
+                                  label: Text(
+                                    _t(
+                                      'Confirm stop ${nextStop.sequence} reached',
+                                      'تأكيد الوصول للمحطة ${nextStop.sequence}',
+                                    ),
                                     style: TextStyle(
                                       fontFamily: _fontFamily,
                                       fontFamilyFallback:
@@ -1254,103 +1284,239 @@ class _JourneyState extends ConsumerState<DriverTripJourneyScreen>
                                       fontWeight: FontWeight.w700,
                                     ),
                                   ),
-                          ),
+                                ),
+                              ),
+                              const SizedBox(height: 8),
+                            ],
+                            if (action != null && journey != null) ...[
+                              if (showStopPrimary)
+                                OutlinedButton(
+                                  key: const ValueKey('driver-journey-primary'),
+                                  onPressed: active &&
+                                          cashEnabled &&
+                                          progression != null &&
+                                          !progression.unverified &&
+                                          !progression.busy &&
+                                          trip != null
+                                      ? () {
+                                          if (_current(journey)) {
+                                            context.push(
+                                              '/driver/canonical-trip',
+                                              extra: DriverCompletionHandoff(
+                                                  trip.id),
+                                            );
+                                          }
+                                        }
+                                      : null,
+                                  style: OutlinedButton.styleFrom(
+                                    minimumSize: const Size(0, 46),
+                                    foregroundColor: palette.ink,
+                                    backgroundColor: palette.surface,
+                                    side: BorderSide(color: palette.line),
+                                    shape: const StadiumBorder(),
+                                  ),
+                                  child: Text(
+                                    action,
+                                    style: TextStyle(
+                                      fontFamily: _fontFamily,
+                                      fontFamilyFallback:
+                                          AppTextStyles.fontFamilyFallback,
+                                      fontSize: 14.5,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                )
+                              else
+                                Container(
+                                  height: 54,
+                                  decoration: BoxDecoration(
+                                    borderRadius: BorderRadius.circular(999),
+                                    boxShadow: primaryEnabled
+                                        ? palette.shadowIris
+                                        : null,
+                                  ),
+                                  child: FilledButton(
+                                    key: const ValueKey(
+                                        'driver-journey-primary'),
+                                    onPressed: active
+                                        ? cashEnabled &&
+                                                progression != null &&
+                                                !progression.unverified &&
+                                                !progression.busy &&
+                                                trip != null
+                                            ? () {
+                                                if (_current(journey)) {
+                                                  context.push(
+                                                    '/driver/canonical-trip',
+                                                    extra:
+                                                        DriverCompletionHandoff(
+                                                      trip.id,
+                                                    ),
+                                                  );
+                                                }
+                                              }
+                                            : null
+                                        : progression?.canAdvance == true
+                                            ? () {
+                                                if (_current(journey)) {
+                                                  unawaited(
+                                                      progression!.advance());
+                                                }
+                                              }
+                                            : null,
+                                    style: FilledButton.styleFrom(
+                                      minimumSize: const Size(0, 54),
+                                      elevation: 0,
+                                      backgroundColor: palette.iris,
+                                      disabledBackgroundColor:
+                                          palette.iris.withValues(alpha: 0.45),
+                                      foregroundColor: Colors.white,
+                                      disabledForegroundColor:
+                                          Colors.white.withValues(alpha: 0.85),
+                                      shape: const StadiumBorder(),
+                                    ),
+                                    child: progression?.busy == true
+                                        ? Row(
+                                            mainAxisAlignment:
+                                                MainAxisAlignment.center,
+                                            mainAxisSize: MainAxisSize.min,
+                                            children: [
+                                              const SizedBox.square(
+                                                dimension: 18,
+                                                child:
+                                                    CircularProgressIndicator(
+                                                  strokeWidth: 2,
+                                                  color: Colors.white,
+                                                ),
+                                              ),
+                                              const SizedBox(width: 10),
+                                              Flexible(
+                                                child: Text(
+                                                  action,
+                                                  style: TextStyle(
+                                                    fontFamily: _fontFamily,
+                                                    fontFamilyFallback:
+                                                        AppTextStyles
+                                                            .fontFamilyFallback,
+                                                    fontSize: 16,
+                                                    fontWeight: FontWeight.w700,
+                                                  ),
+                                                ),
+                                              ),
+                                            ],
+                                          )
+                                        : Text(
+                                            action,
+                                            style: TextStyle(
+                                              fontFamily: _fontFamily,
+                                              fontFamilyFallback: AppTextStyles
+                                                  .fontFamilyFallback,
+                                              fontSize: 16,
+                                              fontWeight: FontWeight.w700,
+                                            ),
+                                          ),
+                                  ),
+                                ),
+                              if (active && !cashEnabled)
+                                Padding(
+                                  padding: const EdgeInsets.only(top: 6),
+                                  child: Text(
+                                    _t(
+                                      'Cash completion is unavailable in this environment.',
+                                      'إنهاء الرحلة النقدية غير متاح في هذه البيئة.',
+                                    ),
+                                    textAlign: TextAlign.center,
+                                    style: TextStyle(
+                                      fontFamily: _fontFamily,
+                                      fontFamilyFallback:
+                                          AppTextStyles.fontFamilyFallback,
+                                      fontSize: 12.5,
+                                      color: palette.secondary,
+                                    ),
+                                  ),
+                                ),
+                              if (active)
+                                TextButton.icon(
+                                  key: const ValueKey(
+                                    'driver-journey-safety-support',
+                                  ),
+                                  style: TextButton.styleFrom(
+                                    foregroundColor: palette.secondary,
+                                    minimumSize: const Size(0, 42),
+                                  ),
+                                  onPressed: () =>
+                                      context.push('/driver/support'),
+                                  icon: Icon(
+                                    Icons.shield_outlined,
+                                    size: 18,
+                                    color: palette.iris,
+                                  ),
+                                  label: Text(
+                                    _t('Safety & support', 'السلامة والدعم'),
+                                    style: TextStyle(
+                                      fontFamily: _fontFamily,
+                                      fontFamilyFallback:
+                                          AppTextStyles.fontFamilyFallback,
+                                      fontSize: 14.5,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                ),
+                              if (!active && progression?.canCancel == true)
+                                TextButton(
+                                  style: TextButton.styleFrom(
+                                    foregroundColor: palette.coral,
+                                    minimumSize: const Size(0, 42),
+                                  ),
+                                  onPressed: _confirmingCancellation ||
+                                          progression?.busy == true
+                                      ? null
+                                      : () async {
+                                          setState(
+                                            () =>
+                                                _confirmingCancellation = true,
+                                          );
+                                          try {
+                                            await _cancel(journey);
+                                          } finally {
+                                            if (mounted) {
+                                              setState(
+                                                () => _confirmingCancellation =
+                                                    false,
+                                              );
+                                            }
+                                          }
+                                        },
+                                  child: Text(
+                                    _t('Cancel ride', 'إلغاء الرحلة'),
+                                    style: TextStyle(
+                                      fontFamily: _fontFamily,
+                                      fontFamilyFallback:
+                                          AppTextStyles.fontFamilyFallback,
+                                      fontSize: 14.5,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                ),
+                            ],
+                            if (path == null)
+                              TextButton(
+                                onPressed: () => context.go('/driver/home'),
+                                child: Text(
+                                  _t('Driver Home', 'الصفحة الرئيسية للسائق'),
+                                  style: TextStyle(
+                                    fontFamily: _fontFamily,
+                                    fontFamilyFallback:
+                                        AppTextStyles.fontFamilyFallback,
+                                    fontWeight: FontWeight.w700,
+                                    color: palette.iris,
+                                  ),
+                                ),
+                              ),
+                          ],
                         ),
-                        if (active && !cashEnabled)
-                          Padding(
-                            padding: const EdgeInsets.only(top: 6),
-                            child: Text(
-                              _t(
-                                'Cash completion is unavailable in this environment.',
-                                'إنهاء الرحلة النقدية غير متاح في هذه البيئة.',
-                              ),
-                              textAlign: TextAlign.center,
-                              style: TextStyle(
-                                fontFamily: _fontFamily,
-                                fontFamilyFallback:
-                                    AppTextStyles.fontFamilyFallback,
-                                fontSize: 12.5,
-                                color: palette.secondary,
-                              ),
-                            ),
-                          ),
-                        if (active)
-                          TextButton.icon(
-                            key: const ValueKey(
-                              'driver-journey-safety-support',
-                            ),
-                            style: TextButton.styleFrom(
-                              foregroundColor: palette.secondary,
-                              minimumSize: const Size(0, 44),
-                            ),
-                            onPressed: () => context.push('/driver/support'),
-                            icon: Icon(
-                              Icons.shield_outlined,
-                              size: 18,
-                              color: palette.iris,
-                            ),
-                            label: Text(
-                              _t('Safety & support', 'السلامة والدعم'),
-                              style: TextStyle(
-                                fontFamily: _fontFamily,
-                                fontFamilyFallback:
-                                    AppTextStyles.fontFamilyFallback,
-                                fontSize: 14.5,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                          ),
-                        if (!active && progression?.canCancel == true)
-                          TextButton(
-                            style: TextButton.styleFrom(
-                              foregroundColor: palette.coral,
-                              minimumSize: const Size(0, 42),
-                            ),
-                            onPressed: _confirmingCancellation ||
-                                    progression?.busy == true
-                                ? null
-                                : () async {
-                                    setState(
-                                      () => _confirmingCancellation = true,
-                                    );
-                                    try {
-                                      await _cancel(journey);
-                                    } finally {
-                                      if (mounted) {
-                                        setState(
-                                          () => _confirmingCancellation = false,
-                                        );
-                                      }
-                                    }
-                                  },
-                            child: Text(
-                              _t('Cancel ride', 'إلغاء الرحلة'),
-                              style: TextStyle(
-                                fontFamily: _fontFamily,
-                                fontFamilyFallback:
-                                    AppTextStyles.fontFamilyFallback,
-                                fontSize: 14.5,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                          ),
-                      ],
-                      if (path == null)
-                        TextButton(
-                          onPressed: () => context.go('/driver/home'),
-                          child: Text(
-                            _t('Driver Home', 'الصفحة الرئيسية للسائق'),
-                            style: TextStyle(
-                              fontFamily: _fontFamily,
-                              fontFamilyFallback:
-                                  AppTextStyles.fontFamilyFallback,
-                              fontWeight: FontWeight.w700,
-                              color: palette.iris,
-                            ),
-                          ),
-                        ),
-                    ],
-                  ),
+                      ),
+                  ],
                 ),
               ),
             ),
@@ -1472,6 +1638,7 @@ class _JourneyState extends ConsumerState<DriverTripJourneyScreen>
     HeritageHomePalette palette,
     CanonicalTripStop stop, {
     required bool isNext,
+    required Color aquaText,
   }) =>
       ListTile(
         contentPadding: EdgeInsets.zero,
@@ -1512,7 +1679,7 @@ class _JourneyState extends ConsumerState<DriverTripJourneyScreen>
             fontSize: 12,
             fontWeight: FontWeight.w600,
             color: stop.reached
-                ? palette.aqua
+                ? aquaText
                 : isNext
                     ? palette.iris
                     : palette.secondary,
@@ -1566,26 +1733,67 @@ class _JourneyState extends ConsumerState<DriverTripJourneyScreen>
             icon: const Icon(Icons.copy_rounded, size: 20),
           ),
           if (callPhone != null) ...[
-            const SizedBox(width: 8),
+            const SizedBox(width: 10),
             IconButton(
               key: const ValueKey('driver-journey-call-rider'),
               style: IconButton.styleFrom(
                 backgroundColor: palette.aqua.withValues(
                   alpha: isDark ? 0.22 : 0.14,
                 ),
-                foregroundColor: palette.aqua,
-                minimumSize: const Size(44, 44),
-                fixedSize: const Size(44, 44),
+                foregroundColor:
+                    isDark ? palette.aqua : const Color(0xFF146B70),
+                minimumSize: const Size(48, 48),
+                fixedSize: const Size(48, 48),
                 shape: const CircleBorder(),
                 padding: EdgeInsets.zero,
               ),
               tooltip: callTooltip ?? _t('Call passenger', 'الاتصال بالراكب'),
               onPressed: () => unawaited(_callContact(callPhone)),
-              icon: const Icon(Icons.call_rounded, size: 20),
+              icon: const Icon(Icons.call_rounded, size: 22),
             ),
           ],
         ],
       );
+
+  Future<void> _openExternalNavigation(LocationPoint target) async {
+    final uri = Uri.parse(
+      'https://www.google.com/maps/dir/?api=1&destination=${target.latitude},${target.longitude}&travelmode=driving',
+    );
+    try {
+      final launched = await launchUrl(
+        uri,
+        mode: LaunchMode.externalApplication,
+      );
+      if (!launched && mounted) {
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(
+            SnackBar(
+              content: Text(
+                _t(
+                  'Could not open navigation app.',
+                  'تعذر فتح تطبيق الملاحة.',
+                ),
+              ),
+            ),
+          );
+      }
+    } on Object {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            content: Text(
+              _t(
+                'Could not open navigation app.',
+                'تعذر فتح تطبيق الملاحة.',
+              ),
+            ),
+          ),
+        );
+    }
+  }
 
   Future<void> _callContact(String phone) async {
     final uri = Uri(scheme: 'tel', path: phone);

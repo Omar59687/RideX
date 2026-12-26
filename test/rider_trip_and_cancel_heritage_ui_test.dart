@@ -384,8 +384,11 @@ void main() {
           .pumpWidget(_wrapRouter(container: container, router: router));
       await tester.pumpAndSettle();
 
-      // Open Heritage cancellation bottom sheet
-      await tester.tap(find.byKey(const ValueKey('canonical-trip-cancel')));
+      // Open Heritage cancellation bottom sheet (scroll below fare summary card)
+      final cancelButton = find.byKey(const ValueKey('canonical-trip-cancel'));
+      await tester.ensureVisible(cancelButton);
+      await tester.pumpAndSettle();
+      await tester.tap(cancelButton);
       await tester.pumpAndSettle();
 
       expect(find.text('Cancel this ride?'), findsOneWidget);
@@ -405,7 +408,9 @@ void main() {
       expect(cancels.cancelCalls, 0);
 
       // Re-open, select reason, and confirm
-      await tester.tap(find.byKey(const ValueKey('canonical-trip-cancel')));
+      await tester.ensureVisible(cancelButton);
+      await tester.pumpAndSettle();
+      await tester.tap(cancelButton);
       await tester.pumpAndSettle();
       await tester.tap(
         find.byKey(const ValueKey('cancellation-reason-Driver took too long')),

@@ -45,6 +45,7 @@ class _RiderHomeScreenState extends ConsumerState<RiderHomeScreen>
   bool _restoring = false;
   bool _restorationResolved = false;
   String? _restoreMessage;
+  String? _restoreMessageAr;
   RiderBookingSearchSnapshot? _resumableBooking;
   String? _attemptedSessionId;
   Timer? _retryTimer;
@@ -105,6 +106,7 @@ class _RiderHomeScreenState extends ConsumerState<RiderHomeScreen>
       if (_restoreMessage != null || !_restorationResolved) {
         setState(() {
           _restoreMessage = null;
+          _restoreMessageAr = null;
           _restorationResolved = true;
         });
       }
@@ -116,7 +118,10 @@ class _RiderHomeScreenState extends ConsumerState<RiderHomeScreen>
     final generation = ++_restorationGeneration;
     _attemptedSessionId = riderId;
     _restoring = true;
-    setState(() => _restoreMessage = 'Checking for an active Trip…');
+    setState(() {
+      _restoreMessage = 'Checking for an active Trip…';
+      _restoreMessageAr = 'جارٍ التحقق من وجود رحلة نشطة…';
+    });
     try {
       final pendingFare = await ref
           .read(pendingFareLockControllerProvider.notifier)
@@ -130,6 +135,8 @@ class _RiderHomeScreenState extends ConsumerState<RiderHomeScreen>
           pendingFare.status != FareLockRecoveryStatus.confirmed) {
         _markUncertain(
           'A previous Booking request needs canonical recovery. Home is not confirmed as clear.',
+          messageAr:
+              'لديك طلب رحلة سابق يحتاج إلى استعادة الحالة. لم يتم تأكيد فراغ الرئيسية بعد.',
         );
         return;
       }
@@ -145,6 +152,7 @@ class _RiderHomeScreenState extends ConsumerState<RiderHomeScreen>
         if (pendingBooking == null) {
           _markUncertain(
             'The previous Booking is not yet visible canonically. Retry recovery.',
+            messageAr: 'الطلب السابق غير ظاهر بعد. يرجى إعادة المحاولة.',
           );
           return;
         }
@@ -218,6 +226,7 @@ class _RiderHomeScreenState extends ConsumerState<RiderHomeScreen>
       }
       setState(() {
         _restoreMessage = null;
+        _restoreMessageAr = null;
         _resumableBooking = null;
         _restorationResolved = true;
       });
@@ -233,6 +242,8 @@ class _RiderHomeScreenState extends ConsumerState<RiderHomeScreen>
           ref.read(sessionControllerProvider).user?.id == riderId) {
         _markUncertain(
           'Active Booking or Trip status is unavailable. Home is not confirmed as clear.',
+          messageAr:
+              'تعذّر التحقق من حالة الرحلة أو الطلب النشط حالياً. يمكنك المحاولة مجدداً.',
         );
       }
     } finally {
@@ -254,6 +265,7 @@ class _RiderHomeScreenState extends ConsumerState<RiderHomeScreen>
     setState(() {
       _resumableBooking = booking;
       _restoreMessage = null;
+      _restoreMessageAr = null;
       _restorationResolved = true;
     });
   }
@@ -271,10 +283,11 @@ class _RiderHomeScreenState extends ConsumerState<RiderHomeScreen>
     );
   }
 
-  void _markUncertain(String message) {
+  void _markUncertain(String message, {String? messageAr}) {
     if (!mounted) return;
     setState(() {
       _restoreMessage = message;
+      _restoreMessageAr = messageAr;
       _restorationResolved = false;
     });
     _retryTimer?.cancel();
@@ -348,6 +361,7 @@ class _RiderHomeScreenState extends ConsumerState<RiderHomeScreen>
       _restorationResolved = false;
       _navigatedToRecovery = false;
       _restoreMessage = null;
+      _restoreMessageAr = null;
       _resumableBooking = null;
       _autoRetryCount = 0;
       _restorationGeneration++;
@@ -377,7 +391,7 @@ class _RiderHomeScreenState extends ConsumerState<RiderHomeScreen>
     final savedPlacesState = ref.watch(savedPlacesControllerProvider);
     final name = session.user?.name.trim();
     final firstName = name == null || name.isEmpty
-        ? 'Rider'
+        ? (isArabic ? 'الراكب' : 'Rider')
         : name.split(RegExp(r'\s+')).first;
     final showBadge =
         ref.watch(riderNotificationBadgeProvider).valueOrNull ?? true;
@@ -534,7 +548,10 @@ class _RiderHomeScreenState extends ConsumerState<RiderHomeScreen>
                               children: [
                                 Expanded(
                                   child: Text(
-                                    _restoreMessage!,
+                                    isArabic
+                                        ? (_restoreMessageAr ??
+                                            _restoreMessage!)
+                                        : _restoreMessage!,
                                     style: theme.textTheme.bodySmall?.copyWith(
                                       color: palette.ink,
                                       fontWeight: FontWeight.w600,
@@ -926,7 +943,7 @@ class _ExpandedMapOverlay extends StatelessWidget {
                   icon: Icons.add_rounded,
                   color: palette.ink,
                   palette: palette,
-                  tooltip: 'Zoom in',
+                  tooltip: isArabic ? 'تكبير' : 'Zoom in',
                   onTap: onZoomIn,
                 ),
                 const SizedBox(height: 8),
@@ -935,7 +952,7 @@ class _ExpandedMapOverlay extends StatelessWidget {
                   icon: Icons.remove_rounded,
                   color: palette.ink,
                   palette: palette,
-                  tooltip: 'Zoom out',
+                  tooltip: isArabic ? 'تصغير' : 'Zoom out',
                   onTap: onZoomOut,
                 ),
                 const SizedBox(height: 8),
@@ -944,7 +961,7 @@ class _ExpandedMapOverlay extends StatelessWidget {
                   icon: Icons.my_location_rounded,
                   color: palette.iris,
                   palette: palette,
-                  tooltip: 'Recenter',
+                  tooltip: isArabic ? 'إعادة التمركز' : 'Recenter',
                   onTap: onRecenter,
                 ),
               ],
@@ -1044,14 +1061,15 @@ class _ExpandedMapOverlay extends StatelessWidget {
                   DecoratedBox(
                     decoration: BoxDecoration(
                       color: palette.iris,
-                      borderRadius: BorderRadius.circular(15),
+                      borderRadius: BorderRadius.circular(999),
                     ),
                     child: Material(
                       color: Colors.transparent,
-                      borderRadius: BorderRadius.circular(15),
+                      shape: const StadiumBorder(),
                       clipBehavior: Clip.antiAlias,
                       child: InkWell(
                         key: const ValueKey('rider-home-map-set-pickup'),
+                        customBorder: const StadiumBorder(),
                         onTap: onSetPickup,
                         child: ConstrainedBox(
                           constraints: const BoxConstraints(minHeight: 52),

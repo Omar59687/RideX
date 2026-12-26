@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:ridex/app/l10n/l10n_extensions.dart';
-import 'package:ridex/app/theme/app_colors.dart';
 import 'package:ridex/app/theme/app_spacing.dart';
 import 'package:ridex/core/providers/session_providers.dart';
 import 'package:ridex/core/utils/validators.dart';
@@ -10,6 +9,7 @@ import 'package:ridex/core/widgets/app_button.dart';
 import 'package:ridex/core/widgets/app_text_field.dart';
 import 'package:ridex/features/auth/presentation/widgets/auth_shell.dart';
 import 'package:ridex/features/auth/presentation/widgets/jordan_phone_field.dart';
+import 'package:ridex/features/rider_home/presentation/widgets/heritage_home_tokens.dart';
 
 /// Approved Heritage Registration — Option B (Two-Step Rider Registration).
 /// Preserves form values between steps, enforces password confirmation and
@@ -201,11 +201,13 @@ class _SignUpScreenState extends ConsumerState<SignUpScreen> {
 
   Widget _buildStep2(BuildContext context, ColorScheme colors) {
     final l10n = context.l10n;
+    final palette = HeritageHomePalette.of(context);
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     final strength = _passwordStrength(_passwordController.text);
     final strengthColor = switch (strength) {
-      3 => AppColors.aqua700,
-      2 => const Color(0xFFD99A26),
-      1 => AppColors.coral700,
+      3 => palette.aqua,
+      2 => isDark ? const Color(0xFFF5C942) : const Color(0xFFD99A26),
+      1 => palette.coral,
       _ => colors.outline,
     };
     final strengthLabel = switch (strength) {
@@ -280,10 +282,10 @@ class _SignUpScreenState extends ConsumerState<SignUpScreen> {
                   width: double.infinity,
                   padding: const EdgeInsets.all(AppSpacing.md),
                   decoration: BoxDecoration(
-                    color: AppColors.aqua700.withValues(alpha: 0.1),
+                    color: palette.aqua.withValues(alpha: 0.1),
                     borderRadius: BorderRadius.circular(12),
                     border: Border.all(
-                      color: AppColors.aqua700.withValues(alpha: 0.35),
+                      color: palette.aqua.withValues(alpha: 0.35),
                     ),
                   ),
                   child: Column(
@@ -292,9 +294,9 @@ class _SignUpScreenState extends ConsumerState<SignUpScreen> {
                       Row(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          const Icon(
+                          Icon(
                             Icons.mark_email_read_outlined,
-                            color: AppColors.aqua700,
+                            color: palette.aqua,
                             size: 20,
                           ),
                           const SizedBox(width: AppSpacing.xs),

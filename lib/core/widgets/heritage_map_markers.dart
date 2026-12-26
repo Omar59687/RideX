@@ -7,6 +7,41 @@ import 'package:ridex/app/theme/app_text_styles.dart';
 import 'package:ridex/core/models/location_point.dart';
 import 'package:ridex/features/rider_home/presentation/widgets/heritage_home_tokens.dart';
 
+/// Tasteful Heritage Midnight dark Google Maps JSON style harmonized with
+/// `HeritageHomePalette.dark` (`#19162B` land/geometry, `#231F3D` local roads,
+/// `#2E2852` arterial/highway fill with `#3A3364` strokes, `#121024` water,
+/// `#1E1B33` parks/POI, soft `#B6B1CC` primary labels, `#7E7899` secondary
+/// labels, and reduced transit/POI clutter).
+const String kHeritageMidnightMapStyle = '''
+[
+  {"elementType":"geometry","stylers":[{"color":"#19162B"}]},
+  {"elementType":"labels.text.fill","stylers":[{"color":"#B6B1CC"}]},
+  {"elementType":"labels.text.stroke","stylers":[{"color":"#19162B"}]},
+  {"featureType":"administrative.locality","elementType":"labels.text.fill","stylers":[{"color":"#B6B1CC"}]},
+  {"featureType":"administrative.neighborhood","elementType":"labels.text.fill","stylers":[{"color":"#7E7899"}]},
+  {"featureType":"poi","elementType":"geometry","stylers":[{"color":"#1E1B33"}]},
+  {"featureType":"poi","elementType":"labels.text.fill","stylers":[{"color":"#7E7899"}]},
+  {"featureType":"poi","elementType":"labels.icon","stylers":[{"visibility":"off"}]},
+  {"featureType":"poi.business","stylers":[{"visibility":"off"}]},
+  {"featureType":"poi.park","elementType":"geometry","stylers":[{"color":"#1E1B33"}]},
+  {"featureType":"poi.park","elementType":"labels.text.fill","stylers":[{"color":"#7E7899"}]},
+  {"featureType":"road","elementType":"geometry","stylers":[{"color":"#231F3D"}]},
+  {"featureType":"road","elementType":"geometry.stroke","stylers":[{"color":"#1E1B33"}]},
+  {"featureType":"road","elementType":"labels.text.fill","stylers":[{"color":"#7E7899"}]},
+  {"featureType":"road.arterial","elementType":"geometry.fill","stylers":[{"color":"#2E2852"}]},
+  {"featureType":"road.arterial","elementType":"geometry.stroke","stylers":[{"color":"#3A3364"}]},
+  {"featureType":"road.arterial","elementType":"labels.text.fill","stylers":[{"color":"#B6B1CC"}]},
+  {"featureType":"road.highway","elementType":"geometry.fill","stylers":[{"color":"#2E2852"}]},
+  {"featureType":"road.highway","elementType":"geometry.stroke","stylers":[{"color":"#3A3364"}]},
+  {"featureType":"road.highway","elementType":"labels.text.fill","stylers":[{"color":"#B6B1CC"}]},
+  {"featureType":"road.highway.controlled_access","elementType":"geometry.fill","stylers":[{"color":"#2E2852"}]},
+  {"featureType":"road.highway.controlled_access","elementType":"geometry.stroke","stylers":[{"color":"#3A3364"}]},
+  {"featureType":"transit","stylers":[{"visibility":"off"}]},
+  {"featureType":"water","elementType":"geometry","stylers":[{"color":"#121024"}]},
+  {"featureType":"water","elementType":"labels.text.fill","stylers":[{"color":"#7E7899"}]}
+]
+''';
+
 /// Unified 2-color Heritage Google Maps marker icons:
 /// - Pickup: Terracotta Coral teardrop with circular core
 /// - Destination: Oasis Teal teardrop with rounded-square core
@@ -312,13 +347,13 @@ class HeritageMapMarkers {
             const Color(0xFF242233).withValues(alpha: isDark ? 0.36 : 0.18),
     );
 
-    // Crisp white circle fill.
+    // Surface fill in dark mode (harmonized with HeritageTripMap); crisp white in light mode.
     canvas.drawCircle(
       center,
       radius,
       Paint()
         ..isAntiAlias = true
-        ..color = Colors.white,
+        ..color = isDark ? HeritageHomePalette.dark.surface : Colors.white,
     );
 
     // Iris 2.5px ring.
@@ -340,7 +375,7 @@ class HeritageMapMarkers {
           fontFamily: AppTextStyles.fontFamily,
           fontSize: 11.5,
           fontWeight: FontWeight.w800,
-          color: isDark ? const Color(0xFF242233) : irisColor,
+          color: isDark ? Colors.white : HeritageHomePalette.light.ink,
           height: 1.0,
         ),
       ),

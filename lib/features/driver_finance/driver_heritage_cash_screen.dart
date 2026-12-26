@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:ridex/app/theme/app_text_styles.dart';
 import 'package:ridex/core/models/driver_trip_completion.dart';
 import 'package:ridex/core/widgets/ride_x_brand.dart';
 import 'package:ridex/features/history/data/driver_trip_history_contract.dart';
@@ -32,6 +33,10 @@ class DriverHeritageCashScreen extends ConsumerWidget {
     final state = controller?.state;
     final palette = HeritageHomePalette.of(context);
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final isArabic = Localizations.localeOf(context).languageCode == 'ar';
+    final fontFamily =
+        isArabic ? AppTextStyles.arabicFontFamily : AppTextStyles.fontFamily;
+    final aquaText = isDark ? palette.aqua : const Color(0xFF146B70);
     final isBusy = tripRead.isLoading ||
         receipt?.isLoading == true ||
         state == DriverCashCompletionState.processing;
@@ -53,8 +58,8 @@ class DriverHeritageCashScreen extends ConsumerWidget {
             )
           : driverText(context, 'Cash receipt unavailable or unverified',
               'الإيصال النقدي غير متاح أو غير مؤكد'),
-      DriverCashCompletionState.processing => driverText(context,
-          'Checking canonical trip status…', 'جارٍ التحقق من حالة الرحلة…'),
+      DriverCashCompletionState.processing => driverText(
+          context, 'Checking trip status…', 'جارٍ التحقق من حالة الرحلة…'),
       DriverCashCompletionState.unresolved ||
       DriverCashCompletionState.networkFailure ||
       DriverCashCompletionState.storageFailure =>
@@ -141,9 +146,11 @@ class DriverHeritageCashScreen extends ConsumerWidget {
                         headline,
                         textAlign: TextAlign.center,
                         style: TextStyle(
+                          fontFamily: fontFamily,
+                          fontFamilyFallback: AppTextStyles.fontFamilyFallback,
                           fontSize: 26,
                           fontWeight: FontWeight.w800,
-                          letterSpacing: -0.5,
+                          letterSpacing: isArabic ? 0 : -0.5,
                           height: 1.15,
                           color: palette.ink,
                         ),
@@ -155,6 +162,9 @@ class DriverHeritageCashScreen extends ConsumerWidget {
                           message,
                           textAlign: TextAlign.center,
                           style: TextStyle(
+                            fontFamily: fontFamily,
+                            fontFamilyFallback:
+                                AppTextStyles.fontFamilyFallback,
                             fontSize: 14,
                             height: 1.4,
                             color: palette.secondary,
@@ -190,11 +200,17 @@ class DriverHeritageCashScreen extends ConsumerWidget {
                             children: [
                               Text(
                                 completed
-                                    ? driverText(
-                                        context,
-                                        'Verified Cash amount',
-                                        'المبلغ النقدي المؤكد',
-                                      )
+                                    ? evidence != null
+                                        ? driverText(
+                                            context,
+                                            'Verified Cash amount',
+                                            'المبلغ النقدي المؤكد',
+                                          )
+                                        : driverText(
+                                            context,
+                                            'Cash amount unavailable',
+                                            'المبلغ النقدي غير متاح',
+                                          )
                                     : driverText(
                                         context,
                                         'Cash fare to collect',
@@ -202,6 +218,9 @@ class DriverHeritageCashScreen extends ConsumerWidget {
                                       ),
                                 textAlign: TextAlign.center,
                                 style: TextStyle(
+                                  fontFamily: fontFamily,
+                                  fontFamilyFallback:
+                                      AppTextStyles.fontFamilyFallback,
                                   fontSize: 13,
                                   fontWeight: FontWeight.w600,
                                   color: palette.secondary,
@@ -226,7 +245,7 @@ class DriverHeritageCashScreen extends ConsumerWidget {
                                     ),
                                     background:
                                         palette.aqua.withValues(alpha: 0.13),
-                                    foreground: palette.aqua,
+                                    foreground: aquaText,
                                   ),
                                   if (evidence != null)
                                     _StatusPill(
@@ -247,6 +266,9 @@ class DriverHeritageCashScreen extends ConsumerWidget {
                         Text(
                           driverText(context, 'Trip summary', 'ملخص الرحلة'),
                           style: TextStyle(
+                            fontFamily: fontFamily,
+                            fontFamilyFallback:
+                                AppTextStyles.fontFamilyFallback,
                             fontSize: 15.5,
                             fontWeight: FontWeight.w800,
                             color: palette.ink,
@@ -283,6 +305,9 @@ class DriverHeritageCashScreen extends ConsumerWidget {
                             ),
                             textAlign: TextAlign.center,
                             style: TextStyle(
+                              fontFamily: fontFamily,
+                              fontFamilyFallback:
+                                  AppTextStyles.fontFamilyFallback,
                               fontSize: 13,
                               fontWeight: FontWeight.w600,
                               color: palette.iris,
@@ -437,7 +462,10 @@ class DriverHeritageCashScreen extends ConsumerWidget {
                             foregroundColor: palette.secondary,
                             minimumSize: const Size(0, 40),
                             padding: const EdgeInsets.symmetric(horizontal: 12),
-                            textStyle: const TextStyle(
+                            textStyle: TextStyle(
+                              fontFamily: fontFamily,
+                              fontFamilyFallback:
+                                  AppTextStyles.fontFamilyFallback,
                               fontSize: 13.5,
                               fontWeight: FontWeight.w600,
                             ),
@@ -462,7 +490,10 @@ class DriverHeritageCashScreen extends ConsumerWidget {
                             foregroundColor: palette.secondary,
                             minimumSize: const Size(0, 40),
                             padding: const EdgeInsets.symmetric(horizontal: 12),
-                            textStyle: const TextStyle(
+                            textStyle: TextStyle(
+                              fontFamily: fontFamily,
+                              fontFamilyFallback:
+                                  AppTextStyles.fontFamilyFallback,
                               fontSize: 14,
                               fontWeight: FontWeight.w700,
                             ),
@@ -506,15 +537,20 @@ class _CashFareDisplay extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isArabic = Localizations.localeOf(context).languageCode == 'ar';
+    final fontFamily =
+        isArabic ? AppTextStyles.arabicFontFamily : AppTextStyles.fontFamily;
     final value = fils;
     if (value == null) {
       return Text(
         '—',
         textAlign: TextAlign.center,
         style: TextStyle(
+          fontFamily: fontFamily,
+          fontFamilyFallback: AppTextStyles.fontFamilyFallback,
           fontSize: 36,
           fontWeight: FontWeight.w800,
-          letterSpacing: -1.0,
+          letterSpacing: isArabic ? 0 : -1.0,
           height: 1.1,
           color: palette.ink,
         ),
@@ -527,9 +563,11 @@ class _CashFareDisplay extends StatelessWidget {
         formatted,
         textAlign: TextAlign.center,
         style: TextStyle(
+          fontFamily: fontFamily,
+          fontFamilyFallback: AppTextStyles.fontFamilyFallback,
           fontSize: 36,
           fontWeight: FontWeight.w800,
-          letterSpacing: -1.0,
+          letterSpacing: isArabic ? 0 : -1.0,
           height: 1.1,
           color: palette.ink,
           fontFeatures: const [FontFeature.tabularFigures()],
@@ -539,6 +577,8 @@ class _CashFareDisplay extends StatelessWidget {
     return Text.rich(
       TextSpan(
         style: TextStyle(
+          fontFamily: fontFamily,
+          fontFamilyFallback: AppTextStyles.fontFamilyFallback,
           color: palette.ink,
           fontWeight: FontWeight.w800,
           height: 1.1,
@@ -547,11 +587,17 @@ class _CashFareDisplay extends StatelessWidget {
         children: [
           TextSpan(
             text: formatted.substring(0, spaceIndex),
-            style: const TextStyle(fontSize: 36, letterSpacing: -1.0),
+            style: TextStyle(
+              fontSize: 36,
+              letterSpacing: isArabic ? 0 : -1.0,
+            ),
           ),
           TextSpan(
             text: formatted.substring(spaceIndex),
-            style: const TextStyle(fontSize: 20, letterSpacing: -0.3),
+            style: TextStyle(
+              fontSize: 20,
+              letterSpacing: isArabic ? 0 : -0.3,
+            ),
           ),
         ],
       ),
@@ -592,6 +638,10 @@ class _StatusPill extends StatelessWidget {
             child: Text(
               label,
               style: TextStyle(
+                fontFamily: Localizations.localeOf(context).languageCode == 'ar'
+                    ? AppTextStyles.arabicFontFamily
+                    : AppTextStyles.fontFamily,
+                fontFamilyFallback: AppTextStyles.fontFamilyFallback,
                 fontSize: 12.5,
                 fontWeight: FontWeight.w700,
                 color: foreground,
@@ -669,6 +719,9 @@ class _RouteRailRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isArabic = Localizations.localeOf(context).languageCode == 'ar';
+    final fontFamily =
+        isArabic ? AppTextStyles.arabicFontFamily : AppTextStyles.fontFamily;
     final Widget dot;
     if (stopIndex != null) {
       dot = Container(
@@ -735,6 +788,8 @@ class _RouteRailRow extends StatelessWidget {
                       child: Text(
                         caption!,
                         style: TextStyle(
+                          fontFamily: fontFamily,
+                          fontFamilyFallback: AppTextStyles.fontFamilyFallback,
                           fontSize: 12,
                           fontWeight: FontWeight.w600,
                           color: palette.secondary,
@@ -744,6 +799,8 @@ class _RouteRailRow extends StatelessWidget {
                   Text(
                     label,
                     style: TextStyle(
+                      fontFamily: fontFamily,
+                      fontFamilyFallback: AppTextStyles.fontFamilyFallback,
                       fontSize: 15,
                       fontWeight: FontWeight.w700,
                       color: palette.ink,
@@ -773,6 +830,9 @@ class _PrimaryPillButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isArabic = Localizations.localeOf(context).languageCode == 'ar';
+    final fontFamily =
+        isArabic ? AppTextStyles.arabicFontFamily : AppTextStyles.fontFamily;
     return SizedBox(
       height: 54,
       width: double.infinity,
@@ -784,7 +844,9 @@ class _PrimaryPillButton extends StatelessWidget {
           disabledForegroundColor: Colors.white.withValues(alpha: 0.9),
           elevation: 0,
           shape: const StadiumBorder(),
-          textStyle: const TextStyle(
+          textStyle: TextStyle(
+            fontFamily: fontFamily,
+            fontFamilyFallback: AppTextStyles.fontFamilyFallback,
             fontSize: 16,
             fontWeight: FontWeight.w700,
           ),
@@ -811,6 +873,9 @@ class _SecondaryPillButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isArabic = Localizations.localeOf(context).languageCode == 'ar';
+    final fontFamily =
+        isArabic ? AppTextStyles.arabicFontFamily : AppTextStyles.fontFamily;
     return OutlinedButton.icon(
       style: OutlinedButton.styleFrom(
         backgroundColor: palette.surface,
@@ -819,7 +884,9 @@ class _SecondaryPillButton extends StatelessWidget {
         minimumSize: const Size(0, 44),
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
         shape: const StadiumBorder(),
-        textStyle: const TextStyle(
+        textStyle: TextStyle(
+          fontFamily: fontFamily,
+          fontFamilyFallback: AppTextStyles.fontFamilyFallback,
           fontSize: 13.5,
           fontWeight: FontWeight.w700,
         ),
@@ -865,6 +932,9 @@ class _AsyncCashButtonState extends State<_AsyncCashButton> {
 
   @override
   Widget build(BuildContext context) {
+    final isArabic = Localizations.localeOf(context).languageCode == 'ar';
+    final fontFamily =
+        isArabic ? AppTextStyles.arabicFontFamily : AppTextStyles.fontFamily;
     final p = widget.palette;
     final fg = widget.filled ? Colors.white : p.iris;
     final child = _running
@@ -897,7 +967,9 @@ class _AsyncCashButtonState extends State<_AsyncCashButton> {
             disabledForegroundColor: Colors.white,
             elevation: 0,
             shape: const StadiumBorder(),
-            textStyle: const TextStyle(
+            textStyle: TextStyle(
+              fontFamily: fontFamily,
+              fontFamilyFallback: AppTextStyles.fontFamilyFallback,
               fontSize: 16,
               fontWeight: FontWeight.w700,
             ),
@@ -916,7 +988,9 @@ class _AsyncCashButtonState extends State<_AsyncCashButton> {
           foregroundColor: p.iris,
           side: BorderSide(color: p.iris.withValues(alpha: 0.45)),
           shape: const StadiumBorder(),
-          textStyle: const TextStyle(
+          textStyle: TextStyle(
+            fontFamily: fontFamily,
+            fontFamilyFallback: AppTextStyles.fontFamilyFallback,
             fontSize: 15,
             fontWeight: FontWeight.w700,
           ),

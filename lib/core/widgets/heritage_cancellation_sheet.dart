@@ -271,7 +271,7 @@ class _HeritageCancellationSheetContentState
                           },
                           style: ElevatedButton.styleFrom(
                             elevation: 0,
-                            backgroundColor: palette.coral,
+                            backgroundColor: HeritageHomePalette.light.coral,
                             foregroundColor: Colors.white,
                             shape: const StadiumBorder(),
                             padding: const EdgeInsets.symmetric(horizontal: 12),

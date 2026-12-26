@@ -118,8 +118,8 @@ class AdminHeritagePage extends StatelessWidget {
                   tooltip: adminText(context, 'Back', 'رجوع'),
                   padding: EdgeInsets.zero,
                   constraints: const BoxConstraints.tightFor(
-                    width: 38,
-                    height: 38,
+                    width: 44,
+                    height: 44,
                   ),
                   onPressed: () {
                     final router = GoRouter.maybeOf(context);
@@ -158,7 +158,9 @@ class AdminPageTitle extends StatelessWidget {
             fontSize: 28,
             height: 1.15,
             fontWeight: FontWeight.w800,
-            letterSpacing: -0.84,
+            letterSpacing: Localizations.localeOf(context).languageCode == 'ar'
+                ? 0
+                : -0.84,
           ),
         ),
         const SizedBox(height: 4),

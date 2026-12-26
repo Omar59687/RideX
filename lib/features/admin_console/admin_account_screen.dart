@@ -291,7 +291,7 @@ class _AdminAccountScreenState extends ConsumerState<AdminAccountScreen> {
                     height: 48,
                     alignment: Alignment.center,
                     decoration: BoxDecoration(
-                      color: const Color(0xff625bf6),
+                      color: p.iris,
                       borderRadius: BorderRadius.circular(16),
                     ),
                     child: const AdminHeritageIcon(
@@ -338,9 +338,21 @@ class _AdminAccountScreenState extends ConsumerState<AdminAccountScreen> {
                   TextButton(
                     onPressed:
                         !_busy && gateway?.isCurrent == true ? _editName : null,
-                    child: Text(
-                      t('Edit profile ›', 'تعديل الملف ‹'),
-                      style: const TextStyle(color: Colors.white),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          t('Edit profile', 'تعديل الملف'),
+                          style: const TextStyle(color: Colors.white),
+                        ),
+                        Icon(
+                          Localizations.localeOf(context).languageCode == 'ar'
+                              ? Icons.chevron_left_rounded
+                              : Icons.chevron_right_rounded,
+                          size: 16,
+                          color: Colors.white,
+                        ),
+                      ],
                     ),
                   ),
                 ],
@@ -503,7 +515,7 @@ class AdminSettingsScreen extends ConsumerWidget {
                                   children: [
                                     Container(
                                       height: 6,
-                                      color: const Color(0xff625bf6),
+                                      color: p.iris,
                                     ),
                                     const SizedBox(height: 4),
                                     Container(

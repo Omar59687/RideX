@@ -109,8 +109,8 @@ class _TripRatingHistoryScreenState extends State<TripRatingHistoryScreen> {
                                   borderRadius: BorderRadius.circular(12),
                                   onTap: () => Navigator.of(context).maybePop(),
                                   child: SizedBox(
-                                    width: 38,
-                                    height: 38,
+                                    width: 44,
+                                    height: 44,
                                     child: Center(
                                       child: HeritageHistoryIcon.backArrow(
                                         size: 22,
@@ -341,6 +341,11 @@ class _TripRatingHistoryScreenState extends State<TripRatingHistoryScreen> {
                           key: const Key('p9-rating-history-load-more-error'),
                           textAlign: TextAlign.center,
                           style: TextStyle(
+                            fontFamily: isArabic
+                                ? AppTextStyles.arabicFontFamily
+                                : AppTextStyles.fontFamily,
+                            fontFamilyFallback:
+                                AppTextStyles.fontFamilyFallback,
                             fontSize: 13,
                             fontWeight: FontWeight.w600,
                             color: palette.coral,
@@ -760,6 +765,8 @@ class _RatingHistoryCard extends StatelessWidget {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
+                    fontFamily: fontFamily,
+                    fontFamilyFallback: AppTextStyles.fontFamilyFallback,
                     fontSize: 12.5,
                     fontWeight: FontWeight.w500,
                     color: palette.secondary,
@@ -797,6 +804,9 @@ class _StateCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isArabic = Localizations.maybeLocaleOf(context)?.languageCode == 'ar';
+    final fontFamily =
+        isArabic ? AppTextStyles.arabicFontFamily : AppTextStyles.fontFamily;
     return Center(
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 20),
@@ -827,6 +837,8 @@ class _StateCard extends StatelessWidget {
                 key: messageKey,
                 textAlign: TextAlign.center,
                 style: TextStyle(
+                  fontFamily: fontFamily,
+                  fontFamilyFallback: AppTextStyles.fontFamilyFallback,
                   fontSize: 16,
                   fontWeight: FontWeight.w700,
                   height: 1.35,
@@ -839,6 +851,8 @@ class _StateCard extends StatelessWidget {
                   subtitle!,
                   textAlign: TextAlign.center,
                   style: TextStyle(
+                    fontFamily: fontFamily,
+                    fontFamilyFallback: AppTextStyles.fontFamilyFallback,
                     fontSize: 13.5,
                     height: 1.4,
                     color: palette.secondary,
@@ -872,6 +886,11 @@ String _formatRatingCount(
       return isDriverView
           ? '$countText تقييمات مستلمة'
           : '$countText تقييمات مرسلة';
+    }
+    if (!hasMore && count >= 11 && count <= 99) {
+      return isDriverView
+          ? '$countText تقييماً مستلماً'
+          : '$countText تقييماً مرسلاً';
     }
     return isDriverView ? '$countText تقييم مستلم' : '$countText تقييم مرسل';
   }

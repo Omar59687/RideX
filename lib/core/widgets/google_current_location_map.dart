@@ -5,6 +5,7 @@ import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:ridex/core/models/location_point.dart';
 import 'package:ridex/core/services/diagnostics/app_error_reporter.dart';
 import 'package:ridex/core/services/maps/ride_map_service.dart';
+import 'package:ridex/core/widgets/heritage_map_markers.dart';
 
 const Color _kGoogleLocationBlue = Color(0xFF1A73E8);
 const LatLng _kAmmanCenter = LatLng(31.9539, 35.9106);
@@ -49,6 +50,7 @@ class _GoogleCurrentLocationMapState extends State<GoogleCurrentLocationMap> {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     final point = widget.point;
     final target =
         point == null ? _kAmmanCenter : LatLng(point.latitude, point.longitude);
@@ -59,6 +61,7 @@ class _GoogleCurrentLocationMapState extends State<GoogleCurrentLocationMap> {
         target: target,
         zoom: point == null ? _kAmmanZoom : 16,
       ),
+      style: isDark ? kHeritageMidnightMapStyle : null,
       mapType: MapType.normal,
       markers: const {},
       circles: point == null
