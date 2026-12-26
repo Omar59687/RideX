@@ -14,6 +14,8 @@ import 'package:ridex/features/auth/presentation/widgets/jordan_phone_field.dart
 void main() {
   test('Jordan phone formatting and validation are deterministic', () {
     expect(JordanPhone.normalize('079 123 4567'), '+962791234567');
+    expect(JordanPhone.normalize('٠٧٩ ١٢٣ ٤٥٦٧'), '+962791234567');
+    expect(JordanPhone.normalize('۰۷۹ ۱۲۳ ۴۵۶۷'), '+962791234567');
     expect(JordanPhone.format('+962791234567'), '+962 79 123 4567');
     expect(JordanPhone.validate('+962 79 123 4567'), isNull);
     expect(JordanPhone.validate('+962 76 123 4567'), isNotNull);

@@ -267,8 +267,7 @@ void main() {
           findsOneWidget,
         );
 
-        // Unified 2-color Heritage Route Summary Card inside the sheet
-        expect(find.byType(HeritageRouteSummaryCard), findsOneWidget);
+        // Unified 2-color Heritage Route + Stops Card inside the sheet
         expect(find.text('Rainbow Street'), findsWidgets);
         expect(find.text('Abdali Mall'), findsOneWidget);
         expect(find.text(isAr ? '4.25 د.أ' : '4.25 JOD'), findsWidgets);
@@ -543,7 +542,7 @@ void main() {
       await tester.pumpAndSettle();
 
       // At 0 stars: helpful hint visible and Submit button cleanly disabled
-      expect(find.text('Tap a star above to rate'), findsOneWidget);
+      expect(find.text('Tap a star to rate'), findsOneWidget);
       final disabledBtn = tester.widget<ElevatedButton>(
         find.byKey(const ValueKey('canonical-trip-rate')),
       );
@@ -559,10 +558,14 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Excellent!'), findsOneWidget);
 
-      // Submit succeeds and navigates smoothly to /rider/home
+      // Submit succeeds, shows Thank you! confirmation, and Back to Home routes to /rider/home
       await tester.tap(find.byKey(const ValueKey('canonical-trip-rate')));
       await tester.pumpAndSettle();
       expect(ratingController.hasSubmitted(riderTripIdFixture), isTrue);
+      expect(find.text('Thank you! Your rating has been submitted.'),
+          findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('canonical-trip-back-home')));
+      await tester.pumpAndSettle();
       expect(find.text('Rider Home'), findsOneWidget);
     });
   });

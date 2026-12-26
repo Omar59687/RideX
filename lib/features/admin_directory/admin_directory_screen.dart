@@ -763,25 +763,31 @@ class _DirectoryBodyState extends ConsumerState<_DirectoryBody> {
         (t('Submitted', 'تاريخ التقديم'), _date(app.createdAt)),
         (
           t('National ID', 'الرقم الوطني'),
-          '${details['national_id_number'] ?? 'Unavailable'}'
+          '${details['national_id_number'] ?? t('Unavailable', 'غير متاح')}'
         ),
         (
           t('License number', 'رقم الرخصة'),
-          '${details['driver_license_number'] ?? 'Unavailable'}'
+          '${details['driver_license_number'] ?? t('Unavailable', 'غير متاح')}'
         ),
-        (t('City', 'المدينة'), '${details['city'] ?? 'Unavailable'}'),
+        (
+          t('City', 'المدينة'),
+          '${details['city'] ?? t('Unavailable', 'غير متاح')}'
+        ),
         (
           t('Vehicle', 'المركبة'),
-          '${vehicle['make'] ?? 'Unavailable'} ${vehicle['model'] ?? ''}'
+          '${vehicle['make'] ?? t('Unavailable', 'غير متاح')} ${vehicle['model'] ?? ''}'
         ),
-        (t('Category', 'الفئة'), '${vehicle['type'] ?? 'Unavailable'}'),
+        (
+          t('Category', 'الفئة'),
+          '${vehicle['type'] ?? t('Unavailable', 'غير متاح')}'
+        ),
         (
           t('Year and color', 'السنة واللون'),
-          '${vehicle['model_year'] ?? 'Unavailable'} · ${vehicle['color'] ?? 'Unavailable'}'
+          '${vehicle['model_year'] ?? t('Unavailable', 'غير متاح')} · ${vehicle['color'] ?? t('Unavailable', 'غير متاح')}'
         ),
         (
           t('Plate and seats', 'اللوحة والمقاعد'),
-          '${vehicle['registration_plate'] ?? 'Unavailable'} · ${vehicle['seat_capacity'] ?? 'Unavailable'}'
+          '${vehicle['registration_plate'] ?? t('Unavailable', 'غير متاح')} · ${vehicle['seat_capacity'] ?? t('Unavailable', 'غير متاح')}'
         ),
         if (app.rejectionReason case final reason?)
           (t('Rejection reason', 'سبب الرفض'), reason),
@@ -838,13 +844,25 @@ class _DirectoryBodyState extends ConsumerState<_DirectoryBody> {
     final session = ref.read(sessionControllerProvider);
     final client = ref.read(supabaseClientProvider);
     final key = rawKey is String ? rawKey : '';
-    if (!_current ||
-        session.role != RideRole.admin ||
+    if (!_current) return;
+    if (session.role != RideRole.admin ||
         session.user?.isBlocked != false ||
         client == null ||
         client.auth.currentUser?.id != session.user?.id ||
         !key.startsWith('${app.driverUserId}/') ||
         key.contains('..')) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              t(
+                'Document preview is unavailable.',
+                'معاينة المستند غير متاحة.',
+              ),
+            ),
+          ),
+        );
+      }
       return;
     }
     try {

@@ -40,11 +40,16 @@ class RiderHomeScreen extends ConsumerStatefulWidget {
 
 class _RiderHomeScreenState extends ConsumerState<RiderHomeScreen>
     with WidgetsBindingObserver {
+  static const int _maxAutoRetries = 3;
+
   bool _restoring = false;
   bool _restorationResolved = false;
   String? _restoreMessage;
+  RiderBookingSearchSnapshot? _resumableBooking;
   String? _attemptedSessionId;
   Timer? _retryTimer;
+  int _autoRetryCount = 0;
+  int _restorationGeneration = 0;
   bool _navigatedToRecovery = false;
   bool _mapExpanded = false;
   final TransformationController _mapTransformController =
@@ -61,6 +66,7 @@ class _RiderHomeScreenState extends ConsumerState<RiderHomeScreen>
 
   @override
   void dispose() {
+    _restorationGeneration++;
     _retryTimer?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     _mapTransformController
@@ -74,6 +80,7 @@ class _RiderHomeScreenState extends ConsumerState<RiderHomeScreen>
     if (state == AppLifecycleState.resumed) {
       _attemptedSessionId = null;
       _navigatedToRecovery = false;
+      _autoRetryCount = 0;
       unawaited(_restoreActiveTrip());
     }
   }
@@ -106,6 +113,7 @@ class _RiderHomeScreenState extends ConsumerState<RiderHomeScreen>
     final riderId = session.user!.id;
     if (_attemptedSessionId == riderId) return;
     final tripRepository = ref.read(riderTripTrackingRepositoryProvider);
+    final generation = ++_restorationGeneration;
     _attemptedSessionId = riderId;
     _restoring = true;
     setState(() => _restoreMessage = 'Checking for an active Trip…');
@@ -113,7 +121,9 @@ class _RiderHomeScreenState extends ConsumerState<RiderHomeScreen>
       final pendingFare = await ref
           .read(pendingFareLockControllerProvider.notifier)
           .recoverCanonically();
-      if (!mounted || ref.read(sessionControllerProvider).user?.id != riderId) {
+      if (!mounted ||
+          generation != _restorationGeneration ||
+          ref.read(sessionControllerProvider).user?.id != riderId) {
         return;
       }
       if (pendingFare != null &&
@@ -128,6 +138,7 @@ class _RiderHomeScreenState extends ConsumerState<RiderHomeScreen>
           bookingRequestId: pendingFare.command.bookingRequestId,
         );
         if (!mounted ||
+            generation != _restorationGeneration ||
             ref.read(sessionControllerProvider).user?.id != riderId) {
           return;
         }
@@ -142,7 +153,7 @@ class _RiderHomeScreenState extends ConsumerState<RiderHomeScreen>
           RiderBookingSearchStatus.searching,
           RiderBookingSearchStatus.matched,
         }.contains(pendingBooking.status)) {
-          _navigateToBooking(pendingBooking.bookingRequestId);
+          _showResumableBooking(pendingBooking);
           return;
         }
       }
@@ -152,12 +163,17 @@ class _RiderHomeScreenState extends ConsumerState<RiderHomeScreen>
           : null;
       final trip =
           tripDiscovery == null ? null : await tripDiscovery.findActiveTrip();
-      if (!mounted || ref.read(sessionControllerProvider).user?.id != riderId) {
+      if (!mounted ||
+          generation != _restorationGeneration ||
+          ref.read(sessionControllerProvider).user?.id != riderId) {
         return;
       }
       if (trip != null && !trip.isTerminal) {
         if (_navigatedToRecovery) return;
         _navigatedToRecovery = true;
+        _retryTimer?.cancel();
+        _retryTimer = null;
+        _autoRetryCount = 0;
         context.go(
           '/rider/canonical-trip?trip=${Uri.encodeQueryComponent(trip.tripId)}'
           '&booking=${Uri.encodeQueryComponent(trip.bookingRequestId)}&restored=true',
@@ -168,7 +184,9 @@ class _RiderHomeScreenState extends ConsumerState<RiderHomeScreen>
       final booking =
           await (bookingRepository as RiderActiveBookingDiscoveryRepository)
               .findActiveBooking();
-      if (!mounted || ref.read(sessionControllerProvider).user?.id != riderId) {
+      if (!mounted ||
+          generation != _restorationGeneration ||
+          ref.read(sessionControllerProvider).user?.id != riderId) {
         return;
       }
       if (booking != null) {
@@ -178,12 +196,16 @@ class _RiderHomeScreenState extends ConsumerState<RiderHomeScreen>
             bookingRequestId: booking.bookingRequestId,
           );
           if (!mounted ||
+              generation != _restorationGeneration ||
               ref.read(sessionControllerProvider).user?.id != riderId) {
             return;
           }
           if (assigned != null && !assigned.isTerminal) {
             if (_navigatedToRecovery) return;
             _navigatedToRecovery = true;
+            _retryTimer?.cancel();
+            _retryTimer = null;
+            _autoRetryCount = 0;
             context.go(
               '/rider/canonical-trip?trip=${Uri.encodeQueryComponent(assigned.tripId)}'
               '&booking=${Uri.encodeQueryComponent(assigned.bookingRequestId)}&restored=true',
@@ -191,26 +213,30 @@ class _RiderHomeScreenState extends ConsumerState<RiderHomeScreen>
             return;
           }
         }
-        _navigateToBooking(booking.bookingRequestId);
+        _showResumableBooking(booking);
         return;
       }
       setState(() {
         _restoreMessage = null;
+        _resumableBooking = null;
         _restorationResolved = true;
       });
       _retryTimer?.cancel();
       _retryTimer = null;
+      _autoRetryCount = 0;
     } on Object catch (error, _) {
       debugPrint(
         'RiderHomeScreen._restoreActiveTrip failed: ${error.runtimeType}',
       );
-      if (mounted && ref.read(sessionControllerProvider).user?.id == riderId) {
+      if (mounted &&
+          generation == _restorationGeneration &&
+          ref.read(sessionControllerProvider).user?.id == riderId) {
         _markUncertain(
           'Active Booking or Trip status is unavailable. Home is not confirmed as clear.',
         );
       }
     } finally {
-      if (mounted) {
+      if (mounted && generation == _restorationGeneration) {
         setState(() => _restoring = false);
         if (ref.read(sessionControllerProvider).user?.id != riderId) {
           _attemptedSessionId = null;
@@ -218,6 +244,23 @@ class _RiderHomeScreenState extends ConsumerState<RiderHomeScreen>
         }
       }
     }
+  }
+
+  void _showResumableBooking(RiderBookingSearchSnapshot booking) {
+    if (!mounted) return;
+    _retryTimer?.cancel();
+    _retryTimer = null;
+    _autoRetryCount = 0;
+    setState(() {
+      _resumableBooking = booking;
+      _restoreMessage = null;
+      _restorationResolved = true;
+    });
+  }
+
+  void _dismissResumableBooking() {
+    if (!mounted) return;
+    setState(() => _resumableBooking = null);
   }
 
   void _navigateToBooking(String bookingRequestId) {
@@ -234,7 +277,15 @@ class _RiderHomeScreenState extends ConsumerState<RiderHomeScreen>
       _restoreMessage = message;
       _restorationResolved = false;
     });
-    _retryTimer ??= Timer.periodic(const Duration(seconds: 8), (_) {
+    _retryTimer?.cancel();
+    _retryTimer = null;
+    if (_autoRetryCount >= _maxAutoRetries) {
+      return;
+    }
+    _autoRetryCount++;
+    final delay = Duration(seconds: 8 * _autoRetryCount);
+    _retryTimer = Timer(delay, () {
+      _retryTimer = null;
       if (!mounted || _restorationResolved || _restoring) return;
       _attemptedSessionId = null;
       unawaited(_restoreActiveTrip());
@@ -249,6 +300,10 @@ class _RiderHomeScreenState extends ConsumerState<RiderHomeScreen>
   }
 
   void _startNewBooking() {
+    _retryTimer?.cancel();
+    _retryTimer = null;
+    _restorationGeneration++;
+    _restoring = false;
     ref.invalidate(placeSelectionControllerProvider);
     ref.invalidate(bookingControllerProvider);
   }
@@ -293,6 +348,9 @@ class _RiderHomeScreenState extends ConsumerState<RiderHomeScreen>
       _restorationResolved = false;
       _navigatedToRecovery = false;
       _restoreMessage = null;
+      _resumableBooking = null;
+      _autoRetryCount = 0;
+      _restorationGeneration++;
       _retryTimer?.cancel();
       _retryTimer = null;
       unawaited(_restoreActiveTrip());
@@ -356,6 +414,108 @@ class _RiderHomeScreenState extends ConsumerState<RiderHomeScreen>
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
+                  if (_resumableBooking != null)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
+                      child: Semantics(
+                        liveRegion: true,
+                        child: Material(
+                          key: const ValueKey('rider-home-resume-booking-card'),
+                          color: palette.surface,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(16),
+                            side: BorderSide(
+                              color: palette.iris.withValues(alpha: 0.45),
+                            ),
+                          ),
+                          child: Padding(
+                            padding: const EdgeInsets.all(AppSpacing.md),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Row(
+                                  children: [
+                                    Icon(
+                                      Icons.radar_rounded,
+                                      size: 18,
+                                      color: palette.iris,
+                                    ),
+                                    const SizedBox(width: 8),
+                                    Expanded(
+                                      child: Text(
+                                        isArabic
+                                            ? 'لديك طلب رحلة قيد البحث'
+                                            : 'Active ride search',
+                                        style: theme.textTheme.titleSmall
+                                            ?.copyWith(
+                                          color: palette.ink,
+                                          fontWeight: FontWeight.w800,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: 4),
+                                Text(
+                                  isArabic
+                                      ? 'طلبك السابق ما زال بانتظار سائق. يمكنك المتابعة أو تجاهله لبدء رحلة جديدة.'
+                                      : 'Your previous booking is still waiting for a driver. Resume it or dismiss to book a new ride.',
+                                  style: theme.textTheme.bodySmall?.copyWith(
+                                    color: palette.secondary,
+                                  ),
+                                ),
+                                const SizedBox(height: 10),
+                                Align(
+                                  alignment: AlignmentDirectional.centerEnd,
+                                  child: Wrap(
+                                    alignment: WrapAlignment.end,
+                                    crossAxisAlignment:
+                                        WrapCrossAlignment.center,
+                                    spacing: 8,
+                                    runSpacing: 8,
+                                    children: [
+                                      TextButton(
+                                        key: const ValueKey(
+                                          'rider-home-dismiss-booking-cta',
+                                        ),
+                                        onPressed: _dismissResumableBooking,
+                                        child: Text(
+                                          isArabic ? 'تجاهل' : 'Dismiss',
+                                        ),
+                                      ),
+                                      FilledButton(
+                                        key: const ValueKey(
+                                          'rider-home-resume-booking-cta',
+                                        ),
+                                        onPressed: () => _navigateToBooking(
+                                          _resumableBooking!.bookingRequestId,
+                                        ),
+                                        style: FilledButton.styleFrom(
+                                          backgroundColor: palette.iris,
+                                          minimumSize: const Size(0, 36),
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 14,
+                                          ),
+                                          shape: RoundedRectangleBorder(
+                                            borderRadius:
+                                                BorderRadius.circular(10),
+                                          ),
+                                        ),
+                                        child: Text(
+                                          isArabic
+                                              ? 'متابعة البحث'
+                                              : 'Resume search',
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
                   if (_restoreMessage != null)
                     Padding(
                       padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
@@ -393,6 +553,7 @@ class _RiderHomeScreenState extends ConsumerState<RiderHomeScreen>
                                   TextButton(
                                     onPressed: () {
                                       _attemptedSessionId = null;
+                                      _autoRetryCount = 0;
                                       unawaited(_restoreActiveTrip());
                                     },
                                     child: Text(isArabic ? 'إعادة' : 'Retry'),

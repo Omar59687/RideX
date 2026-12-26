@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:ridex/app/theme/app_text_styles.dart';
 import 'package:ridex/features/history/presentation/widgets/heritage_history_icons.dart';
 import 'package:ridex/features/rider_home/presentation/widgets/heritage_home_tokens.dart';
 
+import 'heritage_rating_catalog.dart';
 import 'trip_rating_contract.dart';
 import 'trip_rating_controller.dart';
 
@@ -34,29 +36,6 @@ const List<String> _ratingEnglishMonths = [
   'Nov',
   'Dec',
 ];
-
-const Map<String, ({String en, String ar, IconData icon})> _knownRatingTags = {
-  'professional': (
-    en: 'Professional',
-    ar: 'محترف',
-    icon: Icons.thumb_up_outlined,
-  ),
-  'on_time': (
-    en: 'On time',
-    ar: 'في الوقت المحدد',
-    icon: Icons.schedule_rounded,
-  ),
-  'clean_car': (
-    en: 'Clean car',
-    ar: 'سيارة نظيفة',
-    icon: Icons.auto_awesome_outlined,
-  ),
-  'friendly': (
-    en: 'Friendly',
-    ar: 'ودود',
-    icon: Icons.people_outline_rounded,
-  ),
-};
 
 class TripRatingHistoryScreen extends StatefulWidget {
   const TripRatingHistoryScreen({
@@ -93,6 +72,8 @@ class _TripRatingHistoryScreenState extends State<TripRatingHistoryScreen> {
     final palette = HeritageHomePalette.of(context);
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final isArabic = Localizations.maybeLocaleOf(context)?.languageCode == 'ar';
+    final fontFamily =
+        isArabic ? AppTextStyles.arabicFontFamily : AppTextStyles.fontFamily;
     final isRtl = Directionality.of(context) == TextDirection.rtl;
     final canPop = Navigator.of(context).canPop();
 
@@ -146,6 +127,9 @@ class _TripRatingHistoryScreenState extends State<TripRatingHistoryScreen> {
                             child: Text(
                               titleText,
                               style: TextStyle(
+                                fontFamily: fontFamily,
+                                fontFamilyFallback:
+                                    AppTextStyles.fontFamilyFallback,
                                 fontSize: 24,
                                 fontWeight: FontWeight.w800,
                                 letterSpacing: isArabic ? 0 : -0.6,
@@ -256,7 +240,7 @@ class _TripRatingHistoryScreenState extends State<TripRatingHistoryScreen> {
             key: const Key('p9-rating-history-retry'),
             onPressed: controller.retryHistory,
             style: ElevatedButton.styleFrom(
-              backgroundColor: HeritageHomePalette.light.iris,
+              backgroundColor: palette.iris,
               foregroundColor: Colors.white,
               elevation: 0,
               minimumSize: const Size(148, 46),
@@ -264,7 +248,11 @@ class _TripRatingHistoryScreenState extends State<TripRatingHistoryScreen> {
             ),
             child: Text(
               isArabic ? 'إعادة المحاولة' : 'Retry',
-              style: const TextStyle(
+              style: TextStyle(
+                fontFamily: isArabic
+                    ? AppTextStyles.arabicFontFamily
+                    : AppTextStyles.fontFamily,
+                fontFamilyFallback: AppTextStyles.fontFamilyFallback,
                 fontSize: 15,
                 fontWeight: FontWeight.w700,
               ),
@@ -380,7 +368,7 @@ class _TripRatingHistoryScreenState extends State<TripRatingHistoryScreen> {
                               ? null
                               : controller.loadMoreHistory,
                           style: ElevatedButton.styleFrom(
-                            backgroundColor: HeritageHomePalette.light.iris,
+                            backgroundColor: palette.iris,
                             foregroundColor: Colors.white,
                             elevation: 0,
                             shape: const StadiumBorder(),
@@ -391,7 +379,12 @@ class _TripRatingHistoryScreenState extends State<TripRatingHistoryScreen> {
                                     ? 'إعادة تحميل المزيد'
                                     : 'Retry loading more')
                                 : (isArabic ? 'تحميل المزيد' : 'Load More'),
-                            style: const TextStyle(
+                            style: TextStyle(
+                              fontFamily: isArabic
+                                  ? AppTextStyles.arabicFontFamily
+                                  : AppTextStyles.fontFamily,
+                              fontFamilyFallback:
+                                  AppTextStyles.fontFamilyFallback,
                               fontSize: 15,
                               fontWeight: FontWeight.w700,
                             ),
@@ -440,6 +433,8 @@ class _SummaryHeroCard extends StatelessWidget {
       isArabic: isArabic,
       isDriverView: isDriverView,
     );
+    final fontFamily =
+        isArabic ? AppTextStyles.arabicFontFamily : AppTextStyles.fontFamily;
 
     return Container(
       key: const Key('p9-rating-history-summary'),
@@ -522,11 +517,28 @@ class _SummaryHeroCard extends StatelessWidget {
                 Text(
                   countLabel,
                   style: TextStyle(
+                    fontFamily: fontFamily,
+                    fontFamilyFallback: AppTextStyles.fontFamilyFallback,
                     fontSize: 13.5,
                     fontWeight: FontWeight.w600,
                     color: palette.secondary,
                   ),
                 ),
+                if (hasMoreHistory) ...[
+                  const SizedBox(height: 2),
+                  Text(
+                    isArabic
+                        ? 'بناءً على التقييمات المحمّلة'
+                        : 'Average based on loaded ratings',
+                    style: TextStyle(
+                      fontFamily: fontFamily,
+                      fontFamilyFallback: AppTextStyles.fontFamilyFallback,
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w500,
+                      color: palette.secondary,
+                    ),
+                  ),
+                ],
               ],
             ),
           ),
@@ -558,13 +570,14 @@ class _RatingHistoryCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final fontFamily =
+        isArabic ? AppTextStyles.arabicFontFamily : AppTextStyles.fontFamily;
     final rawComment = rating.comment?.trim();
-    final parsedTags = rawComment != null && rawComment.isNotEmpty
-        ? _extractKnownTags(rawComment)
+    final parsed = rawComment != null && rawComment.isNotEmpty
+        ? parseHeritageRatingComment(rawComment)
         : null;
 
-    final tripLabel =
-        isArabic ? 'الرحلة: ${rating.tripId}' : 'Trip: ${rating.tripId}';
+    final tripLabel = formatHeritageTripRef(rating.tripId, isArabic: isArabic);
     final dateText = _formatRatingDate(
       rating.createdAt,
       isArabic: isArabic,
@@ -659,6 +672,8 @@ class _RatingHistoryCard extends StatelessWidget {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
+                    fontFamily: fontFamily,
+                    fontFamilyFallback: AppTextStyles.fontFamilyFallback,
                     fontSize: 14,
                     fontWeight: FontWeight.w700,
                     color: palette.ink,
@@ -667,13 +682,13 @@ class _RatingHistoryCard extends StatelessWidget {
               ),
             ],
           ),
-          if (parsedTags != null && parsedTags.isNotEmpty) ...[
+          if (parsed != null && parsed.tags.isNotEmpty) ...[
             const SizedBox(height: 10),
             Wrap(
               spacing: 8,
               runSpacing: 6,
               children: [
-                for (final tag in parsedTags)
+                for (final tag in parsed.tags)
                   Container(
                     padding: const EdgeInsets.symmetric(
                       horizontal: 10,
@@ -690,8 +705,11 @@ class _RatingHistoryCard extends StatelessWidget {
                         Icon(tag.icon, size: 13, color: palette.iris),
                         const SizedBox(width: 5),
                         Text(
-                          isArabic ? tag.ar : tag.en,
+                          tag.label(isArabic: isArabic),
                           style: TextStyle(
+                            fontFamily: fontFamily,
+                            fontFamilyFallback:
+                                AppTextStyles.fontFamilyFallback,
                             fontSize: 12,
                             fontWeight: FontWeight.w600,
                             color: palette.chipInk,
@@ -702,7 +720,10 @@ class _RatingHistoryCard extends StatelessWidget {
                   ),
               ],
             ),
-          ] else if (rawComment != null && rawComment.isNotEmpty) ...[
+          ],
+          if (parsed != null &&
+              parsed.customComment != null &&
+              parsed.customComment!.isNotEmpty) ...[
             const SizedBox(height: 10),
             Container(
               width: double.infinity,
@@ -712,8 +733,10 @@ class _RatingHistoryCard extends StatelessWidget {
                 borderRadius: BorderRadius.circular(12),
               ),
               child: Text(
-                rawComment,
+                parsed.customComment!,
                 style: TextStyle(
+                  fontFamily: fontFamily,
+                  fontFamilyFallback: AppTextStyles.fontFamilyFallback,
                   fontSize: 13.5,
                   fontWeight: FontWeight.w500,
                   height: 1.4,
@@ -832,24 +855,6 @@ class _StateCard extends StatelessWidget {
       ),
     );
   }
-}
-
-List<({String en, String ar, IconData icon})>? _extractKnownTags(
-  String comment,
-) {
-  final parts = comment
-      .split(',')
-      .map((part) => part.trim().toLowerCase())
-      .where((part) => part.isNotEmpty)
-      .toList();
-  if (parts.isEmpty) return null;
-  final matched = <({String en, String ar, IconData icon})>[];
-  for (final part in parts) {
-    final tag = _knownRatingTags[part];
-    if (tag == null) return null;
-    matched.add(tag);
-  }
-  return matched;
 }
 
 String _formatRatingCount(

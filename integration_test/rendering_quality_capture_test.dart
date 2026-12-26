@@ -36,7 +36,6 @@ class _FixedLocationRepository implements LocationRepository {
   @override
   Future<CurrentLocationState> inspectCurrentLocation() async => _state;
 
-  @override
   Future<CurrentLocationState> getCurrentLocation() async => _state;
 
   @override

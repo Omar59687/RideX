@@ -278,9 +278,14 @@ void main() {
       await _frames(tester);
       final dialogCancel = find.descendant(
         of: find.byType(BottomSheet),
-        matching: cancel,
+        matching: find.text('Yes, cancel trip'),
       );
       expect(dialogCancel, findsOneWidget);
+      expect(
+        find.byKey(
+            const ValueKey('cancellation-reason-passenger_not_at_pickup')),
+        findsNothing,
+      );
       await tester.tap(dialogCancel);
       await _frames(tester);
       expect(port.transitions.single.$1, fixture.tripId);
@@ -339,7 +344,7 @@ void main() {
     final port = JourneyPort()..assign(DriverTripLifecycleStatus.inProgress);
     await _withJourney(tester, port, (_) async {
       await _act(tester);
-      expect(find.text('Canonical Cash Trip'), findsOneWidget);
+      expect(find.text('Complete cash trip'), findsOneWidget);
       expect(port.transitions, isEmpty);
       expect(find.textContaining('Receipt verified'), findsNothing);
     }, cashEnabled: true, path: '/driver/trip');
@@ -411,7 +416,24 @@ void main() {
       expect(port.reachedStops.last.$2, 2);
       expect(find.text('Reached'), findsNWidgets(2));
       expect(find.byKey(_confirmStop), findsNothing);
+      final mapAfter =
+          tester.widget<HeritageTripMap>(find.byType(HeritageTripMap));
+      expect(mapAfter.stopPoints, isEmpty);
+      expect(
+        find.byKey(const ValueKey('driver-journey-safety-support')),
+        findsOneWidget,
+      );
     }, path: '/driver/trip');
+  });
+
+  testWidgets(
+      'cancelledByDriver in Arabic uses distinct driver-cancelled title',
+      (tester) async {
+    final port = JourneyPort()
+      ..assign(DriverTripLifecycleStatus.cancelledByDriver);
+    await _withJourney(tester, port, (_) async {
+      expect(find.text('ألغيتَ الرحلة'), findsOneWidget);
+    }, locale: const Locale('ar'), path: '/driver/arrival');
   });
 
   for (final locale in [const Locale('en'), const Locale('ar')]) {

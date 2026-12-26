@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import 'package:ridex/app/theme/app_text_styles.dart';
 import 'package:ridex/features/history/presentation/widgets/heritage_history_icons.dart';
 import 'package:ridex/features/rider_home/presentation/widgets/heritage_home_tokens.dart';
 import 'package:ridex/features/trips/presentation/widgets/heritage_trip_illustrations.dart';
 
+import 'heritage_rating_catalog.dart';
 import 'trip_rating_contract.dart';
 import 'trip_rating_controller.dart';
 
@@ -29,6 +31,7 @@ class TripRatingSubmissionScreen extends StatefulWidget {
 class _TripRatingSubmissionScreenState
     extends State<TripRatingSubmissionScreen> {
   int _stars = 0;
+  bool _showStarHint = false;
   final Set<String> _selectedTags = <String>{};
   final TextEditingController _commentController = TextEditingController();
 
@@ -47,10 +50,10 @@ class _TripRatingSubmissionScreenState
   }
 
   String? _buildComment() {
-    final text = _commentController.text.trim();
-    if (text.isNotEmpty) return text;
-    if (_selectedTags.isNotEmpty) return _selectedTags.join(', ');
-    return null;
+    return formatHeritageRatingComment(
+      selectedTags: _selectedTags,
+      customComment: _commentController.text,
+    );
   }
 
   String _errorMessage(RatingFailure? failure, {required bool isArabic}) {
@@ -83,22 +86,13 @@ class _TripRatingSubmissionScreenState
     }
   }
 
-  String _starRatingLabel(int stars, {required bool isArabic}) {
-    return switch (stars) {
-      1 => isArabic ? 'سيئ' : 'Poor',
-      2 => isArabic ? 'مقبول' : 'Fair',
-      3 => isArabic ? 'جيد' : 'Good',
-      4 => isArabic ? 'رائع' : 'Great',
-      5 => isArabic ? 'ممتاز!' : 'Excellent!',
-      _ => isArabic ? 'اضغط على نجمة للتقييم' : 'Tap a star to rate',
-    };
-  }
-
   @override
   Widget build(BuildContext context) {
     final palette = HeritageHomePalette.of(context);
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final isArabic = Localizations.maybeLocaleOf(context)?.languageCode == 'ar';
+    final fontFamily =
+        isArabic ? AppTextStyles.arabicFontFamily : AppTextStyles.fontFamily;
     final canPop = Navigator.of(context).canPop();
     final inactiveStarColor =
         isDark ? const Color(0xFF4A446C) : const Color(0xFFC8C4CE);
@@ -106,34 +100,21 @@ class _TripRatingSubmissionScreenState
         ? palette.secondary
         : (isDark ? const Color(0xFFF5C942) : const Color(0xFFB47D00));
 
-    final tags = [
-      (
-        id: 'professional',
-        icon: Icons.thumb_up_outlined,
-        label: isArabic ? 'محترف' : 'Professional',
-      ),
-      (
-        id: 'on_time',
-        icon: Icons.schedule_rounded,
-        label: isArabic ? 'في الوقت المحدد' : 'On time',
-      ),
-      (
-        id: 'clean_car',
-        icon: Icons.auto_awesome_outlined,
-        label: isArabic ? 'سيارة نظيفة' : 'Clean car',
-      ),
-      (
-        id: 'friendly',
-        icon: Icons.people_outline_rounded,
-        label: isArabic ? 'ودود' : 'Friendly',
-      ),
-    ];
-
-    final headingText = widget.driverName != null
+    final hasDriverName =
+        widget.driverName != null && widget.driverName!.trim().isNotEmpty;
+    final headingText = hasDriverName
         ? (isArabic
-            ? 'كيف كانت رحلتك مع ${widget.driverName}؟'
-            : 'How was your ride with\n${widget.driverName}?')
+            ? 'كيف كانت رحلتك مع ${widget.driverName!.trim()}؟'
+            : 'How was your ride with ${widget.driverName!.trim()}?')
         : (isArabic ? 'كيف كانت رحلتك؟' : 'How was your trip?');
+    final semanticsGroupLabel = hasDriverName
+        ? (isArabic
+            ? 'قيّم رحلتك مع ${widget.driverName!.trim()}'
+            : 'Rate your ride with ${widget.driverName!.trim()}')
+        : (isArabic ? 'قيّم رحلتك' : 'Rate your trip');
+    final hasFare =
+        widget.fareDisplay != null && widget.fareDisplay!.trim().isNotEmpty;
+    final hasTripId = widget.tripId.trim().isNotEmpty;
 
     return AnimatedBuilder(
       animation: widget.controller,
@@ -210,8 +191,8 @@ class _TripRatingSubmissionScreenState
                                               onTap: () => Navigator.of(context)
                                                   .maybePop(),
                                               child: SizedBox(
-                                                width: 40,
-                                                height: 40,
+                                                width: 44,
+                                                height: 44,
                                                 child: Center(
                                                   child: HeritageHistoryIcon
                                                       .backArrow(
@@ -240,8 +221,7 @@ class _TripRatingSubmissionScreenState
                                         ),
                                         boxShadow: [
                                           BoxShadow(
-                                            color: HeritageHomePalette
-                                                .light.iris
+                                            color: palette.iris
                                                 .withValues(alpha: 0.14),
                                             blurRadius: 22,
                                             offset: const Offset(0, 8),
@@ -259,6 +239,9 @@ class _TripRatingSubmissionScreenState
                             Text(
                               headingText,
                               style: TextStyle(
+                                fontFamily: fontFamily,
+                                fontFamilyFallback:
+                                    AppTextStyles.fontFamilyFallback,
                                 fontSize: 24,
                                 fontWeight: FontWeight.w800,
                                 height: 1.24,
@@ -268,37 +251,52 @@ class _TripRatingSubmissionScreenState
                               textAlign: TextAlign.center,
                             ),
                             const SizedBox(height: 14),
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                for (var star = 1; star <= 5; star++)
-                                  Padding(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 4,
-                                    ),
-                                    child: IconButton(
-                                      key: Key('p9-rating-star-$star'),
-                                      onPressed: disabled
-                                          ? null
-                                          : () => setState(() => _stars = star),
-                                      iconSize: 34,
-                                      padding: EdgeInsets.zero,
-                                      constraints: const BoxConstraints(
-                                        minWidth: 44,
-                                        minHeight: 44,
+                            Semantics(
+                              container: true,
+                              label: semanticsGroupLabel,
+                              child: Row(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  for (var star = 1; star <= 5; star++)
+                                    Padding(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 4,
                                       ),
-                                      icon: Icon(
-                                        Icons.star_rounded,
-                                        color: star <= _stars
-                                            ? const Color(0xFFF5B400)
-                                            : inactiveStarColor,
+                                      child: Semantics(
+                                        inMutuallyExclusiveGroup: true,
+                                        selected: _stars == star,
+                                        checked: _stars == star,
+                                        label: isArabic
+                                            ? '$star نجوم'
+                                            : '$star ${star == 1 ? 'star' : 'stars'}',
+                                        child: IconButton(
+                                          key: Key('p9-rating-star-$star'),
+                                          onPressed: disabled
+                                              ? null
+                                              : () => setState(() {
+                                                    _stars = star;
+                                                    _showStarHint = false;
+                                                  }),
+                                          iconSize: 34,
+                                          padding: EdgeInsets.zero,
+                                          constraints: const BoxConstraints(
+                                            minWidth: 44,
+                                            minHeight: 44,
+                                          ),
+                                          icon: Icon(
+                                            Icons.star_rounded,
+                                            color: star <= _stars
+                                                ? const Color(0xFFF5B400)
+                                                : inactiveStarColor,
+                                          ),
+                                          tooltip: isArabic
+                                              ? '$star نجوم'
+                                              : '$star ${star == 1 ? 'star' : 'stars'}',
+                                        ),
                                       ),
-                                      tooltip: isArabic
-                                          ? '$star نجوم'
-                                          : '$star ${star == 1 ? 'star' : 'stars'}',
                                     ),
-                                  ),
-                              ],
+                                ],
+                              ),
                             ),
                             const SizedBox(height: 6),
                             SizedBox(
@@ -307,7 +305,7 @@ class _TripRatingSubmissionScreenState
                                 child: AnimatedSwitcher(
                                   duration: const Duration(milliseconds: 180),
                                   child: Text(
-                                    _starRatingLabel(
+                                    heritageStarRatingLabel(
                                       _stars,
                                       isArabic: isArabic,
                                     ),
@@ -316,6 +314,9 @@ class _TripRatingSubmissionScreenState
                                         : const Key('p9-rating-star-label'),
                                     textAlign: TextAlign.center,
                                     style: TextStyle(
+                                      fontFamily: fontFamily,
+                                      fontFamilyFallback:
+                                          AppTextStyles.fontFamilyFallback,
                                       fontSize: _stars == 0 ? 13 : 14.5,
                                       fontWeight: _stars == 0
                                           ? FontWeight.w500
@@ -333,27 +334,33 @@ class _TripRatingSubmissionScreenState
                                   children: [
                                     Expanded(
                                       child: _RatingTagPill(
-                                        icon: tags[0].icon,
-                                        label: tags[0].label,
-                                        selected:
-                                            _selectedTags.contains(tags[0].id),
+                                        icon: kHeritageRatingTags[0].icon,
+                                        label: kHeritageRatingTags[0]
+                                            .label(isArabic: isArabic),
+                                        selected: _selectedTags.contains(
+                                            kHeritageRatingTags[0].id),
                                         palette: palette,
+                                        fontFamily: fontFamily,
                                         onTap: disabled
                                             ? null
-                                            : () => _toggleTag(tags[0].id),
+                                            : () => _toggleTag(
+                                                kHeritageRatingTags[0].id),
                                       ),
                                     ),
                                     const SizedBox(width: 12),
                                     Expanded(
                                       child: _RatingTagPill(
-                                        icon: tags[1].icon,
-                                        label: tags[1].label,
-                                        selected:
-                                            _selectedTags.contains(tags[1].id),
+                                        icon: kHeritageRatingTags[1].icon,
+                                        label: kHeritageRatingTags[1]
+                                            .label(isArabic: isArabic),
+                                        selected: _selectedTags.contains(
+                                            kHeritageRatingTags[1].id),
                                         palette: palette,
+                                        fontFamily: fontFamily,
                                         onTap: disabled
                                             ? null
-                                            : () => _toggleTag(tags[1].id),
+                                            : () => _toggleTag(
+                                                kHeritageRatingTags[1].id),
                                       ),
                                     ),
                                   ],
@@ -363,45 +370,236 @@ class _TripRatingSubmissionScreenState
                                   children: [
                                     Expanded(
                                       child: _RatingTagPill(
-                                        icon: tags[2].icon,
-                                        label: tags[2].label,
-                                        selected:
-                                            _selectedTags.contains(tags[2].id),
+                                        icon: kHeritageRatingTags[2].icon,
+                                        label: kHeritageRatingTags[2]
+                                            .label(isArabic: isArabic),
+                                        selected: _selectedTags.contains(
+                                            kHeritageRatingTags[2].id),
                                         palette: palette,
+                                        fontFamily: fontFamily,
                                         onTap: disabled
                                             ? null
-                                            : () => _toggleTag(tags[2].id),
+                                            : () => _toggleTag(
+                                                kHeritageRatingTags[2].id),
                                       ),
                                     ),
                                     const SizedBox(width: 12),
                                     Expanded(
                                       child: _RatingTagPill(
-                                        icon: tags[3].icon,
-                                        label: tags[3].label,
-                                        selected:
-                                            _selectedTags.contains(tags[3].id),
+                                        icon: kHeritageRatingTags[3].icon,
+                                        label: kHeritageRatingTags[3]
+                                            .label(isArabic: isArabic),
+                                        selected: _selectedTags.contains(
+                                            kHeritageRatingTags[3].id),
                                         palette: palette,
+                                        fontFamily: fontFamily,
                                         onTap: disabled
                                             ? null
-                                            : () => _toggleTag(tags[3].id),
+                                            : () => _toggleTag(
+                                                kHeritageRatingTags[3].id),
                                       ),
                                     ),
                                   ],
                                 ),
                               ],
                             ),
-                            const SizedBox(height: 16),
+                            if (hasFare) ...[
+                              const SizedBox(height: 16),
+                              Container(
+                                key: const Key('p9-rating-summary-card'),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 16,
+                                  vertical: 14,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: palette.surface,
+                                  borderRadius: BorderRadius.circular(18),
+                                  border: Border.all(color: palette.line),
+                                  boxShadow: isDark
+                                      ? null
+                                      : [
+                                          BoxShadow(
+                                            color: const Color(0xFF242233)
+                                                .withValues(alpha: 0.04),
+                                            blurRadius: 14,
+                                            offset: const Offset(0, 3),
+                                          ),
+                                        ],
+                                ),
+                                child: Row(
+                                  children: [
+                                    const SizedBox(
+                                      width: 36,
+                                      height: 36,
+                                      child: Center(
+                                        child: HeritageCashBanknoteIcon(
+                                          width: 34,
+                                          height: 28,
+                                        ),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 12),
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Text(
+                                            isArabic ? 'الدفع' : 'Payment',
+                                            style: TextStyle(
+                                              fontFamily: fontFamily,
+                                              fontFamilyFallback: AppTextStyles
+                                                  .fontFamilyFallback,
+                                              fontSize: 15,
+                                              fontWeight: FontWeight.w800,
+                                              height: 1.25,
+                                              color: palette.ink,
+                                            ),
+                                          ),
+                                          const SizedBox(height: 2),
+                                          Text(
+                                            isArabic
+                                                ? 'نقداً (للسائق)'
+                                                : 'Cash (to driver)',
+                                            style: TextStyle(
+                                              fontFamily: fontFamily,
+                                              fontFamilyFallback: AppTextStyles
+                                                  .fontFamilyFallback,
+                                              fontSize: 12.5,
+                                              color: palette.secondary,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                    Container(
+                                      width: 1,
+                                      height: 38,
+                                      margin: const EdgeInsets.symmetric(
+                                        horizontal: 14,
+                                      ),
+                                      color: palette.line,
+                                    ),
+                                    Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.end,
+                                      children: [
+                                        Text(
+                                          isArabic
+                                              ? 'الأجرة النهائية'
+                                              : 'Final Fare',
+                                          style: TextStyle(
+                                            fontFamily: fontFamily,
+                                            fontFamilyFallback: AppTextStyles
+                                                .fontFamilyFallback,
+                                            fontSize: 12,
+                                            fontWeight: FontWeight.w600,
+                                            color: palette.secondary,
+                                          ),
+                                        ),
+                                        const SizedBox(height: 2),
+                                        Text(
+                                          widget.fareDisplay!.trim(),
+                                          style: TextStyle(
+                                            fontFamily: fontFamily,
+                                            fontFamilyFallback: AppTextStyles
+                                                .fontFamilyFallback,
+                                            fontSize: 19,
+                                            fontWeight: FontWeight.w800,
+                                            color: palette.ink,
+                                            fontFeatures: const [
+                                              FontFeature.tabularFigures(),
+                                            ],
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
+                            if (hasTripId) ...[
+                              const SizedBox(height: 12),
+                              Material(
+                                key: const Key('p9-rating-receipt-row'),
+                                color: palette.surface,
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(16),
+                                  side: BorderSide(color: palette.line),
+                                ),
+                                clipBehavior: Clip.antiAlias,
+                                child: InkWell(
+                                  onTap: () {
+                                    final router = GoRouter.maybeOf(context);
+                                    if (router != null) {
+                                      context.push(
+                                        '/history/${widget.tripId.trim()}',
+                                      );
+                                    }
+                                  },
+                                  child: Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 16,
+                                      vertical: 14,
+                                    ),
+                                    child: Row(
+                                      children: [
+                                        Icon(
+                                          Icons.receipt_long_outlined,
+                                          size: 20,
+                                          color: palette.ink,
+                                        ),
+                                        const SizedBox(width: 12),
+                                        Expanded(
+                                          child: Text(
+                                            isArabic
+                                                ? 'عرض إيصال الرحلة'
+                                                : 'View trip receipt',
+                                            style: TextStyle(
+                                              fontFamily: fontFamily,
+                                              fontFamilyFallback: AppTextStyles
+                                                  .fontFamilyFallback,
+                                              fontSize: 15,
+                                              fontWeight: FontWeight.w700,
+                                              color: palette.ink,
+                                            ),
+                                          ),
+                                        ),
+                                        Icon(
+                                          isArabic
+                                              ? Icons.chevron_left_rounded
+                                              : Icons.chevron_right_rounded,
+                                          size: 20,
+                                          color: palette.secondary,
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ],
+                            const SizedBox(height: 14),
                             TextField(
                               key: const Key('p9-rating-comment'),
                               controller: _commentController,
                               enabled: !disabled,
                               maxLines: 2,
                               maxLength: 500,
-                              style: TextStyle(color: palette.ink),
+                              style: TextStyle(
+                                fontFamily: fontFamily,
+                                fontFamilyFallback:
+                                    AppTextStyles.fontFamilyFallback,
+                                color: palette.ink,
+                              ),
                               decoration: InputDecoration(
                                 labelText: isArabic
                                     ? 'ملاحظة (اختياري)'
                                     : 'Comment (optional)',
+                                labelStyle: TextStyle(
+                                  fontFamily: fontFamily,
+                                  fontFamilyFallback:
+                                      AppTextStyles.fontFamilyFallback,
+                                ),
                                 filled: true,
                                 fillColor: palette.surface,
                                 border: OutlineInputBorder(
@@ -421,6 +619,25 @@ class _TripRatingSubmissionScreenState
                                 ),
                               ),
                             ),
+                            if (_showStarHint && _stars == 0 && !submitted)
+                              Padding(
+                                padding: const EdgeInsets.only(top: 6),
+                                child: Text(
+                                  isArabic
+                                      ? 'اختر تقييماً بالنجوم أولاً، أو اضغط تخطي.'
+                                      : 'Select a star rating first, or tap Skip.',
+                                  key: const Key('p9-rating-star-hint'),
+                                  textAlign: TextAlign.center,
+                                  style: TextStyle(
+                                    fontFamily: fontFamily,
+                                    fontFamilyFallback:
+                                        AppTextStyles.fontFamilyFallback,
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w600,
+                                    color: palette.coral,
+                                  ),
+                                ),
+                              ),
                             if (submitting)
                               Padding(
                                 padding: const EdgeInsets.only(top: 10),
@@ -466,6 +683,9 @@ class _TripRatingSubmissionScreenState
                                           key: const Key('p9-rating-success'),
                                           textAlign: TextAlign.center,
                                           style: TextStyle(
+                                            fontFamily: fontFamily,
+                                            fontFamilyFallback: AppTextStyles
+                                                .fontFamilyFallback,
                                             fontWeight: FontWeight.w700,
                                             color: palette.aqua,
                                           ),
@@ -484,7 +704,12 @@ class _TripRatingSubmissionScreenState
                                       : 'Access denied. You are not authorized to rate this trip.',
                                   key: const Key('p9-rating-unauthorized'),
                                   textAlign: TextAlign.center,
-                                  style: TextStyle(color: palette.coral),
+                                  style: TextStyle(
+                                    fontFamily: fontFamily,
+                                    fontFamilyFallback:
+                                        AppTextStyles.fontFamilyFallback,
+                                    color: palette.coral,
+                                  ),
                                 ),
                               ),
                             if (expired)
@@ -496,7 +721,12 @@ class _TripRatingSubmissionScreenState
                                       : 'Your session has expired. Please sign in again.',
                                   key: const Key('p9-rating-session-expired'),
                                   textAlign: TextAlign.center,
-                                  style: TextStyle(color: palette.coral),
+                                  style: TextStyle(
+                                    fontFamily: fontFamily,
+                                    fontFamilyFallback:
+                                        AppTextStyles.fontFamilyFallback,
+                                    color: palette.coral,
+                                  ),
                                 ),
                               ),
                             if (controller.submissionStatus ==
@@ -511,7 +741,12 @@ class _TripRatingSubmissionScreenState
                                   ),
                                   key: const Key('p9-rating-error'),
                                   textAlign: TextAlign.center,
-                                  style: TextStyle(color: palette.coral),
+                                  style: TextStyle(
+                                    fontFamily: fontFamily,
+                                    fontFamilyFallback:
+                                        AppTextStyles.fontFamilyFallback,
+                                    color: palette.coral,
+                                  ),
                                 ),
                               ),
                           ],
@@ -523,46 +758,10 @@ class _TripRatingSubmissionScreenState
                       child: Column(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          SizedBox(
-                            width: double.infinity,
-                            height: 54,
-                            child: ElevatedButton(
-                              key: const Key('p9-rating-submit'),
-                              onPressed: disabled || _stars == 0
-                                  ? null
-                                  : () => controller.submit(
-                                        tripId: widget.tripId,
-                                        stars: _stars,
-                                        comment: _buildComment(),
-                                      ),
-                              style: ElevatedButton.styleFrom(
-                                backgroundColor: HeritageHomePalette.light.iris,
-                                foregroundColor: Colors.white,
-                                elevation: 0,
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(999),
-                                ),
-                              ),
-                              child: Text(
-                                success
-                                    ? (isArabic
-                                        ? 'تم إرسال التقييم'
-                                        : 'Rating Submitted')
-                                    : (isArabic
-                                        ? 'إرسال التقييم'
-                                        : 'Submit Rating'),
-                                style: const TextStyle(
-                                  fontSize: 16,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                            ),
-                          ),
-                          const SizedBox(height: 10),
                           if (success)
                             SizedBox(
                               width: double.infinity,
-                              height: 50,
+                              height: 54,
                               child: ElevatedButton(
                                 key: const Key('p9-rating-done'),
                                 onPressed: () {
@@ -573,27 +772,76 @@ class _TripRatingSubmissionScreenState
                                   }
                                 },
                                 style: ElevatedButton.styleFrom(
-                                  backgroundColor:
-                                      HeritageHomePalette.light.iris,
+                                  backgroundColor: palette.iris,
                                   foregroundColor: Colors.white,
                                   elevation: 0,
-                                  shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(999),
-                                  ),
+                                  shape: const StadiumBorder(),
                                 ),
                                 child: Text(
                                   isArabic ? 'العودة للرئيسية' : 'Back to Home',
-                                  style: const TextStyle(
-                                    fontSize: 15.5,
+                                  style: TextStyle(
+                                    fontFamily: fontFamily,
+                                    fontFamilyFallback:
+                                        AppTextStyles.fontFamilyFallback,
+                                    fontSize: 16,
                                     fontWeight: FontWeight.w700,
                                   ),
                                 ),
                               ),
                             )
-                          else
+                          else ...[
+                            GestureDetector(
+                              behavior: HitTestBehavior.opaque,
+                              onTap: !disabled && _stars == 0
+                                  ? () => setState(() => _showStarHint = true)
+                                  : null,
+                              child: SizedBox(
+                                width: double.infinity,
+                                height: 54,
+                                child: ElevatedButton(
+                                  key: const Key('p9-rating-submit'),
+                                  onPressed: disabled || _stars == 0
+                                      ? null
+                                      : () => controller.submit(
+                                            tripId: widget.tripId,
+                                            stars: _stars,
+                                            comment: _buildComment(),
+                                          ),
+                                  style: ElevatedButton.styleFrom(
+                                    backgroundColor: palette.iris,
+                                    foregroundColor: Colors.white,
+                                    disabledBackgroundColor:
+                                        palette.iris.withValues(alpha: 0.42),
+                                    disabledForegroundColor: Colors.white,
+                                    elevation: 0,
+                                    shape: const StadiumBorder(),
+                                  ),
+                                  child: Row(
+                                    mainAxisAlignment: MainAxisAlignment.center,
+                                    children: [
+                                      Text(
+                                        isArabic
+                                            ? 'إرسال التقييم'
+                                            : 'Submit rating',
+                                        style: TextStyle(
+                                          fontFamily: fontFamily,
+                                          fontFamilyFallback:
+                                              AppTextStyles.fontFamilyFallback,
+                                          fontSize: 16,
+                                          fontWeight: FontWeight.w700,
+                                        ),
+                                      ),
+                                      const SizedBox(width: 8),
+                                      const Icon(Icons.check_rounded, size: 19),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(height: 10),
                             SizedBox(
                               width: double.infinity,
-                              height: 48,
+                              height: 52,
                               child: OutlinedButton(
                                 onPressed: () {
                                   if (Navigator.of(context).canPop()) {
@@ -607,19 +855,21 @@ class _TripRatingSubmissionScreenState
                                   backgroundColor: palette.chipBg,
                                   foregroundColor: palette.ink,
                                   side: BorderSide(color: palette.line),
-                                  shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(999),
-                                  ),
+                                  shape: const StadiumBorder(),
                                 ),
                                 child: Text(
                                   isArabic ? 'تخطي' : 'Skip',
-                                  style: const TextStyle(
+                                  style: TextStyle(
+                                    fontFamily: fontFamily,
+                                    fontFamilyFallback:
+                                        AppTextStyles.fontFamilyFallback,
                                     fontSize: 15,
                                     fontWeight: FontWeight.w700,
                                   ),
                                 ),
                               ),
                             ),
+                          ],
                         ],
                       ),
                     ),
@@ -640,6 +890,7 @@ class _RatingTagPill extends StatelessWidget {
     required this.label,
     required this.selected,
     required this.palette,
+    required this.fontFamily,
     required this.onTap,
   });
 
@@ -647,6 +898,7 @@ class _RatingTagPill extends StatelessWidget {
   final String label;
   final bool selected;
   final HeritageHomePalette palette;
+  final String fontFamily;
   final VoidCallback? onTap;
 
   @override
@@ -678,6 +930,8 @@ class _RatingTagPill extends StatelessWidget {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
+                      fontFamily: fontFamily,
+                      fontFamilyFallback: AppTextStyles.fontFamilyFallback,
                       fontSize: 13.5,
                       fontWeight: FontWeight.w700,
                       color: selected ? palette.iris : palette.ink,

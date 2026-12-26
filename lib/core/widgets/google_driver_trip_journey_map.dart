@@ -9,10 +9,18 @@ import 'package:ridex/core/widgets/heritage_map_markers.dart';
 
 @immutable
 class GoogleDriverJourneyStop {
-  const GoogleDriverJourneyStop({required this.point, required this.label});
+  const GoogleDriverJourneyStop({
+    required this.point,
+    required this.label,
+    this.sequence,
+  });
 
   final LocationPoint point;
   final String label;
+
+  /// Canonical 1-based stop sequence number from the backend trip contract.
+  /// When omitted, falls back to the list index + 1 for backwards compatibility.
+  final int? sequence;
 }
 
 /// Google Maps adapter for the Driver's canonical Trip journey presentation.
@@ -32,6 +40,9 @@ class GoogleDriverTripJourneyMap extends StatefulWidget {
     required this.myLocationEnabled,
     required this.recenterTrigger,
     this.driverLabel = 'Your location',
+    this.pickupLabel = 'Pickup',
+    this.destinationLabel = 'Destination',
+    this.mapPadding = EdgeInsets.zero,
     this.pickupPoint,
     this.destinationPoint,
   });
@@ -48,6 +59,9 @@ class GoogleDriverTripJourneyMap extends StatefulWidget {
   final bool myLocationEnabled;
   final int recenterTrigger;
   final String driverLabel;
+  final String pickupLabel;
+  final String destinationLabel;
+  final EdgeInsets mapPadding;
   final LocationPoint? pickupPoint;
   final LocationPoint? destinationPoint;
 
@@ -62,6 +76,23 @@ class _GoogleDriverTripJourneyMapState
   HeritageMapMarkerBundle? _markerBundle;
   double? _loadedDpr;
   bool? _loadedIsDark;
+  bool _followCamera = true;
+  bool _programmaticMove = false;
+  Timer? _programmaticMoveTimer;
+  bool _hasFittedForCurrentLeg = false;
+
+  bool _sameStopSequences(
+    List<GoogleDriverJourneyStop> a,
+    List<GoogleDriverJourneyStop> b,
+  ) {
+    if (a.length != b.length) return false;
+    for (var i = 0; i < a.length; i++) {
+      final seqA = a[i].sequence ?? (i + 1);
+      final seqB = b[i].sequence ?? (i + 1);
+      if (seqA != seqB) return false;
+    }
+    return true;
+  }
 
   @override
   void didChangeDependencies() {
@@ -89,22 +120,45 @@ class _GoogleDriverTripJourneyMapState
       final previous = _controller;
       _controller = null;
       previous?.dispose();
-    } else if (oldWidget.recenterTrigger != widget.recenterTrigger ||
-        (!listEquals(oldWidget.routeGeometry, widget.routeGeometry) &&
-            widget.routeGeometry.length >= 2)) {
+      _followCamera = true;
+      _programmaticMove = false;
+      _programmaticMoveTimer?.cancel();
+      _hasFittedForCurrentLeg = false;
+    } else if (oldWidget.recenterTrigger != widget.recenterTrigger) {
+      _followCamera = true;
+      unawaited(_fitCameraToJourney(force: true));
+    } else if (oldWidget.active != widget.active ||
+        !_sameStopSequences(oldWidget.stops, widget.stops)) {
+      _followCamera = true;
+      _hasFittedForCurrentLeg = widget.routeGeometry.length >= 2;
+      unawaited(_fitCameraToJourney(force: true));
+    } else if (!_hasFittedForCurrentLeg &&
+        _followCamera &&
+        widget.routeGeometry.length >= 2) {
+      _hasFittedForCurrentLeg = true;
       unawaited(_fitCameraToJourney());
     }
   }
 
   @override
   void dispose() {
+    _programmaticMoveTimer?.cancel();
     _controller?.dispose();
     super.dispose();
   }
 
-  Future<void> _fitCameraToJourney() async {
+  void _beginProgrammaticMove() {
+    _programmaticMove = true;
+    _programmaticMoveTimer?.cancel();
+    _programmaticMoveTimer = Timer(const Duration(milliseconds: 900), () {
+      _programmaticMove = false;
+    });
+  }
+
+  Future<void> _fitCameraToJourney({bool force = false}) async {
     final controller = _controller;
     if (controller == null) return;
+    if (!force && !_followCamera) return;
     final points = <LocationPoint>[
       if (widget.driverPoint != null) widget.driverPoint!,
       if (widget.pickupPoint != null) widget.pickupPoint!,
@@ -114,6 +168,7 @@ class _GoogleDriverTripJourneyMapState
       ...widget.routeGeometry,
     ];
     if (points.isEmpty) return;
+    _beginProgrammaticMove();
     try {
       if (points.length == 1) {
         final point = points.first;
@@ -148,6 +203,8 @@ class _GoogleDriverTripJourneyMapState
       ));
     } on Object {
       // Ignore camera errors if the map is disposed or unavailable.
+      _programmaticMoveTimer?.cancel();
+      _programmaticMove = false;
     }
   }
 
@@ -180,7 +237,7 @@ class _GoogleDriverTripJourneyMapState
           anchor: const Offset(0.5, 1.0),
           zIndexInt: widget.active ? 5 : 8,
           infoWindow: InfoWindow(
-            title: !widget.active ? widget.targetLabel : 'Pickup',
+            title: !widget.active ? widget.targetLabel : widget.pickupLabel,
           ),
         ),
       if (destinationPoint != null)
@@ -192,17 +249,19 @@ class _GoogleDriverTripJourneyMapState
           anchor: const Offset(0.5, 1.0),
           zIndexInt: widget.active ? 8 : 6,
           infoWindow: InfoWindow(
-            title: widget.active ? widget.targetLabel : 'Destination',
+            title: widget.active ? widget.targetLabel : widget.destinationLabel,
           ),
         ),
       for (var index = 0; index < widget.stops.length; index++)
         Marker(
-          markerId: MarkerId('stop-$index'),
+          markerId:
+              MarkerId('stop-${widget.stops[index].sequence ?? (index + 1)}'),
           position: LatLng(
             widget.stops[index].point.latitude,
             widget.stops[index].point.longitude,
           ),
-          icon: bundle?.stopPin(index + 1) ?? BitmapDescriptor.defaultMarker,
+          icon: bundle?.stopPin(widget.stops[index].sequence ?? (index + 1)) ??
+              BitmapDescriptor.defaultMarker,
           anchor: const Offset(0.5, 0.5),
           zIndexInt: 4,
           infoWindow: InfoWindow(title: widget.stops[index].label),
@@ -219,35 +278,57 @@ class _GoogleDriverTripJourneyMapState
         destinationPoint ??
         LocationPoint(latitude: 31.9539, longitude: 35.9106);
 
-    return GoogleMap(
-      key: ValueKey('driver-journey-google-map-${widget.tripId}'),
-      initialCameraPosition: CameraPosition(
-        target: LatLng(initial.latitude, initial.longitude),
-        zoom: driverPoint != null ||
-                pickupPoint != null ||
-                destinationPoint != null
-            ? 14.5
-            : 12,
+    return Listener(
+      behavior: HitTestBehavior.translucent,
+      onPointerDown: (_) {
+        _followCamera = false;
+        _programmaticMove = false;
+        _programmaticMoveTimer?.cancel();
+      },
+      child: GoogleMap(
+        key: ValueKey('driver-journey-google-map-${widget.tripId}'),
+        initialCameraPosition: CameraPosition(
+          target: LatLng(initial.latitude, initial.longitude),
+          zoom: driverPoint != null ||
+                  pickupPoint != null ||
+                  destinationPoint != null
+              ? 14.5
+              : 12,
+        ),
+        gestureRecognizers: <Factory<OneSequenceGestureRecognizer>>{
+          Factory<OneSequenceGestureRecognizer>(EagerGestureRecognizer.new),
+        },
+        markers: markers,
+        polylines: polylines,
+        padding: widget.mapPadding,
+        myLocationEnabled: widget.myLocationEnabled,
+        myLocationButtonEnabled: false,
+        compassEnabled: false,
+        mapToolbarEnabled: false,
+        zoomControlsEnabled: false,
+        onCameraMoveStarted: () {
+          if (!_programmaticMove) {
+            _followCamera = false;
+          }
+        },
+        onCameraIdle: () {
+          if (_programmaticMove) {
+            _programmaticMoveTimer?.cancel();
+            _programmaticMove = false;
+          }
+        },
+        onMapCreated: (controller) {
+          if (!mounted) {
+            controller.dispose();
+            return;
+          }
+          _controller?.dispose();
+          _controller = controller;
+          _followCamera = true;
+          _hasFittedForCurrentLeg = widget.routeGeometry.length >= 2;
+          unawaited(_fitCameraToJourney(force: true));
+        },
       ),
-      gestureRecognizers: <Factory<OneSequenceGestureRecognizer>>{
-        Factory<OneSequenceGestureRecognizer>(EagerGestureRecognizer.new),
-      },
-      markers: markers,
-      polylines: polylines,
-      myLocationEnabled: widget.myLocationEnabled,
-      myLocationButtonEnabled: false,
-      compassEnabled: false,
-      mapToolbarEnabled: false,
-      zoomControlsEnabled: false,
-      onMapCreated: (controller) {
-        if (!mounted) {
-          controller.dispose();
-          return;
-        }
-        _controller?.dispose();
-        _controller = controller;
-        unawaited(_fitCameraToJourney());
-      },
     );
   }
 }

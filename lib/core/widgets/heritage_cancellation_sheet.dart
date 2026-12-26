@@ -147,7 +147,7 @@ class _HeritageCancellationSheetContentState
                         ),
                         style: IconButton.styleFrom(
                           backgroundColor: palette.surface,
-                          minimumSize: const Size(36, 36),
+                          minimumSize: const Size(44, 44),
                           padding: EdgeInsets.zero,
                           side: BorderSide(color: palette.line),
                         ),
@@ -240,9 +240,7 @@ class _HeritageCancellationSheetContentState
                           style: TextButton.styleFrom(
                             backgroundColor: palette.chipBg,
                             foregroundColor: palette.ink,
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(16),
-                            ),
+                            shape: const StadiumBorder(),
                             padding: const EdgeInsets.symmetric(horizontal: 12),
                           ),
                           child: Text(
@@ -275,9 +273,7 @@ class _HeritageCancellationSheetContentState
                             elevation: 0,
                             backgroundColor: palette.coral,
                             foregroundColor: Colors.white,
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(16),
-                            ),
+                            shape: const StadiumBorder(),
                             padding: const EdgeInsets.symmetric(horizontal: 12),
                           ),
                           child: Text(

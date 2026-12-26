@@ -293,8 +293,8 @@ class _DriverHeritageHomeState extends ConsumerState<DriverHeritageHomeScreen>
                     )
                   else
                     RideCurrentLocationMap(
-                      key: ValueKey(_recenter),
                       borderRadius: 0,
+                      recenterTrigger: _recenter,
                       semanticLabel:
                           _t('Driver location map', 'خريطة موقع السائق'),
                       fallbackBuilder: (_) => background,

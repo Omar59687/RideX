@@ -69,6 +69,7 @@ class _CanonicalRideSearchingScreenState
   late final AnimationController _pulseController;
   Timer? _assignmentPoll;
   Timer? _pollCutoff;
+  Duration _pollElapsed = Duration.zero;
   bool _skipNextAssignmentPoll = false;
   bool _foreground = true;
 
@@ -106,33 +107,56 @@ class _CanonicalRideSearchingScreenState
     }
     _createController();
     WidgetsBinding.instance.addObserver(this);
+    _startAssignmentPolling();
+  }
+
+  void _startAssignmentPolling() {
+    _assignmentPoll?.cancel();
+    _assignmentPoll = null;
+    _pollCutoff?.cancel();
+    _pollCutoff = null;
+    _pollElapsed = Duration.zero;
     final interval = widget.assignmentPollInterval;
-    if (interval != null && interval >= const Duration(seconds: 2)) {
-      _pollCutoff = Timer(widget.softTimeout, () {
-        _assignmentPoll?.cancel();
-      });
-      _assignmentPoll = Timer.periodic(interval, (timer) {
-        if (_skipNextAssignmentPoll) {
-          _skipNextAssignmentPoll = false;
-          return;
-        }
-        final phase = _controller.state.phase;
-        final shouldPoll = phase == RiderSearchPhase.searching ||
-            phase == RiderSearchPhase.waiting ||
-            phase == RiderSearchPhase.assignmentPending;
-        if (!_foreground ||
-            !mounted ||
-            ModalRoute.of(context)?.isCurrent != true ||
-            _navigatedTripId != null ||
-            _controller.state.matchingInProgress ||
-            !shouldPoll ||
-            _controller.state.assignment ==
-                RiderAssignmentVerification.loading) {
-          return;
-        }
-        // Read only: polling never retries the matching endpoint.
-        unawaited(_controller.refresh(allowMatching: false, silent: true));
-      });
+    if (interval == null || interval < const Duration(seconds: 2)) return;
+    _pollCutoff = Timer(widget.softTimeout, () {
+      _assignmentPoll?.cancel();
+      _assignmentPoll = null;
+    });
+    _assignmentPoll = Timer.periodic(interval, (timer) {
+      _pollElapsed += interval;
+      if (_pollElapsed >= widget.softTimeout) {
+        timer.cancel();
+        _assignmentPoll = null;
+        return;
+      }
+      if (_skipNextAssignmentPoll) {
+        _skipNextAssignmentPoll = false;
+        return;
+      }
+      final phase = _controller.state.phase;
+      final shouldPoll = phase == RiderSearchPhase.searching ||
+          phase == RiderSearchPhase.waiting ||
+          phase == RiderSearchPhase.assignmentPending;
+      if (!_foreground ||
+          !mounted ||
+          ModalRoute.of(context)?.isCurrent != true ||
+          _navigatedTripId != null ||
+          _controller.state.matchingInProgress ||
+          !shouldPoll ||
+          _controller.state.assignment == RiderAssignmentVerification.loading) {
+        return;
+      }
+      // Read only: polling never retries the matching endpoint.
+      unawaited(_controller.refresh(allowMatching: false, silent: true));
+    });
+  }
+
+  void _handleManualRetry({required bool retryMatching}) {
+    _startAssignmentPolling();
+    if (retryMatching) {
+      unawaited(_controller.retryMatching());
+    } else {
+      unawaited(_controller.refresh());
     }
   }
 
@@ -832,7 +856,7 @@ class _CanonicalRideSearchingScreenState
           label: tryAgainLabel,
           palette: palette,
           onPressed: _controller.canRetryMatching
-              ? () => unawaited(_controller.retryMatching())
+              ? () => _handleManualRetry(retryMatching: true)
               : null,
         ),
         const SizedBox(height: 10),
@@ -847,9 +871,9 @@ class _CanonicalRideSearchingScreenState
     // Timed out: 2 clean buttons.
     if (state.phase == RiderSearchPhase.timedOut) {
       final retryAction = _controller.canRetryMatching
-          ? () => unawaited(_controller.retryMatching())
+          ? () => _handleManualRetry(retryMatching: true)
           : (_controller.canRetry
-              ? () => unawaited(_controller.refresh())
+              ? () => _handleManualRetry(retryMatching: false)
               : null);
       return [
         _buildPrimaryIrisButton(
@@ -878,9 +902,9 @@ class _CanonicalRideSearchingScreenState
     // Connection issue / unavailable / unresolved / matching failure: 2 clean buttons.
     if (isConnectionIssue) {
       final retryAction = _controller.canRetryMatching
-          ? () => unawaited(_controller.retryMatching())
+          ? () => _handleManualRetry(retryMatching: true)
           : (_controller.canRetry
-              ? () => unawaited(_controller.refresh())
+              ? () => _handleManualRetry(retryMatching: false)
               : null);
       return [
         _buildPrimaryIrisButton(

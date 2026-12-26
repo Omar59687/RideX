@@ -291,7 +291,7 @@ void main() {
 
             final ar = locale.languageCode == 'ar';
             expect(
-              find.text(ar ? 'إنهاء الرحلة النقدية' : 'Canonical Cash Trip'),
+              find.text(ar ? 'إتمام رحلة الدفع النقدي' : 'Complete cash trip'),
               findsOneWidget,
             );
             expect(find.text(ar ? 'دفع نقدي' : 'Cash payment'), findsOneWidget);

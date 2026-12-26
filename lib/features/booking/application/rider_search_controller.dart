@@ -291,10 +291,10 @@ class RiderSearchController extends ChangeNotifier {
   /// phase. A rejected attempt is never replayed automatically. An unknown
   /// outcome blocks every later dispatch in this session epoch, even after a
   /// successful status reread.
-  Future<void> cancelBooking({required String reasonCode}) async {
-    if (_disposed || _sessionInvalidated) return;
+  Future<void> cancelBooking({required String reasonCode}) {
+    if (_disposed || _sessionInvalidated) return Future<void>.value();
     final riderId = _ownerSession.user?.id;
-    if (riderId == null) return;
+    if (riderId == null) return Future<void>.value();
     final attempt = _attempt;
     if (attempt?.phase == RiderCancellationAttemptPhase.pending) {
       return _cancellationCoordinator.cancel(
@@ -307,19 +307,51 @@ class RiderSearchController extends ChangeNotifier {
     }
     final pending = _pending;
     if (pending != null) {
-      if (!_pendingIsSilent) return;
-      await pending;
-      if (_disposed || _sessionInvalidated) return;
-      final afterReadAttempt = _attempt;
-      if (afterReadAttempt?.phase == RiderCancellationAttemptPhase.pending) {
-        return _cancellationCoordinator.cancel(
-          riderId: riderId,
-          bookingRequestId: bookingRequestId,
-          expectedVersion: afterReadAttempt!.expectedVersion,
-          observedStatus: afterReadAttempt.observedStatus,
-          reasonCode: reasonCode,
-        );
-      }
+      if (!_pendingIsSilent) return Future<void>.value();
+      return _cancelAfterSilentRefresh(
+        pending: pending,
+        riderId: riderId,
+        reasonCode: reasonCode,
+      );
+    }
+    if (!canCancel) return Future<void>.value();
+    final reason = reasonCode.trim();
+    if (!isValidCancellationReason(reason)) {
+      _clientRejection = RiderCancellationRejection.reasonInvalid;
+      _set(_currentView(_state.phase, booking: _state.booking));
+      return Future<void>.value();
+    }
+    final booking = _state.booking!;
+    if (!isCancellableBookingStatus(booking.status)) {
+      return Future<void>.value();
+    }
+    _timeout?.cancel();
+    _timeout = null;
+    return _cancellationCoordinator.cancel(
+      riderId: riderId,
+      bookingRequestId: bookingRequestId,
+      expectedVersion: booking.version,
+      observedStatus: booking.status,
+      reasonCode: reason,
+    );
+  }
+
+  Future<void> _cancelAfterSilentRefresh({
+    required Future<void> pending,
+    required String riderId,
+    required String reasonCode,
+  }) async {
+    await pending;
+    if (_disposed || _sessionInvalidated) return;
+    final afterReadAttempt = _attempt;
+    if (afterReadAttempt?.phase == RiderCancellationAttemptPhase.pending) {
+      return _cancellationCoordinator.cancel(
+        riderId: riderId,
+        bookingRequestId: bookingRequestId,
+        expectedVersion: afterReadAttempt!.expectedVersion,
+        observedStatus: afterReadAttempt.observedStatus,
+        reasonCode: reasonCode,
+      );
     }
     if (_pending != null || !canCancel) return;
     final reason = reasonCode.trim();

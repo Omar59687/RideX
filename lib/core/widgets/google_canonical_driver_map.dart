@@ -22,8 +22,10 @@ class GoogleCanonicalDriverMap extends StatefulWidget {
     this.pickupPoint,
     this.destinationPoint,
     this.stopPoints = const [],
+    this.stopNumbers,
     this.routeGeometry = const [],
     this.recenterTrigger = 0,
+    this.mapPadding = EdgeInsets.zero,
   });
 
   final RiderTripLocation location;
@@ -32,8 +34,10 @@ class GoogleCanonicalDriverMap extends StatefulWidget {
   final LocationPoint? pickupPoint;
   final LocationPoint? destinationPoint;
   final List<LocationPoint> stopPoints;
+  final List<int>? stopNumbers;
   final List<LocationPoint> routeGeometry;
   final int recenterTrigger;
+  final EdgeInsets mapPadding;
 
   @override
   State<GoogleCanonicalDriverMap> createState() =>
@@ -43,7 +47,10 @@ class GoogleCanonicalDriverMap extends StatefulWidget {
 class _GoogleCanonicalDriverMapState extends State<GoogleCanonicalDriverMap> {
   GoogleMapController? _controller;
   Timer? _expiryTimer;
+  Timer? _programmaticMoveResetTimer;
   int _cameraGeneration = 0;
+  bool _followCamera = true;
+  bool _programmaticCameraMove = false;
   HeritageMapMarkerBundle? _markerBundle;
   double? _loadedDpr;
   bool? _loadedIsDark;
@@ -80,13 +87,19 @@ class _GoogleCanonicalDriverMapState extends State<GoogleCanonicalDriverMap> {
         oldWidget.location.driverId != widget.location.driverId) {
       // The new Trip/Driver must never reuse a camera from an old identity.
       _cameraGeneration++;
+      _followCamera = true;
+      _programmaticCameraMove = false;
+      _programmaticMoveResetTimer?.cancel();
       final previous = _controller;
       _controller = null;
       previous?.dispose();
     } else if (oldWidget.recenterTrigger != widget.recenterTrigger) {
+      _followCamera = true;
       unawaited(_fitCameraToBounds());
     } else if (oldWidget.location.sequence != widget.location.sequence) {
-      unawaited(_moveCamera());
+      if (_followCamera) {
+        unawaited(_moveCamera());
+      }
     }
     _scheduleExpiry();
   }
@@ -94,19 +107,22 @@ class _GoogleCanonicalDriverMapState extends State<GoogleCanonicalDriverMap> {
   @override
   void dispose() {
     _expiryTimer?.cancel();
+    _programmaticMoveResetTimer?.cancel();
     _cameraGeneration++;
     _controller?.dispose();
     super.dispose();
   }
 
   bool get _fresh {
-    final age = widget.clock().toUtc().difference(widget.location.recordedAt);
+    final age =
+        widget.clock().toUtc().difference(widget.location.recordedAt.toUtc());
     return !age.isNegative && age <= widget.maximumAge;
   }
 
   void _scheduleExpiry() {
     _expiryTimer?.cancel();
-    final delay = widget.location.recordedAt
+    final recordedUtc = widget.location.recordedAt.toUtc();
+    final delay = recordedUtc
         .add(widget.maximumAge)
         .add(const Duration(milliseconds: 1))
         .difference(widget.clock().toUtc());
@@ -114,45 +130,51 @@ class _GoogleCanonicalDriverMapState extends State<GoogleCanonicalDriverMap> {
       delay.isNegative ? Duration.zero : delay,
       () {
         if (!mounted) return;
-        if (!_fresh) {
-          _cameraGeneration++;
-          final previous = _controller;
-          _controller = null;
-          previous?.dispose();
-        }
         setState(() {});
       },
     );
   }
 
+  void _beginProgrammaticCameraMove() {
+    _programmaticCameraMove = true;
+    _programmaticMoveResetTimer?.cancel();
+    _programmaticMoveResetTimer = Timer(const Duration(milliseconds: 900), () {
+      _programmaticCameraMove = false;
+    });
+  }
+
   Future<void> _moveCamera() async {
     final camera = _controller;
-    if (camera == null || !_fresh) return;
+    if (camera == null || !_fresh || !_followCamera) return;
     final generation = ++_cameraGeneration;
     final point = widget.location.point;
     try {
       if (!mounted || generation != _cameraGeneration || !_fresh) return;
+      _beginProgrammaticCameraMove();
       await camera.animateCamera(CameraUpdate.newLatLng(
         LatLng(point.latitude, point.longitude),
       ));
     } on Object {
       // A removed map or unavailable platform cannot leak location details.
+      _programmaticCameraMove = false;
     }
   }
 
   Future<void> _fitCameraToBounds() async {
     final camera = _controller;
-    if (camera == null || !_fresh) return;
+    if (camera == null) return;
     final generation = ++_cameraGeneration;
     final points = <LocationPoint>[
-      widget.location.point,
+      if (_fresh) widget.location.point,
       if (widget.pickupPoint != null) widget.pickupPoint!,
       if (widget.destinationPoint != null) widget.destinationPoint!,
       ...widget.stopPoints,
       ...widget.routeGeometry,
     ];
+    if (points.isEmpty) return;
     try {
-      if (!mounted || generation != _cameraGeneration || !_fresh) return;
+      if (!mounted || generation != _cameraGeneration) return;
+      _beginProgrammaticCameraMove();
       if (points.length == 1) {
         final point = points.first;
         await camera.animateCamera(CameraUpdate.newLatLngZoom(
@@ -188,27 +210,49 @@ class _GoogleCanonicalDriverMapState extends State<GoogleCanonicalDriverMap> {
       await camera.animateCamera(CameraUpdate.newLatLngBounds(bounds, 64));
     } on Object {
       // A removed map or unavailable platform cannot leak location details.
+      _programmaticCameraMove = false;
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    if (!_fresh) {
-      return const Text(
-        'Waiting for a fresh verified Driver location.',
-        key: ValueKey('canonical-driver-location-unavailable'),
+    final isFresh = _fresh;
+    final palette = HeritageHomePalette.of(context);
+    if (!isFresh) {
+      return ColoredBox(
+        color: palette.bg,
+        child: Center(
+          child: Container(
+            key: const ValueKey('canonical-driver-location-unavailable'),
+            margin: const EdgeInsets.symmetric(horizontal: 20),
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+            decoration: BoxDecoration(
+              color: palette.surface,
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: palette.line),
+            ),
+            child: Text(
+              'Waiting for a fresh verified Driver location.',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                color: palette.secondary,
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+        ),
       );
     }
 
     final point = widget.location.point;
     final target = LatLng(point.latitude, point.longitude);
-    final palette = HeritageHomePalette.of(context);
     final bundle = _markerBundle;
 
     final markers = <Marker>{
       Marker(
         markerId: const MarkerId('canonical-verified-driver'),
-        position: target,
+        position: LatLng(point.latitude, point.longitude),
         icon: bundle?.driverCar ?? BitmapDescriptor.defaultMarker,
         rotation: widget.location.headingDegrees ?? 0.0,
         flat: true,
@@ -241,17 +285,23 @@ class _GoogleCanonicalDriverMapState extends State<GoogleCanonicalDriverMap> {
           infoWindow: const InfoWindow(title: 'Destination'),
         ),
       for (var i = 0; i < widget.stopPoints.length; i++)
-        Marker(
-          markerId: MarkerId('canonical-stop-$i'),
-          position: LatLng(
-            widget.stopPoints[i].latitude,
-            widget.stopPoints[i].longitude,
-          ),
-          icon: bundle?.stopPin(i + 1) ?? BitmapDescriptor.defaultMarker,
-          anchor: const Offset(0.5, 0.5),
-          zIndexInt: 4,
-          infoWindow: InfoWindow(title: 'Stop ${i + 1}'),
-        ),
+        () {
+          final stopNumber =
+              (widget.stopNumbers != null && i < widget.stopNumbers!.length)
+                  ? widget.stopNumbers![i]
+                  : (i + 1);
+          return Marker(
+            markerId: MarkerId('canonical-stop-$stopNumber'),
+            position: LatLng(
+              widget.stopPoints[i].latitude,
+              widget.stopPoints[i].longitude,
+            ),
+            icon: bundle?.stopPin(stopNumber) ?? BitmapDescriptor.defaultMarker,
+            anchor: const Offset(0.5, 0.5),
+            zIndexInt: 4,
+            infoWindow: InfoWindow(title: 'Stop $stopNumber'),
+          );
+        }(),
     };
 
     final polylines = buildHeritageRoutePolylines(
@@ -260,19 +310,37 @@ class _GoogleCanonicalDriverMapState extends State<GoogleCanonicalDriverMap> {
       polylineIdPrefix: 'canonical-live-route',
     );
 
-    return SizedBox(
-      height: 240,
+    return Listener(
+      behavior: HitTestBehavior.translucent,
+      onPointerDown: (_) {
+        _followCamera = false;
+        _programmaticCameraMove = false;
+        _programmaticMoveResetTimer?.cancel();
+      },
       child: GoogleMap(
         key: ValueKey(
-            'canonical-driver-map-${widget.location.tripId}-${widget.location.driverId}'),
+          'canonical-driver-map-${widget.location.tripId}-${widget.location.driverId}',
+        ),
         initialCameraPosition: CameraPosition(target: target, zoom: 15),
+        padding: widget.mapPadding,
         gestureRecognizers: <Factory<OneSequenceGestureRecognizer>>{
           Factory<OneSequenceGestureRecognizer>(EagerGestureRecognizer.new),
         },
         markers: markers,
         polylines: polylines,
+        onCameraMoveStarted: () {
+          if (!_programmaticCameraMove && _followCamera) {
+            _followCamera = false;
+          }
+        },
+        onCameraIdle: () {
+          if (_programmaticCameraMove) {
+            _programmaticMoveResetTimer?.cancel();
+            _programmaticCameraMove = false;
+          }
+        },
         onMapCreated: (controller) {
-          if (!mounted || !_fresh || _controller != null) {
+          if (!mounted || _controller != null) {
             controller.dispose();
             return;
           }

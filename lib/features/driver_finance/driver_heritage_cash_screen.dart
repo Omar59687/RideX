@@ -43,11 +43,14 @@ class DriverHeritageCashScreen extends ConsumerWidget {
 
     final headline = completed
         ? driverText(context, 'Trip completed', 'اكتملت الرحلة')
-        : driverText(context, 'Canonical Cash Trip', 'إنهاء الرحلة النقدية');
+        : driverText(context, 'Complete cash trip', 'إتمام رحلة الدفع النقدي');
     final message = switch (state) {
       _ when completed => evidence != null
           ? driverText(
-              context, 'Cash receipt verified', 'تم التحقق من الإيصال النقدي')
+              context,
+              "Cash collected · You're back online",
+              'تم تحصيل النقد · أنت متصل الآن',
+            )
           : driverText(context, 'Cash receipt unavailable or unverified',
               'الإيصال النقدي غير متاح أو غير مؤكد'),
       DriverCashCompletionState.processing => driverText(context,
@@ -290,6 +293,27 @@ class DriverHeritageCashScreen extends ConsumerWidget {
                       const Spacer(),
                       const SizedBox(height: 18),
                       if (completed) ...[
+                        if (needsRecovery) ...[
+                          ListenableBuilder(
+                            listenable: controller!.recovery,
+                            builder: (context, _) => _AsyncCashButton(
+                              label: driverText(
+                                context,
+                                'Reconcile pending completion',
+                                'راجع الإنهاء المعلق',
+                              ),
+                              filled: false,
+                              palette: palette,
+                              disabled:
+                                  state == DriverCashCompletionState.processing,
+                              onPressed: () async {
+                                await controller!.recovery.reconcile();
+                                if (context.mounted) recheck();
+                              },
+                            ),
+                          ),
+                          const SizedBox(height: 10),
+                        ],
                         _PrimaryPillButton(
                           label: driverText(
                             context,
@@ -404,27 +428,6 @@ class DriverHeritageCashScreen extends ConsumerWidget {
                               onPressed: () => context.go('/history'),
                             ),
                           ],
-                        ),
-                      ],
-                      if (completed && needsRecovery) ...[
-                        const SizedBox(height: 10),
-                        ListenableBuilder(
-                          listenable: controller!.recovery,
-                          builder: (context, _) => _AsyncCashButton(
-                            label: driverText(
-                              context,
-                              'Reconcile pending completion',
-                              'راجع الإنهاء المعلق',
-                            ),
-                            filled: false,
-                            palette: palette,
-                            disabled:
-                                state == DriverCashCompletionState.processing,
-                            onPressed: () async {
-                              await controller!.recovery.reconcile();
-                              if (context.mounted) recheck();
-                            },
-                          ),
                         ),
                       ],
                       const SizedBox(height: 8),

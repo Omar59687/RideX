@@ -168,7 +168,7 @@ void main() {
     await tester.tap(find.text('Demo: Driver found'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Driver found'), findsOneWidget);
+    expect(find.text('Driver assigned'), findsOneWidget);
     expect(tester.takeException(), isNull, reason: 'active trip screen');
   });
 

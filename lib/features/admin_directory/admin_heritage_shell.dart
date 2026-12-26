@@ -250,7 +250,7 @@ class AdminManageScreen extends ConsumerWidget {
                       ),
                       child: InkWell(
                         borderRadius: BorderRadius.circular(18),
-                        onTap: () => context.go(path),
+                        onTap: () => context.push(path),
                         child: Padding(
                           padding: const EdgeInsets.all(16),
                           child: Column(

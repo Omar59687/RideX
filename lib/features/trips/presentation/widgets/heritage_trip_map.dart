@@ -101,6 +101,7 @@ class HeritageTripMap extends StatefulWidget {
     required this.isEnRoute,
     this.stopCount = 0,
     this.stopPoints = const <LocationPoint>[],
+    this.stopNumbers,
     this.routeGeometry,
     this.pickupPoint,
     this.destinationPoint,
@@ -116,6 +117,7 @@ class HeritageTripMap extends StatefulWidget {
   final bool isEnRoute;
   final int stopCount;
   final List<LocationPoint> stopPoints;
+  final List<int>? stopNumbers;
 
   /// Actual sourced route polyline geometry. When null or fewer than 2 points,
   /// no fabricated route polyline is rendered.
@@ -228,6 +230,7 @@ class _HeritageTripMapState extends State<HeritageTripMap> {
                 isEnRoute: widget.isEnRoute,
                 stopCount: widget.stopCount,
                 stopPoints: widget.stopPoints,
+                stopNumbers: widget.stopNumbers,
                 routeGeometry: widget.routeGeometry,
                 pickupPoint: widget.pickupPoint,
                 destinationPoint: widget.destinationPoint,
@@ -259,6 +262,7 @@ class _HeritageTripMapPainter extends CustomPainter {
     required this.isEnRoute,
     required this.stopCount,
     required this.stopPoints,
+    this.stopNumbers,
     required this.routeGeometry,
     required this.pickupPoint,
     required this.destinationPoint,
@@ -275,6 +279,7 @@ class _HeritageTripMapPainter extends CustomPainter {
   final bool isEnRoute;
   final int stopCount;
   final List<LocationPoint> stopPoints;
+  final List<int>? stopNumbers;
   final List<LocationPoint>? routeGeometry;
   final LocationPoint? pickupPoint;
   final LocationPoint? destinationPoint;
@@ -527,8 +532,8 @@ class _HeritageTripMapPainter extends CustomPainter {
         );
       }
 
-      // Aqua destination pin (en route or when destination coordinate is supplied).
-      if (destinationPoint != null && (isEnRoute || pickupPoint == null)) {
+      // Aqua destination pin shown consistently across phases.
+      if (destinationPoint != null) {
         _drawPin(
           canvas,
           projector.project(destinationPoint!),
@@ -540,20 +545,23 @@ class _HeritageTripMapPainter extends CustomPainter {
       // Intermediate numbered stops using actual projected stop coordinates.
       for (var i = 0; i < stopPoints.length; i++) {
         final sp = projector.project(stopPoints[i]);
+        final badgeNumber = (stopNumbers != null && i < stopNumbers!.length)
+            ? stopNumbers![i]
+            : (i + 1);
         canvas.drawCircle(sp, 11.5, Paint()..color = palette.surface);
         canvas.drawCircle(
           sp,
           11.5,
           Paint()
-            ..color = HeritageHomePalette.light.iris
+            ..color = palette.iris
             ..style = PaintingStyle.stroke
             ..strokeWidth = 2.6,
         );
         final tp = TextPainter(
           text: TextSpan(
-            text: '${i + 1}',
+            text: '$badgeNumber',
             style: TextStyle(
-              color: HeritageHomePalette.light.iris,
+              color: palette.iris,
               fontSize: 11.5,
               fontWeight: FontWeight.w800,
             ),
@@ -585,17 +593,17 @@ class _HeritageTripMapPainter extends CustomPainter {
     canvas.drawPath(
       path,
       Paint()
-        ..color = HeritageHomePalette.light.iris.withValues(alpha: 0.22)
+        ..color = palette.iris.withValues(alpha: 0.22)
         ..strokeWidth = 12.0
         ..strokeCap = StrokeCap.round
         ..strokeJoin = StrokeJoin.round
         ..style = PaintingStyle.stroke,
     );
-    // Exact prototype 6.5px Iris #625BF6 stroke with round caps and joins
+    // Exact prototype 6.5px Iris stroke with round caps and joins
     canvas.drawPath(
       path,
       Paint()
-        ..color = HeritageHomePalette.light.iris
+        ..color = palette.iris
         ..strokeWidth = 6.5
         ..strokeCap = StrokeCap.round
         ..strokeJoin = StrokeJoin.round
@@ -754,6 +762,7 @@ class _HeritageTripMapPainter extends CustomPainter {
         oldDelegate.isEnRoute != isEnRoute ||
         oldDelegate.stopCount != stopCount ||
         oldDelegate.stopPoints != stopPoints ||
+        oldDelegate.stopNumbers != stopNumbers ||
         oldDelegate.routeGeometry != routeGeometry ||
         oldDelegate.pickupPoint != pickupPoint ||
         oldDelegate.destinationPoint != destinationPoint ||

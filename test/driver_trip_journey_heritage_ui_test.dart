@@ -194,7 +194,7 @@ void main() {
         expect(map.destinationPoint, isNotNull);
         expect(map.routeGeometry, isNotNull);
         expect(map.routeGeometry!.length, greaterThanOrEqualTo(2));
-        expect(find.text('6 min · 1.8 km'), findsOneWidget);
+        expect(find.textContaining('6 min · 1.8 km'), findsOneWidget);
       },
       locationState: CurrentLocationState(
         status: CurrentLocationStatus.available,
@@ -261,7 +261,7 @@ void main() {
   });
 
   testWidgets(
-      'Heritage cancellation sheet opens with reasons, confirms cancel, and shows HeritageTripEndedView',
+      'Heritage cancellation sheet confirms cancel without reason picker and shows HeritageTripEndedView',
       (tester) async {
     final port = _HeritageJourneyPort()
       ..assign(DriverTripLifecycleStatus.driverArrived);
@@ -274,17 +274,12 @@ void main() {
 
       expect(find.byType(BottomSheet), findsOneWidget);
       expect(find.text('Cancel this trip?'), findsOneWidget);
-      expect(find.text('Passenger not at pickup'), findsOneWidget);
-      expect(find.text('Unable to reach pickup'), findsOneWidget);
-
-      await tester.tap(find.byKey(
-        const ValueKey('cancellation-reason-unable_to_reach_pickup'),
-      ));
-      await tester.pump();
+      expect(find.text('Keep ride'), findsOneWidget);
+      expect(find.text('Yes, cancel trip'), findsOneWidget);
 
       final confirmInSheet = find.descendant(
         of: find.byType(BottomSheet),
-        matching: find.text('Cancel ride'),
+        matching: find.text('Yes, cancel trip'),
       );
       await tester.tap(confirmInSheet);
       await _pumpFrames(tester);

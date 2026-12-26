@@ -9,6 +9,7 @@ import 'package:ridex/features/driver_flow/domain/driver_completion_handoff.dart
 import 'package:ridex/features/driver_flow/application/driver_completion_handoff_controller.dart';
 import 'package:ridex/features/driver_flow/presentation/providers/driver_completion_handoff_provider.dart';
 import 'package:ridex/features/driver_flow/presentation/screens/driver_completion_status_screen.dart';
+import 'package:ridex/l10n/generated/app_localizations.dart';
 
 import 'helpers/fake_driver_completion_handoff_reader.dart';
 import 'helpers/fake_canonical_driver_port.dart' as f;
@@ -125,8 +126,47 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Verified receipt: R-005'), findsOneWidget);
-    expect(find.text('Cash payment status: cashSelected.'), findsOneWidget);
+    expect(find.text('Cash payment pending collection.'), findsOneWidget);
     expect(find.text('Ride finished successfully'), findsNothing);
+  });
+
+  testWidgets('Arabic locale renders localized completion and payment copy', (
+    tester,
+  ) async {
+    final reader = FakeDriverCompletionHandoffReader()
+      ..receiptState = DriverHandoffReadState.verified;
+    final connected = ValueNotifier(true);
+    final invalidations = ValueNotifier(0);
+    final controller = DriverCompletionHandoffController(
+      tripId: f.tripId,
+      reader: reader,
+      connected: connected,
+      authorityInvalidations: invalidations,
+    );
+    addTearDown(connected.dispose);
+    addTearDown(invalidations.dispose);
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          sessionControllerProvider.overrideWith(_ApprovedDriverSession.new),
+          driverCompletionStatusProvider(f.tripId)
+              .overrideWith((ref) => controller),
+        ],
+        child: const MaterialApp(
+          locale: Locale('ar'),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: DriverCompletionStatusScreen(tripId: f.tripId),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('تم تأكيد إتمام الرحلة.'), findsOneWidget);
+    expect(find.text('الدفع النقدي بانتظار التحصيل.'), findsOneWidget);
+    expect(find.text('الإيصال المؤكد: R-005'), findsOneWidget);
+    expect(find.textContaining('cashSelected'), findsNothing);
   });
 
   testWidgets('route Trip locator must match the injected authority owner', (

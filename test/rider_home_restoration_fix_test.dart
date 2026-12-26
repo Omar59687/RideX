@@ -284,6 +284,132 @@ void main() {
     },
   );
 
+  testWidgets(
+    'RiderHomeScreen shows Resume/Dismiss card instead of hijacking for searching booking',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(390, 844));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      final searchingBooking = RiderBookingSearchSnapshot(
+        bookingRequestId: riderBookingIdFixture,
+        riderId: riderIdFixture,
+        version: 2,
+        status: RiderBookingSearchStatus.searching,
+        paymentMethod: PaymentMethod.cash,
+      );
+      final navigated = <String>[];
+      await tester.pumpWidget(
+        _buildHomeHarness(
+          navigatedPaths: navigated,
+          overrides: [
+            sessionControllerProvider.overrideWith(
+              () => _TestSessionController(
+                const AppUser(
+                  id: riderIdFixture,
+                  name: 'Omar Ahmad',
+                  email: 'omar@ridex.jo',
+                  role: RideRole.rider,
+                ),
+              ),
+            ),
+            pendingFareLockControllerProvider.overrideWith(
+              _NoopPendingFareLockController.new,
+            ),
+            riderBookingSearchRepositoryProvider.overrideWithValue(
+              _DiscoveryBookingRepo(searchingBooking),
+            ),
+            riderTripTrackingRepositoryProvider.overrideWithValue(
+              _DiscoveryTripRepo(null),
+            ),
+            mapConfigurationProvider.overrideWith((ref) async => false),
+          ],
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Must NOT auto-redirect away from Rider Home.
+      expect(navigated, isEmpty);
+      expect(
+        find.byKey(const ValueKey('rider-home-resume-booking-card')),
+        findsOneWidget,
+      );
+
+      // Tapping Resume navigates to searching screen.
+      await tester.tap(
+        find.byKey(const ValueKey('rider-home-resume-booking-cta')),
+      );
+      await tester.pumpAndSettle();
+
+      expect(navigated, hasLength(1));
+      expect(
+        navigated.single,
+        '/rider/cash-searching?booking=$riderBookingIdFixture&restored=true',
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'RiderHomeScreen dismisses Resume/Dismiss card without navigating',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(390, 844));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      final confirmedBooking = RiderBookingSearchSnapshot(
+        bookingRequestId: riderBookingIdFixture,
+        riderId: riderIdFixture,
+        version: 1,
+        status: RiderBookingSearchStatus.confirmed,
+        paymentMethod: PaymentMethod.cash,
+      );
+      final navigated = <String>[];
+      await tester.pumpWidget(
+        _buildHomeHarness(
+          navigatedPaths: navigated,
+          overrides: [
+            sessionControllerProvider.overrideWith(
+              () => _TestSessionController(
+                const AppUser(
+                  id: riderIdFixture,
+                  name: 'Omar Ahmad',
+                  email: 'omar@ridex.jo',
+                  role: RideRole.rider,
+                ),
+              ),
+            ),
+            pendingFareLockControllerProvider.overrideWith(
+              _NoopPendingFareLockController.new,
+            ),
+            riderBookingSearchRepositoryProvider.overrideWithValue(
+              _DiscoveryBookingRepo(confirmedBooking),
+            ),
+            riderTripTrackingRepositoryProvider.overrideWithValue(
+              _DiscoveryTripRepo(null),
+            ),
+            mapConfigurationProvider.overrideWith((ref) async => false),
+          ],
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(
+        find.byKey(const ValueKey('rider-home-resume-booking-card')),
+        findsOneWidget,
+      );
+      await tester.tap(
+        find.byKey(const ValueKey('rider-home-dismiss-booking-cta')),
+      );
+      await tester.pumpAndSettle();
+
+      expect(
+        find.byKey(const ValueKey('rider-home-resume-booking-card')),
+        findsNothing,
+      );
+      expect(navigated, isEmpty);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
   test(
     'SupabaseRiderBookingSearchRepository.findActiveBooking queries only confirmed/searching Cash rows and tolerates session refresh',
     () async {
@@ -468,7 +594,8 @@ void main() {
         discoveryUri.queryParameters['status'],
         'in.("accepted","driverArriving","driverArrived","inProgress")',
       );
-      expect(discoveryUri.queryParameters['order'], 'created_at.desc.nullslast');
+      expect(
+          discoveryUri.queryParameters['order'], 'created_at.desc.nullslast');
       expect(discoveryUri.queryParameters['limit'], '1');
 
       hasActiveTrip = true;

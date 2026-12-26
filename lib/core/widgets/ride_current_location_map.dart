@@ -3,7 +3,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:ridex/app/theme/app_radii.dart';
 import 'package:ridex/app/theme/app_spacing.dart';
 import 'package:ridex/core/models/current_location_state.dart';
+import 'package:ridex/core/models/location_point.dart';
 import 'package:ridex/core/providers/location_providers.dart';
+import 'package:ridex/core/widgets/google_current_location_map.dart';
 import 'package:ridex/core/widgets/map_placeholder.dart';
 
 class RideCurrentLocationMap extends ConsumerStatefulWidget {
@@ -14,6 +16,7 @@ class RideCurrentLocationMap extends ConsumerStatefulWidget {
     required this.semanticLabel,
     this.fallbackBuilder,
     this.showConfigurationFallbackNotice = true,
+    this.recenterTrigger = 0,
   });
 
   final double? height;
@@ -21,6 +24,7 @@ class RideCurrentLocationMap extends ConsumerStatefulWidget {
   final String semanticLabel;
   final WidgetBuilder? fallbackBuilder;
   final bool showConfigurationFallbackNotice;
+  final int recenterTrigger;
 
   @override
   ConsumerState<RideCurrentLocationMap> createState() =>
@@ -66,10 +70,7 @@ class _RideCurrentLocationMapState
             fit: StackFit.expand,
             children: [
               if (showGoogleMap)
-                ref.watch(currentLocationMapBuilderProvider)(
-                  context,
-                  location.point,
-                )
+                _buildCurrentLocationMap(context, location.point)
               else if (widget.fallbackBuilder != null)
                 widget.fallbackBuilder!(context)
               else
@@ -98,6 +99,22 @@ class _RideCurrentLocationMapState
         ),
       ),
     );
+  }
+
+  Widget _buildCurrentLocationMap(
+    BuildContext context,
+    LocationPoint? point,
+  ) {
+    final built = ref.watch(currentLocationMapBuilderProvider)(context, point);
+    if (built is GoogleCurrentLocationMap) {
+      return GoogleCurrentLocationMap(
+        key: built.key,
+        point: built.point,
+        errorReporter: built.errorReporter,
+        recenterTrigger: widget.recenterTrigger,
+      );
+    }
+    return built;
   }
 
   void _refreshAfterSettings() {

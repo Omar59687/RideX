@@ -3,11 +3,9 @@ import 'dart:async';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ridex/core/models/app_user.dart';
 import 'package:ridex/core/models/card_payment.dart';
-import 'package:ridex/core/models/driver_approval_status.dart';
 import 'package:ridex/core/models/driver_trip_completion.dart';
 import 'package:ridex/core/models/payment_method.dart';
 import 'package:ridex/core/models/ride_role.dart';
-import 'package:ridex/core/models/session_status.dart';
 import 'package:ridex/core/providers/session_providers.dart';
 import 'package:ridex/features/rider_payments/data/supabase_rider_financial_reader.dart';
 import 'package:ridex/features/rider_payments/models/rider_checkout_state.dart';
@@ -38,7 +36,8 @@ Map<String, Object?> _tripRow({
   String method = 'card',
   int amount = 3250,
   String currency = 'JOD',
-}) => {
+}) =>
+    {
       'id': tripId,
       'booking_request_id': _bookingId,
       'rider_id': riderId,
@@ -68,7 +67,8 @@ Map<String, Object?> _financialRow({
   int? receiptAmount,
   String? receiptCurrency,
   String? receiptIssuedAt,
-}) => {
+}) =>
+    {
       'contract_version': contractVersion,
       'trip_id': tripId,
       'trip_version': tripVersion,
@@ -274,7 +274,8 @@ void main() {
     );
   });
 
-  test('foreign Trip and malformed assigned Driver evidence are rejected', () async {
+  test('foreign Trip and malformed assigned Driver evidence are rejected',
+      () async {
     transport.trip = _tripRow(tripId: 'a5100000-0000-4000-8000-000000000099');
     await expectLater(
       reader.readTrip(tripId: _tripId),
@@ -299,10 +300,12 @@ void main() {
   test('unverified A04 receipt evidence stays UNKNOWN', () async {
     await reader.readTrip(tripId: _tripId);
     await reader.readCardPayment(tripId: _tripId);
-    transport.financial = [_financialRow(
-      cardStatus: 'cardPaymentSucceeded',
-      receiptEvidence: 'unverified',
-    )];
+    transport.financial = [
+      _financialRow(
+        cardStatus: 'cardPaymentSucceeded',
+        receiptEvidence: 'unverified',
+      )
+    ];
     await expectLater(
       reader.readReceipt(tripId: _tripId, paymentId: _paymentId),
       throwsA(isA<RiderReceiptOutcomeUnknownException>()),

@@ -61,7 +61,6 @@ class _ControllableProfileRepository implements ProfileRepository {
   @override
   Future<AppUser> getProfile(String userId) => getCurrentProfile();
 
-  @override
   Future<AppUser> updateDisplayName(String name) async => AppUser(
         id: user.id,
         name: name,

@@ -368,14 +368,14 @@ class _AdminAccountScreenState extends ConsumerState<AdminAccountScreen> {
           t('App preferences', 'تفضيلات التطبيق'),
           t('Appearance and language', 'المظهر واللغة'),
           'settings',
-          onTap: () => context.go('/admin/settings'),
+          onTap: () => context.push('/admin/settings'),
         ),
         AdminConsoleHeading(t('Administration', 'الإدارة')),
         AdminConsoleRow(
           t('Audit log', 'سجل التدقيق'),
           t('Administrative actions and history', 'الإجراءات الإدارية وسجلها'),
           'audit',
-          onTap: () => context.go('/admin/audit'),
+          onTap: () => context.push('/admin/audit'),
         ),
         AdminConsoleRow(
           t('Platform information', 'معلومات المنصة'),

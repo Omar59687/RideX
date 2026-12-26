@@ -115,6 +115,7 @@ const _googleMapAdapterFiles = {
   'lib/core/widgets/google_rider_live_map_renderer.dart',
   'lib/core/widgets/google_canonical_driver_map.dart',
   'lib/core/widgets/google_driver_trip_journey_map.dart',
+  'lib/core/widgets/heritage_map_markers.dart',
 };
 
 const _geolocatorAdapterFiles = {

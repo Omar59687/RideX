@@ -100,6 +100,6 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('driver-found-button')));
     await tester.pumpAndSettle();
 
-    expect(find.text('Driver found'), findsOneWidget);
+    expect(find.text('Driver assigned'), findsOneWidget);
   });
 }

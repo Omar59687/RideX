@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:ridex/app/theme/app_text_styles.dart';
+import 'package:ridex/core/models/card_payment.dart';
+import 'package:ridex/core/models/cash_payment.dart';
 import 'package:ridex/core/models/driver_approval_status.dart';
 import 'package:ridex/core/models/ride_role.dart';
 import 'package:ridex/core/models/session_status.dart';
@@ -28,6 +31,74 @@ class DriverCompletionStatusScreen extends ConsumerStatefulWidget {
 class _DriverCompletionStatusScreenState
     extends ConsumerState<DriverCompletionStatusScreen> {
   bool _scheduled = false;
+
+  bool _isArabic(BuildContext context) =>
+      Localizations.localeOf(context).languageCode == 'ar';
+
+  String _t(BuildContext context, String en, String ar) =>
+      _isArabic(context) ? ar : en;
+
+  String _fontFamily(BuildContext context) => _isArabic(context)
+      ? AppTextStyles.arabicFontFamily
+      : AppTextStyles.fontFamily;
+
+  String _cashStatusLabel(BuildContext context, CashPaymentStatus status) =>
+      switch (status) {
+        CashPaymentStatus.cashSelected => _t(
+            context,
+            'Cash payment pending collection.',
+            'الدفع النقدي بانتظار التحصيل.',
+          ),
+        CashPaymentStatus.paid => _t(
+            context,
+            'Cash payment collected.',
+            'تم تحصيل الدفع النقدي.',
+          ),
+        CashPaymentStatus.cancelled => _t(
+            context,
+            'Cash payment was cancelled.',
+            'تم إلغاء الدفع النقدي.',
+          ),
+      };
+
+  String _cardStatusLabel(BuildContext context, CardPaymentStatus status) =>
+      switch (status) {
+        CardPaymentStatus.cardPaymentPending => _t(
+            context,
+            'Card payment is pending.',
+            'الدفع بالبطاقة قيد الانتظار.',
+          ),
+        CardPaymentStatus.cardPaymentAuthorized => _t(
+            context,
+            'Card payment is authorized.',
+            'تم تفويض الدفع بالبطاقة.',
+          ),
+        CardPaymentStatus.cardPaymentSucceeded => _t(
+            context,
+            'Card payment succeeded.',
+            'نجح الدفع بالبطاقة.',
+          ),
+        CardPaymentStatus.cardPaymentFailed => _t(
+            context,
+            'Card payment failed.',
+            'فشل الدفع بالبطاقة.',
+          ),
+        CardPaymentStatus.paymentCancelled => _t(
+            context,
+            'Card payment was cancelled.',
+            'تم إلغاء الدفع بالبطاقة.',
+          ),
+        CardPaymentStatus.refundPending => _t(
+            context,
+            'Card refund is pending.',
+            'استرداد المبلغ للبطاقة قيد الانتظار.',
+          ),
+        CardPaymentStatus.refunded => _t(
+            context,
+            'Card payment was refunded.',
+            'تم استرداد المبلغ للبطاقة.',
+          ),
+      };
 
   void _scheduleRead(DriverCompletionHandoffController? controller) {
     if (_scheduled ||
@@ -78,6 +149,8 @@ class _DriverCompletionStatusScreenState
         trip?.tripId.toLowerCase() == widget.tripId.toLowerCase() &&
         trip?.driverId.toLowerCase() == user.id.toLowerCase();
 
+    final fontFamily = _fontFamily(context);
+
     return Scaffold(
       backgroundColor: palette.bg,
       appBar: AppBar(
@@ -86,8 +159,10 @@ class _DriverCompletionStatusScreenState
         foregroundColor: palette.ink,
         elevation: 0,
         title: Text(
-          'Trip completion status',
+          _t(context, 'Trip completion status', 'حالة إتمام الرحلة'),
           style: TextStyle(
+            fontFamily: fontFamily,
+            fontFamilyFallback: AppTextStyles.fontFamilyFallback,
             fontSize: 17,
             fontWeight: FontWeight.w700,
             color: palette.ink,
@@ -109,78 +184,92 @@ class _DriverCompletionStatusScreenState
     BuildContext context,
     DriverCompletionHandoffController? controller,
     HeritageHomePalette palette,
-  ) =>
-      Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          const Center(child: RideXHeritageWordmark(fontSize: 25)),
-          const Spacer(),
-          Center(
-            child: Container(
-              width: 68,
-              height: 68,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: palette.iris.withValues(alpha: 0.14),
-              ),
-              child: Icon(
-                Icons.info_outline_rounded,
-                size: 32,
-                color: palette.iris,
-              ),
+  ) {
+    final fontFamily = _fontFamily(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const Center(child: RideXHeritageWordmark(fontSize: 25)),
+        const Spacer(),
+        Center(
+          child: Container(
+            width: 68,
+            height: 68,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: palette.iris.withValues(alpha: 0.14),
+            ),
+            child: Icon(
+              Icons.info_outline_rounded,
+              size: 32,
+              color: palette.iris,
             ),
           ),
-          const SizedBox(height: 16),
-          Text(
+        ),
+        const SizedBox(height: 16),
+        Text(
+          _t(
+            context,
             'Trip completion details are unavailable or unverified.',
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              fontSize: 18,
-              fontWeight: FontWeight.w700,
-              color: palette.ink,
-              height: 1.35,
-            ),
+            'تفاصيل إتمام الرحلة غير متاحة أو غير مؤكدة.',
           ),
-          const Spacer(),
+          textAlign: TextAlign.center,
+          style: TextStyle(
+            fontFamily: fontFamily,
+            fontFamilyFallback: AppTextStyles.fontFamilyFallback,
+            fontSize: 18,
+            fontWeight: FontWeight.w700,
+            color: palette.ink,
+            height: 1.35,
+          ),
+        ),
+        const Spacer(),
+        SizedBox(
+          height: 54,
+          child: FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: palette.iris,
+              foregroundColor: Colors.white,
+              elevation: 0,
+              shape: const StadiumBorder(),
+              textStyle: TextStyle(
+                fontFamily: fontFamily,
+                fontFamilyFallback: AppTextStyles.fontFamilyFallback,
+                fontSize: 16,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            onPressed: () => _goDriverHome(context),
+            child: Text(_t(context, 'Driver Home', 'الصفحة الرئيسية للسائق')),
+          ),
+        ),
+        if (controller?.canRefresh == true) ...[
+          const SizedBox(height: 10),
           SizedBox(
-            height: 54,
-            child: FilledButton(
-              style: FilledButton.styleFrom(
-                backgroundColor: palette.iris,
-                foregroundColor: Colors.white,
-                elevation: 0,
+            height: 50,
+            child: OutlinedButton(
+              style: OutlinedButton.styleFrom(
+                backgroundColor: palette.surface,
+                foregroundColor: palette.ink,
+                side: BorderSide(color: palette.line),
                 shape: const StadiumBorder(),
-                textStyle: const TextStyle(
-                  fontSize: 16,
+                textStyle: TextStyle(
+                  fontFamily: fontFamily,
+                  fontFamilyFallback: AppTextStyles.fontFamilyFallback,
+                  fontSize: 15,
                   fontWeight: FontWeight.w700,
                 ),
               ),
-              onPressed: () => _goDriverHome(context),
-              child: const Text('Driver Home'),
-            ),
-          ),
-          if (controller?.canRefresh == true) ...[
-            const SizedBox(height: 10),
-            SizedBox(
-              height: 50,
-              child: OutlinedButton(
-                style: OutlinedButton.styleFrom(
-                  backgroundColor: palette.surface,
-                  foregroundColor: palette.ink,
-                  side: BorderSide(color: palette.line),
-                  shape: const StadiumBorder(),
-                  textStyle: const TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-                onPressed: controller!.refresh,
-                child: const Text('Recheck canonical status'),
+              onPressed: controller!.refresh,
+              child: Text(
+                _t(context, 'Recheck status', 'إعادة التحقق من الحالة'),
               ),
             ),
-          ],
+          ),
         ],
-      );
+      ],
+    );
+  }
 
   Widget _verifiedCompletionBody(
     BuildContext context,
@@ -189,21 +278,39 @@ class _DriverCompletionStatusScreenState
     HeritageHomePalette palette,
   ) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final isArabic = _isArabic(context);
+    final fontFamily = _fontFamily(context);
     final paymentMessage = switch (event.paymentState) {
       DriverHandoffReadState.verified => switch (event.payment) {
           DriverHandoffCashPayment(:final status) =>
-            'Cash payment status: ${status.name}.',
+            _cashStatusLabel(context, status),
           DriverHandoffCardPayment(:final status) =>
-            'Card payment status: ${status.name}.',
-          null => 'Payment status is unverified.',
+            _cardStatusLabel(context, status),
+          null => _t(
+              context,
+              'Payment status is unverified.',
+              'حالة الدفع غير مؤكدة.',
+            ),
         },
-      DriverHandoffReadState.loading => 'Checking payment status.',
+      DriverHandoffReadState.loading => _t(
+          context,
+          'Checking payment status.',
+          'جارٍ التحقق من حالة الدفع.',
+        ),
       DriverHandoffReadState.missing ||
       DriverHandoffReadState.unknown ||
       DriverHandoffReadState.error ||
       DriverHandoffReadState.unauthorized =>
-        'Payment status is unavailable or unverified.',
-      DriverHandoffReadState.notChecked => 'Payment status was not checked.',
+        _t(
+          context,
+          'Payment status is unavailable or unverified.',
+          'حالة الدفع غير متاحة أو غير مؤكدة.',
+        ),
+      DriverHandoffReadState.notChecked => _t(
+          context,
+          'Payment status was not checked.',
+          'لم يتم التحقق من حالة الدفع.',
+        ),
     };
     final receipt = event.receiptState == DriverHandoffReadState.verified
         ? event.receipt
@@ -231,12 +338,14 @@ class _DriverCompletionStatusScreenState
         ),
         const SizedBox(height: 14),
         Text(
-          'Trip completion verified.',
+          _t(context, 'Trip completion verified.', 'تم تأكيد إتمام الرحلة.'),
           textAlign: TextAlign.center,
           style: TextStyle(
+            fontFamily: fontFamily,
+            fontFamilyFallback: AppTextStyles.fontFamilyFallback,
             fontSize: 26,
             fontWeight: FontWeight.w800,
-            letterSpacing: -0.5,
+            letterSpacing: isArabic ? 0 : -0.5,
             color: palette.ink,
           ),
         ),
@@ -282,6 +391,8 @@ class _DriverCompletionStatusScreenState
                       paymentMessage,
                       key: const ValueKey('driver-payment-evidence'),
                       style: TextStyle(
+                        fontFamily: fontFamily,
+                        fontFamilyFallback: AppTextStyles.fontFamilyFallback,
                         fontSize: 14.5,
                         fontWeight: FontWeight.w600,
                         color: palette.ink,
@@ -309,10 +420,20 @@ class _DriverCompletionStatusScreenState
                   Expanded(
                     child: Text(
                       receipt == null
-                          ? 'Receipt status is unavailable or unverified.'
-                          : 'Verified receipt: ${receipt.number}',
+                          ? _t(
+                              context,
+                              'Receipt status is unavailable or unverified.',
+                              'حالة الإيصال غير متاحة أو غير مؤكدة.',
+                            )
+                          : _t(
+                              context,
+                              'Verified receipt: ${receipt.number}',
+                              'الإيصال المؤكد: ${receipt.number}',
+                            ),
                       key: const ValueKey('driver-receipt-evidence'),
                       style: TextStyle(
+                        fontFamily: fontFamily,
+                        fontFamilyFallback: AppTextStyles.fontFamilyFallback,
                         fontSize: 14.5,
                         fontWeight: FontWeight.w600,
                         color: palette.ink,
@@ -334,13 +455,15 @@ class _DriverCompletionStatusScreenState
               foregroundColor: Colors.white,
               elevation: 0,
               shape: const StadiumBorder(),
-              textStyle: const TextStyle(
+              textStyle: TextStyle(
+                fontFamily: fontFamily,
+                fontFamilyFallback: AppTextStyles.fontFamilyFallback,
                 fontSize: 16,
                 fontWeight: FontWeight.w700,
               ),
             ),
             onPressed: () => _goDriverHome(context),
-            child: const Text('Driver Home'),
+            child: Text(_t(context, 'Driver Home', 'الصفحة الرئيسية للسائق')),
           ),
         ),
         const SizedBox(height: 10),
@@ -352,13 +475,17 @@ class _DriverCompletionStatusScreenState
               foregroundColor: palette.ink,
               side: BorderSide(color: palette.line),
               shape: const StadiumBorder(),
-              textStyle: const TextStyle(
+              textStyle: TextStyle(
+                fontFamily: fontFamily,
+                fontFamilyFallback: AppTextStyles.fontFamilyFallback,
                 fontSize: 15,
                 fontWeight: FontWeight.w700,
               ),
             ),
             onPressed: controller.canRefresh ? controller.refresh : null,
-            child: const Text('Recheck canonical status'),
+            child: Text(
+              _t(context, 'Recheck status', 'إعادة التحقق من الحالة'),
+            ),
           ),
         ),
       ],

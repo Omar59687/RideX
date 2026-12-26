@@ -4,14 +4,12 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:ridex/core/models/app_user.dart';
 import 'package:ridex/core/models/booking_handoff.dart';
 import 'package:ridex/core/models/fare_quote.dart';
-import 'package:ridex/core/models/payment_method.dart';
 import 'package:ridex/core/models/pending_fare_lock.dart';
 import 'package:ridex/core/models/ride_role.dart';
 import 'package:ridex/core/models/rider_matching_request.dart';
 import 'package:ridex/core/models/rider_booking_search.dart';
 import 'package:ridex/core/providers/session_providers.dart';
 import 'package:ridex/core/repositories/rider_booking_cancellation_repository.dart';
-import 'package:ridex/core/repositories/rider_booking_search_repository.dart';
 import 'package:ridex/core/repositories/rider_matching_request_repository.dart';
 import 'package:ridex/core/services/rider_cancellation/rider_cancellation_coordinator.dart';
 import 'package:ridex/features/booking/application/rider_search_controller.dart';
@@ -197,8 +195,8 @@ void main() {
     await assignmentHintApplied.future;
     // The adapter-reported Trip locator is not used to populate assignment.
     expect(controller.state.verifiedTrip, isNull);
-    expect(controller.state.assignment,
-        RiderAssignmentVerification.notRequested);
+    expect(
+        controller.state.assignment, RiderAssignmentVerification.notRequested);
     expect(controller.state.phase, RiderSearchPhase.waiting);
     expect(trips.requestedTripIds, isEmpty);
   });

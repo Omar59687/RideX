@@ -411,7 +411,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.byKey(const Key('p9-rating-success')), findsOneWidget);
-      expect(find.text('Rating Submitted'), findsOneWidget);
+      expect(find.byKey(const Key('p9-rating-submit')), findsNothing);
       expect(find.byKey(const Key('p9-rating-done')), findsOneWidget);
 
       await tester.tap(find.byKey(const Key('p9-rating-done')));

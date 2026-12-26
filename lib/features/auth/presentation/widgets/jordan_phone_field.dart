@@ -7,8 +7,29 @@ class JordanPhone {
 
   static String digits(String value) => value.replaceAll(RegExp(r'\D'), '');
 
+  static String _normalizeArabicDigits(String value) {
+    const arabicIndic = '٠١٢٣٤٥٦٧٨٩';
+    const extendedArabicIndic = '۰۱۲۳۴۵۶۷۸۹';
+    final buffer = StringBuffer();
+    for (final codeUnit in value.codeUnits) {
+      final char = String.fromCharCode(codeUnit);
+      final arabicIndex = arabicIndic.indexOf(char);
+      if (arabicIndex != -1) {
+        buffer.write(arabicIndex);
+        continue;
+      }
+      final extendedIndex = extendedArabicIndic.indexOf(char);
+      if (extendedIndex != -1) {
+        buffer.write(extendedIndex);
+        continue;
+      }
+      buffer.write(char);
+    }
+    return buffer.toString();
+  }
+
   static String normalize(String value) {
-    var valueDigits = digits(value);
+    var valueDigits = digits(_normalizeArabicDigits(value));
     if (valueDigits.startsWith('00962')) {
       valueDigits = valueDigits.substring(2);
     }
