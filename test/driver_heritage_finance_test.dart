@@ -122,6 +122,28 @@ class _MultiTripFinanceFixture extends DriverFinanceFixture {
   }
 }
 
+class _FailingThenRecoveringFinanceFixture extends DriverFinanceFixture {
+  bool shouldFail = true;
+  int historyReads = 0;
+
+  @override
+  Future<DriverTripHistoryPage> readPage(
+      {int limit = 20, DriverTripHistoryCursor? cursor}) async {
+    historyReads++;
+    if (shouldFail) throw StateError('temporary outage');
+    return super.readPage(limit: limit, cursor: cursor);
+  }
+
+  @override
+  Future<List<DriverCompletedCashTrip>> readCompletedCashPage(
+    DriverEarningsWindow window, {
+    String? afterTripId,
+  }) async {
+    if (shouldFail) throw StateError('temporary outage');
+    return super.readCompletedCashPage(window, afterTripId: afterTripId);
+  }
+}
+
 void main() {
   test('Jordan midnight, Saturday week and December month boundaries are UTC',
       () {
@@ -291,6 +313,22 @@ void main() {
       expect(find.text('9.00 د.أ'), findsOneWidget);
       expect(tester.takeException(), isNull);
     }, locale: const Locale('ar'));
+  });
+
+  testWidgets('earnings retry invalidates both earnings and cancelled trips',
+      (tester) async {
+    final fixture = _FailingThenRecoveringFinanceFixture();
+    await _route(tester, '/driver/earnings', fixture, (_) async {
+      expect(find.text('Earnings could not be verified.'), findsOneWidget);
+      final historyReadsBeforeRetry = fixture.historyReads;
+      fixture.shouldFail = false;
+
+      await tester.tap(find.text('Retry'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('5.20 JOD'), findsWidgets);
+      expect(fixture.historyReads, greaterThan(historyReadsBeforeRetry));
+    });
   });
 
   for (final locale in [const Locale('en'), const Locale('ar')]) {

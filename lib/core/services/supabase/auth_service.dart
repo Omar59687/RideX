@@ -110,7 +110,10 @@ class AuthService {
     if (_epochs.isDisposed || _client.isDisposingOrDisposed) {
       throw const AuthException('Password recovery is unavailable.');
     }
-    return _client.auth.resetPasswordForEmail(email.trim());
+    return _client.auth.resetPasswordForEmail(
+      email.trim(),
+      redirectTo: 'io.ridex.app://reset-password',
+    );
   }
 
   Future<AuthResponse> _authenticate(

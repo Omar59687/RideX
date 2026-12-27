@@ -162,27 +162,47 @@ final class SupabaseSavedPlacesRepository
     }
   }
 
+  static String _clamp(String value, int maxLength) {
+    final trimmed = value.trim();
+    if (trimmed.runes.length <= maxLength) return trimmed;
+    return String.fromCharCodes(trimmed.runes.take(maxLength)).trimRight();
+  }
+
+  static String? _nullableClamp(String? value, int maxLength) {
+    final trimmed = value?.trim();
+    if (trimmed == null || trimmed.isEmpty) return null;
+    if (trimmed.runes.length <= maxLength) return trimmed;
+    return String.fromCharCodes(trimmed.runes.take(maxLength)).trimRight();
+  }
+
   @override
   Future<SavedPlace> upsert(String userId, SavedPlace place,
       {String? operationId}) async {
     _ensureActorMatches(userId);
+    final label = _clamp(place.label, 80);
+    final locationLabelRaw = _clamp(place.location.label, 200);
+    final locationLabel = locationLabelRaw.isEmpty ? label : locationLabelRaw;
+    final addressRaw = _clamp(place.location.address, 240);
+    final address = addressRaw.isEmpty ? locationLabel : addressRaw;
+    final providerName = _nullableClamp(place.location.providerName, 40);
+    final providerPlaceReference =
+        _nullableClamp(place.location.providerPlaceReference, 255);
     try {
       final raw = await _client.rpc('rider_write_saved_place', params: {
         'expected_rider_id': userId,
         'operation_id': operationId,
         'place_id': place.id,
         'expected_revision': place.serverRevision,
-        'requested_label': place.label.trim(),
+        'requested_label': label,
         'requested_kind': _dbKind(place.kind),
         'requested_location': {
           'latitude': place.location.point.latitude,
           'longitude': place.location.point.longitude,
-          'label': place.location.label.trim(),
-          'address': place.location.address.trim(),
+          'label': locationLabel,
+          'address': address,
         },
-        'requested_provider_name': place.location.providerName,
-        'requested_provider_place_reference':
-            place.location.providerPlaceReference,
+        'requested_provider_name': providerName,
+        'requested_provider_place_reference': providerPlaceReference,
       });
       _ensureActorMatches(userId);
       final result = Map<String, dynamic>.from(raw as Map);

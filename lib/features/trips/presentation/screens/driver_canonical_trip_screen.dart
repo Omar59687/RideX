@@ -41,6 +41,7 @@ class _DriverCanonicalTripState extends ConsumerState<DriverCanonicalTripScreen>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state != AppLifecycleState.resumed) {
+      _autoPreparedTripId = null;
       _runtime?.invalidate();
       ref
           .read(driverCompletionInteractionControllerProvider)

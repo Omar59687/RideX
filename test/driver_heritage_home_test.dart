@@ -10,6 +10,7 @@ import 'package:ridex/core/models/location_point.dart';
 import 'package:ridex/core/providers/location_providers.dart';
 import 'package:ridex/core/providers/session_providers.dart';
 import 'package:ridex/features/driver_flow/data/canonical_driver_repository.dart';
+import 'package:ridex/features/driver_flow/data/driver_trip_journey_port.dart';
 import 'package:ridex/features/driver_flow/data/supabase_canonical_driver_port.dart';
 import 'package:ridex/features/driver_flow/domain/driver_flow_contract.dart';
 import 'package:ridex/features/driver_flow/presentation/providers/driver_home_runtime.dart';
@@ -26,10 +27,12 @@ import 'helpers/fake_location.dart';
 import 'helpers/driver_journey_fixture.dart';
 
 class _Port extends JourneyPort {
-  _Port(
-      {bool expired = false,
-      bool foreign = false,
-      bool withoutOfferTime = false}) {
+  _Port({
+    bool expired = false,
+    bool foreign = false,
+    bool withoutOfferTime = false,
+    this.offerStops = const [],
+  }) {
     final now = DateTime.now().toUtc();
     final offeredAt = now.subtract(Duration(seconds: expired ? 16 : 1));
     offer = {
@@ -55,6 +58,8 @@ class _Port extends JourneyPort {
     return current != null && current['status'] == 'offered' ? [current] : [];
   }
 
+  final List<DriverJourneyPlace> offerStops;
+
   @override
   Future<DriverOfferDetails?> readOfferDetails(
       CanonicalDriverOffer offer) async {
@@ -64,6 +69,7 @@ class _Port extends JourneyPort {
       pickupPoint: LocationPoint(latitude: 31.95, longitude: 35.92),
       destinationPoint: LocationPoint(latitude: 31.9632, longitude: 35.9082),
       fareFils: 5200,
+      stops: offerStops,
     );
   }
 
@@ -262,6 +268,60 @@ void main() {
       });
     }
   }
+
+  testWidgets(
+      'incoming offer shows stops, single countdown, and compact collapse',
+      (tester) async {
+    final port = _Port(
+      offerStops: [
+        DriverJourneyPlace(
+          'First Circle',
+          LocationPoint(latitude: 31.9535, longitude: 35.9219),
+        ),
+        DriverJourneyPlace(
+          'Second Circle',
+          LocationPoint(latitude: 31.9551, longitude: 35.9158),
+        ),
+      ],
+    );
+    await _withHome(tester, port, (_) async {
+      expect(find.text('New ride request'), findsOneWidget);
+      expect(find.text('2 stops'), findsOneWidget);
+      expect(find.text('Cash ride'), findsOneWidget);
+      expect(find.text('First Circle'), findsOneWidget);
+      expect(find.text('Second Circle'), findsOneWidget);
+      expect(find.text('Stop 1'), findsOneWidget);
+      expect(find.text('Stop 2'), findsOneWidget);
+      // Single countdown badge on the top floating banner (no duplicate in sheet).
+      expect(find.textContaining(RegExp(r'^\d+s$')), findsOneWidget);
+
+      final map = tester.widget<HeritageTripMap>(find.byType(HeritageTripMap));
+      expect(map.stopPoints, hasLength(2));
+      expect(map.stopNumbers, [1, 2]);
+
+      await tester.tap(find.byTooltip('Collapse request'));
+      await tester.pump();
+      expect(find.text('5.20 JOD · 2 stops'), findsOneWidget);
+      expect(find.text('First Circle'), findsNothing);
+      expect(find.byTooltip('Expand request'), findsOneWidget);
+
+      await tester.tap(find.byTooltip('Expand request'));
+      await tester.pump();
+      expect(find.text('First Circle'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+  });
+
+  testWidgets('collapsed offer without stops shows fare and destination',
+      (tester) async {
+    await _withHome(tester, _Port(), (_) async {
+      await tester.tap(find.byTooltip('Collapse request'));
+      await tester.pump();
+      expect(find.text('5.20 JOD · Abdali Mall'), findsOneWidget);
+      expect(find.byTooltip('Expand request'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+  });
 
   testWidgets('offer countdown is absent without authoritative offer timing',
       (tester) async {

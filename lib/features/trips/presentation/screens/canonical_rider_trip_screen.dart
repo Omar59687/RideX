@@ -82,6 +82,7 @@ class _CanonicalRiderTripScreenState
   int? _liveEtaMinutes;
   String? _liveEtaTripId;
   DriverTripLifecycleStatus? _liveEtaStatus;
+  String? _liveEtaStopsKey;
   String? _liveRouteTripId;
   String? _liveRoutePhase;
   String? _liveRouteStopsKey;
@@ -346,6 +347,7 @@ class _CanonicalRiderTripScreenState
           _liveEtaMinutes = etaMinutes;
           _liveEtaTripId = tripId;
           _liveEtaStatus = tripStatus;
+          _liveEtaStopsKey = stopsKey;
         }
         _liveRouteTripId = tripId;
         _liveRoutePhase = routePhase;
@@ -593,7 +595,8 @@ class _CanonicalRiderTripScreenState
     final activeLiveEtaMinutes = !isArrived &&
             !isAwaitingCash &&
             _liveEtaTripId == trip.tripId &&
-            _liveEtaStatus == trip.status
+            _liveEtaStatus == trip.status &&
+            _liveEtaStopsKey == currentStopsKey
         ? _liveEtaMinutes
         : null;
     final activeRouteGeometry =
@@ -651,7 +654,8 @@ class _CanonicalRiderTripScreenState
         trip.pickup.label ?? (isArabic ? 'نقطة الانطلاق' : 'Pickup');
     final destText =
         trip.destination.label ?? (isArabic ? 'الوجهة' : 'Destination');
-    final stopsSuffix = trip.stops.isNotEmpty ? ' · +${trip.stops.length}' : '';
+    final stopsSuffix =
+        unreachedTripStops.isNotEmpty ? ' · +${unreachedTripStops.length}' : '';
     final sheetSubtitle = isEnRoute ? '$destText$stopsSuffix' : pickupText;
 
     final statusPillLabel = isAwaitingCash

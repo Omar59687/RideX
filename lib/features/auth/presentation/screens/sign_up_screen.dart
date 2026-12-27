@@ -201,6 +201,7 @@ class _SignUpScreenState extends ConsumerState<SignUpScreen> {
 
   Widget _buildStep2(BuildContext context, ColorScheme colors) {
     final l10n = context.l10n;
+    final isArabic = Localizations.localeOf(context).languageCode == 'ar';
     final palette = HeritageHomePalette.of(context);
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final strength = _passwordStrength(_passwordController.text);
@@ -302,7 +303,9 @@ class _SignUpScreenState extends ConsumerState<SignUpScreen> {
                           const SizedBox(width: AppSpacing.xs),
                           Expanded(
                             child: Text(
-                              _errorText!,
+                              isArabic
+                                  ? 'تم إنشاء الحساب. يرجى تأكيد بريدك الإلكتروني قبل تسجيل الدخول.'
+                                  : _errorText!,
                               style: Theme.of(context)
                                   .textTheme
                                   .bodyMedium

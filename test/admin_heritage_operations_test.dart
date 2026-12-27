@@ -192,6 +192,53 @@ void main() {
       expect(find.text(adminTripOne), findsNothing);
     });
   });
+
+  testWidgets('Operations initials handle Arabic and emoji names safely',
+      (tester) async {
+    final fixture = _UnicodeLabelFixture();
+    await _route(tester, '/admin/operations', fixture, () async {
+      expect(find.text('عخ'), findsOneWidget);
+      expect(find.text('🚗خ'), findsOneWidget);
+    }, locale: const Locale('ar'));
+  });
+}
+
+class _UnicodeLabelFixture extends AdminOperationsFixture {
+  @override
+  AdminOperationsSnapshot snapshot(bool operations) {
+    final now = DateTime.utc(2026, 12, 18, 12);
+    final pickup = LocationPoint(latitude: 31.95, longitude: 35.93);
+    return AdminOperationsSnapshot(
+      observedAt: now,
+      weekStart: DateTime.utc(2026, 12, 12),
+      week: const [1],
+      counts: const {
+        AdminCount.riders: 1,
+        AdminCount.drivers: 2,
+      },
+      drivers: operations
+          ? [
+              AdminDriverPosition(
+                'd3000000-0000-4000-8000-000000000021',
+                DriverAvailabilityState.available,
+                AdminGps.fresh,
+                pickup,
+                positionUntil: now.add(const Duration(seconds: 60)),
+                displayName: 'عمر خليل',
+              ),
+              AdminDriverPosition(
+                'd3000000-0000-4000-8000-000000000022',
+                DriverAvailabilityState.available,
+                AdminGps.fresh,
+                pickup,
+                positionUntil: now.add(const Duration(seconds: 60)),
+                displayName: '🚗 خليل',
+              ),
+            ]
+          : const [],
+      trips: const [],
+    );
+  }
 }
 
 class _HumanLabelsFixture extends AdminOperationsFixture {

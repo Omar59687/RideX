@@ -557,6 +557,7 @@ class _VehicleTypeSelectionScreenState
         !hasPendingLock &&
         !_submitting;
     final stopCount = draft.stops.length;
+    final minSheetSize = stopCount > 0 ? 0.42 : 0.34;
     final estimatedFare = vehicle != null
         ? _estimatedFare(vehicle, routeResult, stopCount: stopCount)
         : null;
@@ -570,6 +571,7 @@ class _VehicleTypeSelectionScreenState
               activeEndpoint: LocationEndpoint.destination,
               pickup: draft.pickup,
               destination: draft.destination,
+              stops: draft.stops,
               currentLocation: currentPoint,
               routeGeometry: routeResult?.geometry ?? const [],
               showUnavailableBanner: false,
@@ -629,10 +631,10 @@ class _VehicleTypeSelectionScreenState
           DraggableScrollableSheet(
             controller: _sheetController,
             initialChildSize: 0.72,
-            minChildSize: 0.34,
+            minChildSize: minSheetSize,
             maxChildSize: 0.90,
             snap: true,
-            snapSizes: const [0.34, 0.72, 0.90],
+            snapSizes: [minSheetSize, 0.72, 0.90],
             builder: (context, scrollController) {
               return Container(
                 decoration: BoxDecoration(
@@ -658,7 +660,7 @@ class _VehicleTypeSelectionScreenState
                       behavior: HitTestBehavior.opaque,
                       onTap: () {
                         final currentSize = _sheetController.size;
-                        final target = currentSize < 0.5 ? 0.64 : 0.34;
+                        final target = currentSize < 0.5 ? 0.64 : minSheetSize;
                         _sheetController.animateTo(
                           target,
                           duration: const Duration(milliseconds: 220),
@@ -1059,18 +1061,27 @@ class _HeritageRouteSummaryCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isArabic = locale.languageCode == 'ar';
+    final hasStops = draft.stops.isNotEmpty;
     final pickupLabel = draft.pickup != null
         ? localizedLocationLabel(draft.pickup!, locale)
         : (isArabic ? 'موقع الانطلاق' : 'Pickup location');
-    final pickupSub = draft.pickup != null
+    final pickupSub = !hasStops && draft.pickup != null
         ? localizedLocationAddress(draft.pickup!, locale)
         : null;
     final destLabel = draft.destination != null
         ? localizedLocationLabel(draft.destination!, locale)
         : (isArabic ? 'الوجهة' : 'Destination');
-    final destSub = draft.destination != null
+    final destSub = !hasStops && draft.destination != null
         ? localizedLocationAddress(draft.destination!, locale)
         : null;
+    final stopCount = draft.stops.length;
+    final stopsBadgeLabel = isArabic
+        ? (stopCount == 1
+            ? 'توقف واحد'
+            : stopCount == 2
+                ? '٢ توقفات'
+                : '$stopCount توقفات')
+        : (stopCount == 1 ? '1 stop' : '$stopCount stops');
 
     final distanceLabel = routeResult != null
         ? '${(routeResult!.distanceMeters / 1000).toStringAsFixed(1)} '
@@ -1084,7 +1095,10 @@ class _HeritageRouteSummaryCard extends StatelessWidget {
         : (isArabic ? '-- د' : '-- min');
 
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      padding: EdgeInsets.symmetric(
+        horizontal: 12,
+        vertical: hasStops ? 8 : 10,
+      ),
       decoration: BoxDecoration(
         color: palette.surface,
         borderRadius: BorderRadius.circular(15),
@@ -1109,7 +1123,7 @@ class _HeritageRouteSummaryCard extends StatelessWidget {
                   palette: palette,
                 ),
                 for (var i = 0; i < draft.stops.length; i++) ...[
-                  const SizedBox(height: 6),
+                  SizedBox(height: hasStops ? 4 : 6),
                   _RoutePointRow(
                     icon: Container(
                       width: 16,
@@ -1133,7 +1147,7 @@ class _HeritageRouteSummaryCard extends StatelessWidget {
                     palette: palette,
                   ),
                 ],
-                const SizedBox(height: 6),
+                SizedBox(height: hasStops ? 4 : 6),
                 _RoutePointRow(
                   icon: Icon(
                     Icons.location_on_rounded,
@@ -1194,6 +1208,30 @@ class _HeritageRouteSummaryCard extends StatelessWidget {
                     ),
                   ],
                 ),
+                if (hasStops) ...[
+                  const SizedBox(height: 5),
+                  Container(
+                    key: const ValueKey('route-summary-stops-badge'),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 6,
+                      vertical: 2,
+                    ),
+                    decoration: BoxDecoration(
+                      color: palette.soft,
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                    child: Text(
+                      stopsBadgeLabel,
+                      style: TextStyle(
+                        fontFamily:
+                            isArabic ? AppTextStyles.arabicFontFamily : null,
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w700,
+                        color: palette.iris,
+                      ),
+                    ),
+                  ),
+                ],
               ],
             ),
           ),

@@ -6,11 +6,13 @@ import 'package:go_router/go_router.dart';
 import 'package:ridex/app/theme/app_theme.dart';
 import 'package:ridex/core/mocks/mock_data.dart';
 import 'package:ridex/core/mocks/mock_repositories.dart';
+import 'package:ridex/core/models/booking_draft.dart';
 import 'package:ridex/core/models/booking_handoff.dart';
 import 'package:ridex/core/models/fare_lock_recovery.dart';
 import 'package:ridex/core/models/fare_quote.dart';
 import 'package:ridex/core/models/payment_method.dart';
 import 'package:ridex/core/models/pending_fare_lock.dart';
+import 'package:ridex/core/providers/location_providers.dart';
 import 'package:ridex/core/providers/repositories_providers.dart';
 import 'package:ridex/core/providers/route_providers.dart';
 import 'package:ridex/core/providers/session_providers.dart';
@@ -600,6 +602,100 @@ void main() {
       find.text('بداية 0.50 د.أ · 0.30/كم · 0.05/د · +0.20/توقف'),
       findsOneWidget,
     );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+      'route summary shows pickup, stops, destination, stop count badge, and forwards stops to map',
+      (tester) async {
+    final fareRepo = _OneTapFareRepository();
+    final lockStore = _MemoryLockStore();
+    List<RideLocation>? forwardedStops;
+
+    final container = ProviderContainer(
+      overrides: [
+        authRepositoryProvider.overrideWith((ref) => MockAuthRepository()),
+        bookingRepositoryProvider
+            .overrideWith((ref) => MockBookingRepository()),
+        routeRepositoryProvider.overrideWithValue(const MockRouteRepository()),
+        fareRepositoryProvider.overrideWithValue(fareRepo),
+        pendingFareLockStoreProvider.overrideWithValue(lockStore),
+        mapConfigurationProvider.overrideWith((ref) async => true),
+        mapPlatformSupportedProvider.overrideWithValue(true),
+        locationSelectionMapBuilderProvider.overrideWithValue(
+          (
+            context, {
+            required activeEndpoint,
+            required pickup,
+            required destination,
+            required currentLocation,
+            required routeGeometry,
+            required onPointSelected,
+            stops = const [],
+            selectOnCameraIdle = false,
+            onCameraDragStart,
+            onCameraDragEnd,
+            routeColor,
+            interactive = true,
+            mapPadding = EdgeInsets.zero,
+          }) {
+            forwardedStops = stops;
+            return const SizedBox.shrink(
+              key: ValueKey('captured-selection-map'),
+            );
+          },
+        ),
+      ],
+    );
+    addTearDown(container.dispose);
+
+    await container.read(sessionControllerProvider.notifier).signUp(
+          name: 'Rider Test',
+          email: 'rider.multistop@ridex.app',
+          password: 'Password123!',
+        );
+    final userId = container.read(sessionControllerProvider).user!.id;
+    fareRepo.setRiderId(userId);
+
+    final pickup = MockData.locations[0];
+    final stop1 = MockData.locations[2];
+    final stop2 = MockData.locations[3];
+    final destination = MockData.locations[1];
+
+    final booking = container.read(bookingControllerProvider.notifier);
+    booking.setPickup(pickup);
+    booking.setDestination(destination);
+    booking.addStop(stop1);
+    booking.addStop(stop2);
+    booking.setVehicleType(MockData.vehicleTypes.first);
+    container.read(routeControllerProvider);
+
+    final navigated = <String>[];
+    await tester.pumpWidget(
+      _buildRoutedApp(container, navigatedLocations: navigated),
+    );
+    await tester.pumpAndSettle();
+
+    expect(
+        find.byKey(const ValueKey('captured-selection-map')), findsOneWidget);
+    expect(forwardedStops, hasLength(2));
+    expect(forwardedStops![0].label, stop1.label);
+    expect(forwardedStops![1].label, stop2.label);
+
+    expect(find.text(pickup.label), findsOneWidget);
+    expect(find.text(stop1.label), findsOneWidget);
+    expect(find.text(stop2.label), findsOneWidget);
+    expect(find.text(destination.label), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('route-summary-stops-badge')),
+      findsOneWidget,
+    );
+    expect(find.text('2 stops'), findsOneWidget);
+
+    final sheet = tester.widget<DraggableScrollableSheet>(
+      find.byType(DraggableScrollableSheet),
+    );
+    expect(sheet.minChildSize, 0.42);
     expect(tester.takeException(), isNull);
   });
 }

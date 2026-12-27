@@ -248,6 +248,48 @@ class _SavedPlacesScreenState extends ConsumerState<SavedPlacesScreen> {
               ),
               const SizedBox(height: 18),
 
+              if (savedState.error != null) ...[
+                Container(
+                  key: const ValueKey('saved-places-error-banner'),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 10,
+                  ),
+                  decoration: BoxDecoration(
+                    color: palette.coral.withValues(alpha: 0.10),
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(
+                      color: palette.coral.withValues(alpha: 0.35),
+                    ),
+                  ),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Icon(
+                        Icons.error_outline_rounded,
+                        size: 18,
+                        color: palette.coral,
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          isArabic
+                              ? 'تعذر تحديث الأماكن المحفوظة. يرجى المحاولة مرة أخرى.'
+                              : savedState.error!,
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w600,
+                            height: 1.35,
+                            color: palette.coral,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 12),
+              ],
+
               // Main content
               Expanded(
                 child: savedState.loading && !savedState.loaded
@@ -334,16 +376,39 @@ class _SavedPlacesScreenState extends ConsumerState<SavedPlacesScreen> {
 
               const SizedBox(height: 8),
 
+              if (places.length >= SavedPlacesController.maxSavedPlaces) ...[
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: Text(
+                    isArabic
+                        ? 'تم الوصول إلى الحد الأقصى (${SavedPlacesController.maxSavedPlaces} مكاناً). احذف مكاناً لإضافة مكان جديد.'
+                        : 'Maximum of ${SavedPlacesController.maxSavedPlaces} saved places reached. Remove one to add another.',
+                    key: const ValueKey('saved-places-limit-hint'),
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w600,
+                      color: palette.secondary,
+                    ),
+                  ),
+                ),
+              ],
+
               // .sp-add-btn
               SizedBox(
                 width: double.infinity,
                 child: FilledButton(
                   key: const ValueKey('saved-places-add-button'),
-                  onPressed: () => _openPlaceEditor(),
+                  onPressed:
+                      places.length >= SavedPlacesController.maxSavedPlaces
+                          ? null
+                          : () => _openPlaceEditor(),
                   style: FilledButton.styleFrom(
                     minimumSize: const Size(double.infinity, 52),
                     backgroundColor: const Color(0xFF625BF6),
                     foregroundColor: Colors.white,
+                    disabledBackgroundColor: palette.line,
+                    disabledForegroundColor: palette.secondary,
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(16),
                     ),
@@ -353,7 +418,13 @@ class _SavedPlacesScreenState extends ConsumerState<SavedPlacesScreen> {
                     mainAxisAlignment: MainAxisAlignment.center,
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      HeritageBatch6Icon.plus(size: 18, color: Colors.white),
+                      HeritageBatch6Icon.plus(
+                        size: 18,
+                        color: places.length >=
+                                SavedPlacesController.maxSavedPlaces
+                            ? palette.secondary
+                            : Colors.white,
+                      ),
                       const SizedBox(width: 8),
                       Text(
                         isArabic ? 'إضافة مكان' : 'Add a place',
@@ -797,6 +868,7 @@ class _SavedPlaceEditorSheetState
             TextField(
               key: const ValueKey('saved-place-label-field'),
               controller: _labelController,
+              maxLength: 80,
               decoration: InputDecoration(
                 labelText:
                     isArabic ? 'الاسم (مثل: المنزل)' : 'Label (e.g. Home)',

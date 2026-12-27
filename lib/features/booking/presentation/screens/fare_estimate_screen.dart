@@ -1090,7 +1090,10 @@ class _FareEstimateScreenState extends ConsumerState<FareEstimateScreen> {
                               palette: palette,
                             ),
                           ),
-                        _AuthoritativeFareCard(quote: usableQuote),
+                        _AuthoritativeFareCard(
+                          quote: usableQuote,
+                          stopCount: draft.stops.length,
+                        ),
                       ])
                     else if (staleQuote)
                       _ExpiredFareCard(
@@ -1519,9 +1522,13 @@ class _HeritageFareRoutePoint extends StatelessWidget {
 }
 
 class _AuthoritativeFareCard extends StatelessWidget {
-  const _AuthoritativeFareCard({required this.quote});
+  const _AuthoritativeFareCard({
+    required this.quote,
+    this.stopCount = 0,
+  });
 
   final FareQuote quote;
+  final int stopCount;
 
   @override
   Widget build(BuildContext context) {
@@ -1567,7 +1574,11 @@ class _AuthoritativeFareCard extends StatelessWidget {
                 value: formatFareFils(breakdown.durationFils)),
             const SizedBox(height: 4),
             _FareFilsRow(
-                label: isArabic ? 'التوقفات' : 'Stops',
+                label: stopCount > 0
+                    ? (isArabic
+                        ? 'التوقفات ($stopCount)'
+                        : 'Stops ($stopCount)')
+                    : (isArabic ? 'التوقفات' : 'Stops'),
                 value: formatFareFils(breakdown.stopsFils)),
             const SizedBox(height: 4),
             _FareFilsRow(

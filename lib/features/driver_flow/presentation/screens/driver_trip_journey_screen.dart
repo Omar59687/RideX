@@ -30,6 +30,25 @@ final class DriverCompletionHandoff {
   final String tripId;
 }
 
+/// Builds a Google Maps turn-by-turn directions URL with optional ordered
+/// intermediate [waypoints] formatted as `lat,lng|lat,lng`.
+@visibleForTesting
+Uri buildDriverExternalNavigationUri({
+  required LocationPoint destination,
+  List<LocationPoint> waypoints = const [],
+}) {
+  final queryParameters = <String, String>{
+    'api': '1',
+    'destination': '${destination.latitude},${destination.longitude}',
+    'travelmode': 'driving',
+    if (waypoints.isNotEmpty)
+      'waypoints': waypoints
+          .map((stop) => '${stop.latitude},${stop.longitude}')
+          .join('|'),
+  };
+  return Uri.https('www.google.com', '/maps/dir/', queryParameters);
+}
+
 class DriverTripJourneyScreen extends ConsumerStatefulWidget {
   const DriverTripJourneyScreen({super.key});
 
@@ -235,8 +254,8 @@ class _JourneyState extends ConsumerState<DriverTripJourneyScreen>
       context: context,
       title: _t('Cancel this trip?', 'إلغاء هذه الرحلة؟'),
       message: _t(
-        'The passenger will be notified and you will stay online for new requests.',
-        'سيتم إشعار الراكب وستبقى متصلاً لاستقبال طلبات جديدة.',
+        "The passenger will be notified. Go back online on Home when you're ready for new requests.",
+        'سيتم إشعار الراكب. عد للاتصال من الصفحة الرئيسية عندما تكون جاهزاً لطلبات جديدة.',
       ),
       confirmLabel: _t('Yes, cancel trip', 'نعم، إلغاء الرحلة'),
       keepLabel: _t('Keep ride', 'متابعة الرحلة'),
@@ -377,7 +396,13 @@ class _JourneyState extends ConsumerState<DriverTripJourneyScreen>
     final useGoogleMap = EnvConfig.googleMapsEnabled;
     final targetPoint =
         active ? details?.destination.point : details?.pickup.point;
-    final navigationTarget = nextStop?.point ?? targetPoint;
+    final useDestinationNavigation = active || waiting;
+    final navigationTarget = useDestinationNavigation
+        ? details?.destination.point
+        : details?.pickup.point;
+    final navigationWaypoints = useDestinationNavigation && details != null
+        ? [for (final stop in remainingStops) stop.point]
+        : const <LocationPoint>[];
     final passengerName = _nonEmpty(details?.passengerName);
     final passengerPhone = _nonEmpty(details?.passengerPhone);
     final hasAnyPassengerInfo = passengerName != null || passengerPhone != null;
@@ -698,7 +723,10 @@ class _JourneyState extends ConsumerState<DriverTripJourneyScreen>
                                 key: const ValueKey('driver-journey-navigate'),
                                 borderRadius: BorderRadius.circular(999),
                                 onTap: () => unawaited(
-                                  _openExternalNavigation(navigationTarget),
+                                  _openExternalNavigation(
+                                    navigationTarget,
+                                    waypoints: navigationWaypoints,
+                                  ),
                                 ),
                                 child: Container(
                                   height: 44,
@@ -1981,9 +2009,13 @@ class _JourneyState extends ConsumerState<DriverTripJourneyScreen>
         ],
       );
 
-  Future<void> _openExternalNavigation(LocationPoint target) async {
-    final uri = Uri.parse(
-      'https://www.google.com/maps/dir/?api=1&destination=${target.latitude},${target.longitude}&travelmode=driving',
+  Future<void> _openExternalNavigation(
+    LocationPoint target, {
+    List<LocationPoint> waypoints = const [],
+  }) async {
+    final uri = buildDriverExternalNavigationUri(
+      destination: target,
+      waypoints: waypoints,
     );
     try {
       final launched = await launchUrl(

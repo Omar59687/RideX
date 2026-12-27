@@ -606,6 +606,72 @@ class _CanonicalRideSearchingScreenState
                     ],
                   ],
                 ),
+                if (draft.stops.isNotEmpty) ...[
+                  const SizedBox(height: 10),
+                  Container(
+                    key: const ValueKey('canonical-search-stops-summary'),
+                    width: double.infinity,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 11,
+                      vertical: 8,
+                    ),
+                    decoration: BoxDecoration(
+                      color: palette.surface,
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: palette.line),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        for (var i = 0; i < draft.stops.length; i++) ...[
+                          if (i > 0) const SizedBox(height: 5),
+                          Row(
+                            children: [
+                              Container(
+                                width: 16,
+                                height: 16,
+                                decoration: BoxDecoration(
+                                  shape: BoxShape.circle,
+                                  color: palette.surface,
+                                  border: Border.all(
+                                    color: palette.iris,
+                                    width: 1.5,
+                                  ),
+                                ),
+                                alignment: Alignment.center,
+                                child: Text(
+                                  '${i + 1}',
+                                  style: TextStyle(
+                                    fontSize: 9.5,
+                                    fontWeight: FontWeight.w800,
+                                    color: palette.iris,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Text(
+                                  localizedLocationLabel(
+                                    draft.stops[i],
+                                    locale,
+                                  ),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 12.5,
+                                    fontWeight: FontWeight.w600,
+                                    color: palette.ink,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                ],
                 const SizedBox(height: 16),
 
                 if (!_isAutomatedWidgetTest)
@@ -722,6 +788,7 @@ class _CanonicalRideSearchingScreenState
                         activeEndpoint: LocationEndpoint.pickup,
                         pickup: draft.pickup,
                         destination: draft.destination,
+                        stops: draft.stops,
                         currentLocation: currentPoint,
                         routeGeometry: routeResult?.geometry ?? const [],
                         routeColor: palette.iris,

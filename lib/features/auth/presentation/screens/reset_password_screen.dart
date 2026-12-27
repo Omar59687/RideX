@@ -64,7 +64,6 @@ class _ResetPasswordScreenState extends ConsumerState<ResetPasswordScreen> {
             );
     if (!mounted) return;
     final authority = ref.read(passwordRecoveryAuthorityProvider);
-    final session = ref.read(sessionControllerProvider);
     if (result is! PasswordRecoveryUpdateSuccess &&
         authority != null &&
         !identical(authority, expectedContext)) {
@@ -75,8 +74,12 @@ class _ResetPasswordScreenState extends ConsumerState<ResetPasswordScreen> {
     switch (result) {
       case PasswordRecoveryUpdateSuccess():
         setState(() => _submitting = false);
-        if (session.status != SessionStatus.unauthenticated ||
-            (authority != null && !identical(authority, expectedContext))) {
+        if (authority != null && !identical(authority, expectedContext)) {
+          return;
+        }
+        final session = ref.read(sessionControllerProvider);
+        if (session.status == SessionStatus.authenticated &&
+            session.user?.id != expectedContext.userId) {
           return;
         }
         if (identical(authority, expectedContext)) {
@@ -163,10 +166,10 @@ class _ResetPasswordScreenState extends ConsumerState<ResetPasswordScreen> {
                     label: isArabic ? 'كلمة المرور الجديدة' : 'New password',
                     obscureText: true,
                     validator: (value) {
-                      if (value == null || value.length < 8) {
+                      if (value == null || value.length < 6) {
                         return isArabic
-                            ? 'يجب أن تتكون كلمة المرور من 8 أحرف على الأقل.'
-                            : 'Password must be at least 8 characters.';
+                            ? 'يجب أن تتكون كلمة المرور من 6 أحرف على الأقل.'
+                            : 'Password must be at least 6 characters.';
                       }
                       return null;
                     },

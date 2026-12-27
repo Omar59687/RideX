@@ -1,18 +1,30 @@
 import 'dart:async';
 
+import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:ridex/app/theme/app_theme.dart';
+import 'package:ridex/core/mocks/mock_data.dart';
+import 'package:ridex/core/mocks/mock_repositories.dart';
 import 'package:ridex/core/models/app_user.dart';
+import 'package:ridex/core/models/booking_draft.dart';
 import 'package:ridex/core/models/booking_handoff.dart';
 import 'package:ridex/core/models/fare_quote.dart';
 import 'package:ridex/core/models/pending_fare_lock.dart';
 import 'package:ridex/core/models/ride_role.dart';
 import 'package:ridex/core/models/rider_booking_search.dart';
 import 'package:ridex/core/models/rider_matching_request.dart';
+import 'package:ridex/core/providers/location_providers.dart';
+import 'package:ridex/core/providers/repositories_providers.dart';
 import 'package:ridex/core/providers/session_providers.dart';
+import 'package:ridex/core/repositories/mock_route_repository.dart';
 import 'package:ridex/core/repositories/rider_booking_cancellation_repository.dart';
 import 'package:ridex/core/repositories/rider_matching_request_repository.dart';
 import 'package:ridex/core/services/rider_cancellation/rider_cancellation_coordinator.dart';
 import 'package:ridex/features/booking/application/rider_search_controller.dart';
+import 'package:ridex/features/booking/presentation/screens/canonical_ride_searching_screen.dart';
+import 'package:ridex/l10n/generated/app_localizations.dart';
 
 import 'helpers/fake_rider_booking_search_repository.dart';
 import 'helpers/fake_rider_trip_tracking_repository.dart';
@@ -212,5 +224,100 @@ void main() {
     await Future<void>.delayed(Duration.zero);
     expect(controller.state.phase, RiderSearchPhase.searching);
     expect(controller.state.matchingInProgress, isFalse);
+  });
+
+  testWidgets(
+      'canonical searching screen renders stops summary strip and forwards stops to map',
+      (tester) async {
+    List<RideLocation>? forwardedStops;
+    final bookingRepo = FakeRiderBookingSearchRepository(
+      authenticatedRiderId: riderIdFixture,
+      booking: riderBookingSearchFixture(
+        status: RiderBookingSearchStatus.searching,
+        version: 3,
+      ),
+    );
+    final container = ProviderContainer(
+      overrides: [
+        authRepositoryProvider.overrideWith((ref) => MockAuthRepository()),
+        bookingRepositoryProvider
+            .overrideWith((ref) => MockBookingRepository()),
+        routeRepositoryProvider.overrideWithValue(const MockRouteRepository()),
+        mapConfigurationProvider.overrideWith((ref) async => true),
+        mapPlatformSupportedProvider.overrideWithValue(true),
+        locationSelectionMapBuilderProvider.overrideWithValue(
+          (
+            context, {
+            required activeEndpoint,
+            required pickup,
+            required destination,
+            required currentLocation,
+            required routeGeometry,
+            required onPointSelected,
+            stops = const [],
+            selectOnCameraIdle = false,
+            onCameraDragStart,
+            onCameraDragEnd,
+            routeColor,
+            interactive = true,
+            mapPadding = EdgeInsets.zero,
+          }) {
+            forwardedStops = stops;
+            return const SizedBox.shrink(
+              key: ValueKey('searching-captured-map'),
+            );
+          },
+        ),
+      ],
+    );
+    addTearDown(container.dispose);
+
+    final stop1 = MockData.locations[2];
+    final stop2 = MockData.locations[3];
+    final booking = container.read(bookingControllerProvider.notifier);
+    booking.setPickup(MockData.locations[0]);
+    booking.setDestination(MockData.locations[1]);
+    booking.addStop(stop1);
+    booking.addStop(stop2);
+    booking.setVehicleType(MockData.vehicleTypes.first);
+
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: MaterialApp(
+          theme: AppTheme.light(),
+          supportedLocales: AppLocalizations.supportedLocales,
+          localizationsDelegates: const [
+            AppLocalizations.delegate,
+            GlobalMaterialLocalizations.delegate,
+            GlobalWidgetsLocalizations.delegate,
+            GlobalCupertinoLocalizations.delegate,
+          ],
+          home: CanonicalRideSearchingScreen(
+            bookingRequestId: riderBookingIdFixture,
+            repository: bookingRepo,
+            readConfirmedReference: _reference,
+            allowAutomaticMatching: false,
+            assignmentPollInterval: null,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(
+        find.byKey(const ValueKey('searching-captured-map')), findsOneWidget);
+    expect(forwardedStops, hasLength(2));
+    expect(forwardedStops![0].label, stop1.label);
+    expect(forwardedStops![1].label, stop2.label);
+
+    final summary =
+        find.byKey(const ValueKey('canonical-search-stops-summary'));
+    expect(summary, findsOneWidget);
+    expect(find.descendant(of: summary, matching: find.text(stop1.label)),
+        findsOneWidget);
+    expect(find.descendant(of: summary, matching: find.text(stop2.label)),
+        findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 }

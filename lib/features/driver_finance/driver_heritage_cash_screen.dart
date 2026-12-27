@@ -93,8 +93,8 @@ class _DriverHeritageCashScreenState
       _ when completed => evidence != null
           ? driverText(
               context,
-              "Cash collected · You're back online",
-              'تم تحصيل النقد · أنت متصل الآن',
+              "Cash collected · Return home to go online",
+              'تم تحصيل النقد · عد للرئيسية للاتصال مجدداً',
             )
           : driverText(context, 'Cash receipt unavailable or unverified',
               'الإيصال النقدي غير متاح أو غير مؤكد'),

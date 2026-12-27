@@ -85,6 +85,11 @@ class WidgetsDriverTrackingLifecycle
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.inactive) {
+      // Ignore transient overlays (notification shade, incoming call banner,
+      // OS permission dialogs) so active GPS publishing is not paused.
+      return;
+    }
     _changes.add(
       state == AppLifecycleState.resumed
           ? DriverTrackingLifecycleState.foreground

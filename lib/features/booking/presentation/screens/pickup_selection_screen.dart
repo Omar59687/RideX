@@ -144,6 +144,7 @@ class _PickupSelectionScreenState extends ConsumerState<PickupSelectionScreen> {
                     activeEndpoint: endpoint,
                     pickup: draft.pickup,
                     destination: draft.destination,
+                    stops: draft.stops,
                     currentLocation: current.point,
                     routeGeometry: route.resultFor(draft)?.geometry ?? const [],
                     height: mapAreaHeight,

@@ -196,8 +196,11 @@ class _DriverHeritageHomeState extends ConsumerState<DriverHeritageHomeScreen>
   }
 
   void _scheduleOfferRoute(String offerId, DriverOfferDetails details) {
+    final stopKey = details.stops
+        .map((s) => '${s.point.latitude},${s.point.longitude}')
+        .join('|');
     final routeKey =
-        '$offerId:${details.pickupPoint.latitude},${details.pickupPoint.longitude}:${details.destinationPoint.latitude},${details.destinationPoint.longitude}';
+        '$offerId:${details.pickupPoint.latitude},${details.pickupPoint.longitude}:$stopKey:${details.destinationPoint.latitude},${details.destinationPoint.longitude}';
     if (_offerRouteKey != routeKey) {
       _offerRouteKey = routeKey;
       _offerRoute = null;
@@ -207,6 +210,7 @@ class _DriverHeritageHomeState extends ConsumerState<DriverHeritageHomeScreen>
     final request = RouteRequest(
       origin: details.pickupPoint,
       destination: details.destinationPoint,
+      intermediatePoints: [for (final s in details.stops) s.point],
     );
     if (!request.hasDistinctEndpoints) return;
     _offerRouting = true;
@@ -324,6 +328,11 @@ class _DriverHeritageHomeState extends ConsumerState<DriverHeritageHomeScreen>
       isEnRoute: details != null,
       pickupPoint: details?.pickupPoint,
       destinationPoint: details?.destinationPoint,
+      stopPoints:
+          details == null ? const [] : [for (final s in details.stops) s.point],
+      stopNumbers: details == null || details.stops.isEmpty
+          ? null
+          : [for (var i = 0; i < details.stops.length; i++) i + 1],
       currentLocation: routeActive &&
               gps.status == CurrentLocationStatus.available &&
               gps.permission == LocationPermissionStatus.granted
@@ -361,9 +370,22 @@ class _DriverHeritageHomeState extends ConsumerState<DriverHeritageHomeScreen>
                       targetLabel: details.pickup,
                       pickupPoint: details.pickupPoint,
                       destinationPoint: details.destinationPoint,
-                      stops: const [],
+                      stops: [
+                        for (var i = 0; i < details.stops.length; i++)
+                          GoogleDriverJourneyStop(
+                            point: details.stops[i].point,
+                            label: details.stops[i].label.isNotEmpty
+                                ? details.stops[i].label
+                                : _t('Stop ${i + 1}', 'توقف ${i + 1}'),
+                            sequence: i + 1,
+                          ),
+                      ],
                       routeGeometry: _offerRoute?.geometry ??
-                          [details.pickupPoint, details.destinationPoint],
+                          [
+                            details.pickupPoint,
+                            for (final s in details.stops) s.point,
+                            details.destinationPoint,
+                          ],
                       routeColor: palette.iris,
                       myLocationEnabled:
                           gps.permission == LocationPermissionStatus.granted,
@@ -906,6 +928,18 @@ class _DriverHeritageHomeState extends ConsumerState<DriverHeritageHomeScreen>
     );
   }
 
+  String _formatOfferFare(int fareFils, bool ar) =>
+      '${(fareFils / 1000).toStringAsFixed(fareFils % 10 == 0 ? 2 : 3)} ${ar ? 'د.أ' : 'JOD'}';
+
+  String _stopCountLabel(int count, bool ar) {
+    if (!ar) return count == 1 ? '1 stop' : '$count stops';
+    return switch (count) {
+      1 => 'توقف واحد',
+      2 => '٢ توقفات',
+      _ => '$count توقفات',
+    };
+  }
+
   Widget _offerSheetBody(
     HeritageHomePalette palette,
     DriverHomeRuntime runtime,
@@ -914,19 +948,53 @@ class _DriverHeritageHomeState extends ConsumerState<DriverHeritageHomeScreen>
     int seconds,
   ) {
     final ar = Localizations.localeOf(context).languageCode == 'ar';
-    final urgent = seconds <= 5;
+    final stopCount = details?.stops.length ?? 0;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Center(
-          child: IconButton(
-            tooltip: _collapsed
-                ? _t('Expand request', 'توسيع الطلب')
-                : _t('Collapse request', 'طي الطلب'),
-            onPressed: () => setState(() => _collapsed = !_collapsed),
-            icon: Icon(_collapsed ? Icons.expand_less : Icons.expand_more),
+        if (_collapsed && details != null)
+          InkWell(
+            borderRadius: BorderRadius.circular(12),
+            onTap: () => setState(() => _collapsed = false),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 4),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      stopCount > 0
+                          ? '${_formatOfferFare(details.fareFils, ar)} · ${_stopCountLabel(stopCount, ar)}'
+                          : '${_formatOfferFare(details.fareFils, ar)} · ${details.destination}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: palette.ink,
+                        fontSize: 15,
+                        fontWeight: FontWeight.w800,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                  ),
+                  IconButton(
+                    visualDensity: VisualDensity.compact,
+                    tooltip: _t('Expand request', 'توسيع الطلب'),
+                    onPressed: () => setState(() => _collapsed = false),
+                    icon: const Icon(Icons.expand_less),
+                  ),
+                ],
+              ),
+            ),
+          )
+        else
+          Center(
+            child: IconButton(
+              tooltip: _collapsed
+                  ? _t('Expand request', 'توسيع الطلب')
+                  : _t('Collapse request', 'طي الطلب'),
+              onPressed: () => setState(() => _collapsed = !_collapsed),
+              icon: Icon(_collapsed ? Icons.expand_less : Icons.expand_more),
+            ),
           ),
-        ),
         if (!_collapsed && details != null) ...[
           Row(
             children: [
@@ -936,7 +1004,7 @@ class _DriverHeritageHomeState extends ConsumerState<DriverHeritageHomeScreen>
                   children: [
                     _muted(palette, _t('Locked fare', 'الأجرة المثبتة')),
                     Text(
-                      '${(details.fareFils / 1000).toStringAsFixed(details.fareFils % 10 == 0 ? 2 : 3)} ${ar ? 'د.أ' : 'JOD'}',
+                      _formatOfferFare(details.fareFils, ar),
                       style: TextStyle(
                         color: palette.ink,
                         fontSize: 28,
@@ -947,15 +1015,25 @@ class _DriverHeritageHomeState extends ConsumerState<DriverHeritageHomeScreen>
                   ],
                 ),
               ),
-              _countdownPill(palette, _t('${seconds}s', '$seconds ث'),
-                  urgent: urgent),
-              const SizedBox(width: 8),
+              if (stopCount > 0) ...[
+                _chip(palette, _stopCountLabel(stopCount, ar)),
+                const SizedBox(width: 8),
+              ],
               _cashChip(palette, _t('Cash ride', 'رحلة نقدية')),
             ],
           ),
           Divider(color: palette.line, height: 20),
           _place(
               palette, palette.coral, _t('Pickup', 'الانطلاق'), details.pickup),
+          for (var i = 0; i < details.stops.length; i++)
+            _numberedStop(
+              palette,
+              i + 1,
+              _t('Stop ${i + 1}', 'توقف ${i + 1}'),
+              details.stops[i].label.isNotEmpty
+                  ? details.stops[i].label
+                  : _t('Stop ${i + 1}', 'توقف ${i + 1}'),
+            ),
           _place(palette, palette.aqua, _t('Destination', 'الوجهة'),
               details.destination),
         ],
@@ -1050,30 +1128,39 @@ class _DriverHeritageHomeState extends ConsumerState<DriverHeritageHomeScreen>
     );
   }
 
-  Widget _countdownPill(
+  Widget _numberedStop(
     HeritageHomePalette palette,
-    String label, {
-    required bool urgent,
-  }) =>
-      Container(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-        decoration: BoxDecoration(
-          color: urgent ? palette.coral.withValues(alpha: 0.16) : palette.soft,
-          borderRadius: BorderRadius.circular(10),
-          border: Border.all(
-            color: urgent
-                ? palette.coral.withValues(alpha: 0.45)
-                : palette.iris.withValues(alpha: 0.25),
+    int number,
+    String title,
+    String value,
+  ) =>
+      ListTile(
+        contentPadding: EdgeInsets.zero,
+        leading: Container(
+          width: 20,
+          height: 20,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: palette.surface,
+            shape: BoxShape.circle,
+            border: Border.all(color: palette.iris, width: 2),
+          ),
+          child: Text(
+            '$number',
+            style: TextStyle(
+              color: palette.iris,
+              fontSize: 10,
+              fontWeight: FontWeight.w800,
+              height: 1,
+            ),
           ),
         ),
-        child: Text(
-          label,
-          style: TextStyle(
-            color: urgent ? palette.coral : palette.iris,
-            fontWeight: FontWeight.w800,
-            fontSize: 13,
-            fontFeatures: const [FontFeature.tabularFigures()],
-          ),
+        title: _muted(palette, title),
+        subtitle: Text(
+          value,
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(color: palette.ink, fontWeight: FontWeight.w800),
         ),
       );
 

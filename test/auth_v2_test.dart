@@ -3,13 +3,18 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:ridex/app/theme/app_theme.dart';
+import 'package:ridex/core/errors/auth_exception.dart';
 import 'package:ridex/core/mocks/mock_repositories.dart';
 import 'package:ridex/core/models/app_user.dart';
 import 'package:ridex/core/providers/repositories_providers.dart';
+import 'package:ridex/core/providers/session_providers.dart';
+import 'package:ridex/core/services/supabase/password_recovery_service.dart';
+import 'package:ridex/features/auth/presentation/screens/reset_password_screen.dart';
 import 'package:ridex/features/auth/presentation/screens/sign_in_screen.dart';
 import 'package:ridex/features/auth/presentation/screens/sign_up_screen.dart';
 import 'package:ridex/features/auth/presentation/screens/verify_otp_screen.dart';
 import 'package:ridex/features/auth/presentation/widgets/jordan_phone_field.dart';
+import 'package:ridex/l10n/generated/app_localizations.dart';
 
 void main() {
   test('Jordan phone formatting and validation are deterministic', () {
@@ -161,6 +166,163 @@ void main() {
 
     expect(find.text('Rider home route'), findsOneWidget);
   });
+
+  testWidgets(
+      'reset password accepts 6 chars and navigates to sign-in before session flips',
+      (tester) async {
+    final now = DateTime.utc(2026, 12, 27);
+    final recoveryContext = VerifiedPasswordRecoveryContext(
+      userId: 'rider-1',
+      sessionFingerprint: 'fp-123',
+      issuedAt: now,
+      expiresAt: now.add(const Duration(minutes: 10)),
+    );
+    final updater = _RecordingPasswordRecoveryUpdater();
+    final router = GoRouter(
+      initialLocation: '/reset-password',
+      routes: [
+        GoRoute(
+          path: '/reset-password',
+          builder: (_, __) => const ResetPasswordScreen(),
+        ),
+        GoRoute(
+          path: '/sign-in',
+          builder: (_, __) => const Scaffold(body: Text('Sign in route')),
+        ),
+      ],
+    );
+    addTearDown(router.dispose);
+
+    final container = ProviderContainer(
+      overrides: [
+        sessionControllerProvider.overrideWith(_StaleAuthenticatedSession.new),
+        passwordRecoveryClockProvider.overrideWithValue(() => now),
+        passwordRecoveryAuthEventsProvider
+            .overrideWithValue(const Stream.empty()),
+        passwordRecoveryUpdaterProvider.overrideWithValue(updater),
+      ],
+    );
+    addTearDown(container.dispose);
+    container
+        .read(passwordRecoveryAuthorityProvider.notifier)
+        .establish(recoveryContext);
+
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: MaterialApp.router(
+          routerConfig: router,
+          theme: AppTheme.light(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.enterText(
+      find.byKey(const ValueKey('reset-password-field')),
+      '12345',
+    );
+    await tester.enterText(
+      find.byKey(const ValueKey('reset-password-confirm-field')),
+      '12345',
+    );
+    await tester.tap(find.byKey(const ValueKey('reset-password-submit')));
+    await tester.pumpAndSettle();
+
+    expect(
+        find.text('Password must be at least 6 characters.'), findsOneWidget);
+    expect(updater.lastPassword, isNull);
+
+    await tester.enterText(
+      find.byKey(const ValueKey('reset-password-field')),
+      '123456',
+    );
+    await tester.enterText(
+      find.byKey(const ValueKey('reset-password-confirm-field')),
+      '123456',
+    );
+    await tester.tap(find.byKey(const ValueKey('reset-password-submit')));
+    await tester.pumpAndSettle();
+
+    expect(updater.lastPassword, '123456');
+    expect(find.text('Sign in route'), findsOneWidget);
+    expect(
+      find.text('Your password has been updated. You can now sign in.'),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('Arabic sign-up localizes email confirmation banner',
+      (tester) async {
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          authRepositoryProvider
+              .overrideWith((ref) => _ConfirmationRequiredAuthRepository()),
+        ],
+        child: MaterialApp(
+          locale: const Locale('ar'),
+          theme: AppTheme.light(locale: const Locale('ar')),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: const SignUpScreen(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final fields = find.byType(TextFormField);
+    await tester.enterText(fields.at(0), 'عمر خليل');
+    await tester.enterText(fields.at(1), 'omar@example.com');
+    await tester.enterText(fields.at(2), '079 123 4567');
+    await tester.tap(find.byType(ElevatedButton));
+    await tester.pumpAndSettle();
+
+    final step2Fields = find.byType(TextFormField);
+    await tester.enterText(step2Fields.at(0), '123456');
+    await tester.enterText(step2Fields.at(1), '123456');
+    await tester.tap(find.byType(ElevatedButton));
+    await tester.pumpAndSettle();
+
+    expect(
+      find.text(
+          'تم إنشاء الحساب. يرجى تأكيد بريدك الإلكتروني قبل تسجيل الدخول.'),
+      findsOneWidget,
+    );
+    expect(find.textContaining('Account created.'), findsNothing);
+  });
+}
+
+class _StaleAuthenticatedSession extends SessionController {
+  @override
+  SessionState build() => const SessionState.loading();
+}
+
+class _RecordingPasswordRecoveryUpdater implements PasswordRecoveryUpdater {
+  String? lastPassword;
+
+  @override
+  Future<PasswordRecoveryUpdateResult> updatePassword(
+    String newPassword, {
+    required VerifiedPasswordRecoveryContext expectedContext,
+  }) async {
+    lastPassword = newPassword;
+    return const PasswordRecoveryUpdateSuccess();
+  }
+}
+
+class _ConfirmationRequiredAuthRepository extends MockAuthRepository {
+  @override
+  Future<AppUser> signUp({
+    required String name,
+    required String email,
+    required String password,
+    String? phone,
+  }) async {
+    throw const AuthException(
+      'Account created. Please confirm your email before signing in.',
+    );
+  }
 }
 
 class _RecordingAuthRepository extends MockAuthRepository {

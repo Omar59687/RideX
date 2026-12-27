@@ -19,11 +19,13 @@ final class DriverOfferDetails {
     required this.pickupPoint,
     required this.destinationPoint,
     required this.fareFils,
+    this.stops = const [],
   });
 
   final String pickup, destination;
   final LocationPoint pickupPoint, destinationPoint;
   final int fareFils;
+  final List<DriverJourneyPlace> stops;
 }
 
 abstract interface class DriverHomePort
@@ -272,12 +274,35 @@ final class SupabaseCanonicalDriverPort
         );
     String label(Map place) => (place['label'] as String).trim();
     if (label(pickup).isEmpty || label(destination).isEmpty) return null;
+    List<DriverJourneyPlace> parsedStops = const [];
+    try {
+      final stopRows = await client
+          .from('booking_stops')
+          .select('sequence,location,label')
+          .eq('booking_request_id', offer.bookingId)
+          .order('sequence', ascending: true);
+      parsedStops = [
+        for (final row in stopRows)
+          if (row['location'] is Map)
+            DriverJourneyPlace(
+              ((row['label'] ?? (row['location'] as Map)['label']) as String? ??
+                      '')
+                  .trim(),
+              point(row['location'] as Map),
+            ),
+      ];
+    } on Object {
+      // Fall back safely to no stops without breaking offer display.
+      parsedStops = const [];
+    }
+    _check(owner, session);
     return DriverOfferDetails(
       pickup: label(pickup),
       destination: label(destination),
       pickupPoint: point(pickup),
       destinationPoint: point(destination),
       fareFils: fare,
+      stops: List.unmodifiable(parsedStops),
     );
   }
 

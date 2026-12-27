@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
-import 'package:go_router/go_router.dart';
 import 'package:ridex/core/providers/admin_trip_finance_provider.dart';
 import 'package:ridex/core/providers/session_providers.dart';
 import 'package:ridex/features/admin_directory/admin_heritage_icon.dart';
@@ -864,13 +863,14 @@ class _FinanceState extends State<_Finance> {
             retry: _load,
           ),
         if (_error && widget.gateway.isCurrent)
-          TextButton(
-            onPressed: () => context.push('/admin/payments'),
-            child: Text(
+          TextButton.icon(
+            onPressed: _load,
+            icon: const Icon(Icons.refresh_rounded),
+            label: Text(
               _t(
                 context,
-                'Open existing Cash payments',
-                'فتح المدفوعات النقدية الحالية',
+                'Retry loading finances',
+                'إعادة تحميل المالية',
               ),
             ),
           ),

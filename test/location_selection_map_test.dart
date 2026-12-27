@@ -33,6 +33,7 @@ void main() {
             required destination,
             required currentLocation,
             required routeGeometry,
+            stops = const [],
             required onPointSelected,
             selectOnCameraIdle = false,
             onCameraDragStart,

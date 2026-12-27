@@ -146,8 +146,11 @@ class _DriverEarningsState extends ConsumerState<DriverEarningsScreen> {
                       ),
                       const SizedBox(height: 4),
                       TextButton(
-                        onPressed: () =>
-                            ref.invalidate(driverCashEarningsProvider(_period)),
+                        onPressed: () {
+                          ref.invalidate(driverCashEarningsProvider(_period));
+                          ref.invalidate(
+                              driverPeriodCancelledTripsProvider(_period));
+                        },
                         child: Text(
                           driverText(context, 'Retry', 'إعادة المحاولة'),
                           style: TextStyle(

@@ -23,6 +23,7 @@ class GoogleLocationSelectionMap extends StatefulWidget {
     required this.routeGeometry,
     required this.onPointSelected,
     required this.errorReporter,
+    this.stops = const [],
     this.selectOnCameraIdle = false,
     this.onCameraDragStart,
     this.onCameraDragEnd,
@@ -35,6 +36,7 @@ class GoogleLocationSelectionMap extends StatefulWidget {
   final RideLocation? pickup;
   final RideLocation? destination;
   final LocationPoint? currentLocation;
+  final List<RideLocation> stops;
   final List<LocationPoint> routeGeometry;
   final ValueChanged<LocationPoint> onPointSelected;
   final AppErrorReporter errorReporter;
@@ -91,15 +93,27 @@ class _GoogleLocationSelectionMapState
         (a.longitude - b.longitude).abs() < 0.00001;
   }
 
+  List<LocationPoint> get _cameraFitPoints => [
+        ...widget.routeGeometry,
+        if (widget.pickup != null) widget.pickup!.point,
+        for (final stop in widget.stops) stop.point,
+        if (widget.destination != null) widget.destination!.point,
+      ];
+
   @override
   void didUpdateWidget(GoogleLocationSelectionMap oldWidget) {
     super.didUpdateWidget(oldWidget);
     final oldPoint = oldWidget.activeEndpoint == LocationEndpoint.pickup
         ? oldWidget.pickup?.point
         : oldWidget.destination?.point;
+    final stopsChanged = !listEquals(
+      [for (final stop in oldWidget.stops) stop.point],
+      [for (final stop in widget.stops) stop.point],
+    );
     if (!widget.selectOnCameraIdle &&
-        !listEquals(oldWidget.routeGeometry, widget.routeGeometry) &&
-        widget.routeGeometry.length >= 2) {
+        ((!listEquals(oldWidget.routeGeometry, widget.routeGeometry) &&
+                widget.routeGeometry.length >= 2) ||
+            (stopsChanged && _cameraFitPoints.length >= 2))) {
       _scheduleRouteFit();
     } else if (_activePoint != null && oldPoint != _activePoint) {
       if (widget.selectOnCameraIdle &&
@@ -201,7 +215,8 @@ class _GoogleLocationSelectionMapState
           // initialCameraPosition is already centered on initialPoint;
           // avoid a zero-distance animateCamera that may not fire onCameraIdle.
           _lastCameraPoint = initialPoint;
-        } else if (widget.routeGeometry.length >= 2) {
+        } else if (widget.routeGeometry.length >= 2 ||
+            (widget.stops.isNotEmpty && _cameraFitPoints.length >= 2)) {
           _scheduleRouteFit();
         } else if (_activePoint != null) {
           _moveTo(_activePoint!);
@@ -256,6 +271,22 @@ class _GoogleLocationSelectionMapState
         active: widget.activeEndpoint == LocationEndpoint.pickup,
         icon: bundle?.pickupPin ?? BitmapDescriptor.defaultMarker,
       ));
+    }
+    for (var i = 0; i < widget.stops.length; i++) {
+      final stop = widget.stops[i];
+      markers.add(
+        Marker(
+          markerId: MarkerId('stop_${i + 1}'),
+          position: LatLng(stop.point.latitude, stop.point.longitude),
+          icon: bundle?.stopPin(i + 1) ??
+              BitmapDescriptor.defaultMarkerWithHue(
+                BitmapDescriptor.hueViolet,
+              ),
+          anchor:
+              bundle != null ? const Offset(0.5, 0.5) : const Offset(0.5, 1.0),
+          infoWindow: InfoWindow(title: '${i + 1}. ${stop.label}'),
+        ),
+      );
     }
     if (destination != null &&
         !(widget.selectOnCameraIdle &&
@@ -335,7 +366,7 @@ class _GoogleLocationSelectionMapState
   }
 
   Future<void> _fitRoute() async {
-    final bounds = routeBounds(widget.routeGeometry);
+    final bounds = routeBounds(_cameraFitPoints);
     final controller = _controller;
     if (bounds == null || controller == null) return;
     await runMapCameraOperation(

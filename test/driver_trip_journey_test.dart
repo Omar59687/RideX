@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:ridex/app/router/app_router.dart';
 import 'package:ridex/app/theme/app_theme.dart';
 import 'package:ridex/core/models/driver_trip_completion.dart';
+import 'package:ridex/core/models/location_point.dart';
 import 'package:ridex/core/providers/driver_cash_completion_providers.dart';
 import 'package:ridex/core/providers/driver_tracking_providers.dart';
 import 'package:ridex/core/providers/location_providers.dart';
@@ -118,6 +119,47 @@ Future<void> _act(WidgetTester tester) async {
 }
 
 void main() {
+  test('buildDriverExternalNavigationUri routes pickup and ordered waypoints',
+      () {
+    final pickup = LocationPoint(latitude: 31.9500, longitude: 35.9200);
+    final stop1 = LocationPoint(latitude: 31.9535, longitude: 35.9219);
+    final stop2 = LocationPoint(latitude: 31.9551, longitude: 35.9158);
+    final destination = LocationPoint(latitude: 31.9632, longitude: 35.9082);
+
+    // Before trip start: pickup directly, no waypoints.
+    final toPickup = buildDriverExternalNavigationUri(destination: pickup);
+    expect(toPickup.scheme, 'https');
+    expect(toPickup.host, 'www.google.com');
+    expect(toPickup.path, '/maps/dir/');
+    expect(toPickup.queryParameters['api'], '1');
+    expect(toPickup.queryParameters['travelmode'], 'driving');
+    expect(toPickup.queryParameters['destination'], '31.95,35.92');
+    expect(toPickup.queryParameters.containsKey('waypoints'), isFalse);
+
+    // During inProgress with 2 unreached stops.
+    final twoStops = buildDriverExternalNavigationUri(
+      destination: destination,
+      waypoints: [stop1, stop2],
+    );
+    expect(twoStops.queryParameters['destination'], '31.9632,35.9082');
+    expect(
+      twoStops.queryParameters['waypoints'],
+      '31.9535,35.9219|31.9551,35.9158',
+    );
+
+    // After Stop 1 is reached: only Stop 2 remains.
+    final oneStop = buildDriverExternalNavigationUri(
+      destination: destination,
+      waypoints: [stop2],
+    );
+    expect(oneStop.queryParameters['waypoints'], '31.9551,35.9158');
+
+    // Once all stops are reached: omit waypoints.
+    final noStops = buildDriverExternalNavigationUri(destination: destination);
+    expect(noStops.queryParameters['destination'], '31.9632,35.9082');
+    expect(noStops.queryParameters.containsKey('waypoints'), isFalse);
+  });
+
   for (final status in [
     DriverTripLifecycleStatus.accepted,
     DriverTripLifecycleStatus.driverArriving,

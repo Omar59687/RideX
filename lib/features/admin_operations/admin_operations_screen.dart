@@ -33,11 +33,12 @@ String _initials(String name) {
       .where((part) => part.isNotEmpty)
       .toList();
   if (parts.isEmpty) return '?';
+  final first = String.fromCharCode(parts.first.runes.first).toUpperCase();
   if (parts.length == 1) {
-    return parts.first.substring(0, 1).toUpperCase();
+    return first;
   }
-  return '${parts.first.substring(0, 1)}${parts.last.substring(0, 1)}'
-      .toUpperCase();
+  final last = String.fromCharCode(parts.last.runes.first).toUpperCase();
+  return '$first$last';
 }
 
 String? _vehicleLabel(AdminDriverPosition driver) {
@@ -693,7 +694,7 @@ class _AdminSurfaceState extends ConsumerState<_AdminSurface>
             subtitle: t('Tap to view', 'اضغط للعرض'),
             icon: Icons.people_outline_rounded,
             accent: palette.iris,
-            onTap: () => context.go('/admin/riders'),
+            onTap: () => context.push('/admin/riders'),
           ),
         ),
         const SizedBox(width: 10),
@@ -705,7 +706,7 @@ class _AdminSurfaceState extends ConsumerState<_AdminSurface>
             subtitle: t('Tap to view', 'اضغط للعرض'),
             icon: Icons.badge_outlined,
             accent: palette.aqua,
-            onTap: () => context.go('/admin/drivers'),
+            onTap: () => context.push('/admin/drivers'),
           ),
         ),
       ]),
@@ -718,7 +719,7 @@ class _AdminSurfaceState extends ConsumerState<_AdminSurface>
             subtitle: t('Live right now', 'مباشر الآن'),
             icon: Icons.route_rounded,
             accent: palette.coral,
-            onTap: () => context.go('/admin/operations'),
+            onTap: () => context.push('/admin/operations'),
           ),
         ),
         const SizedBox(width: 10),
@@ -730,7 +731,7 @@ class _AdminSurfaceState extends ConsumerState<_AdminSurface>
             subtitle: t('Live right now', 'مباشر الآن'),
             icon: Icons.gps_fixed_rounded,
             accent: palette.aqua,
-            onTap: () => context.go('/admin/operations'),
+            onTap: () => context.push('/admin/operations'),
           ),
         ),
       ]),
@@ -743,7 +744,7 @@ class _AdminSurfaceState extends ConsumerState<_AdminSurface>
             subtitle: t('Ready for dispatch', 'جاهزون للعمل'),
             icon: Icons.verified_user_outlined,
             accent: palette.iris,
-            onTap: () => context.go('/admin/drivers'),
+            onTap: () => context.push('/admin/drivers'),
           ),
         ),
         const SizedBox(width: 10),
@@ -755,7 +756,7 @@ class _AdminSurfaceState extends ConsumerState<_AdminSurface>
             subtitle: t('Tap to view history', 'اضغط لعرض السجل'),
             icon: Icons.task_alt_rounded,
             accent: gold,
-            onTap: () => context.go('/admin/trips'),
+            onTap: () => context.push('/admin/trips'),
           ),
         ),
       ]),
@@ -773,7 +774,7 @@ class _AdminSurfaceState extends ConsumerState<_AdminSurface>
         icon: Icons.assignment_ind_outlined,
         accent: gold,
         fullWidth: true,
-        onTap: () => context.go('/admin/applications'),
+        onTap: () => context.push('/admin/applications'),
       ),
       _metric(
         data,
@@ -783,7 +784,7 @@ class _AdminSurfaceState extends ConsumerState<_AdminSurface>
         icon: Icons.support_agent_rounded,
         accent: palette.coral,
         fullWidth: true,
-        onTap: () => context.go('/admin/support'),
+        onTap: () => context.push('/admin/support'),
       ),
       const SizedBox(height: 10),
       _SectionHeader(
@@ -798,7 +799,7 @@ class _AdminSurfaceState extends ConsumerState<_AdminSurface>
             icon: Icons.map_outlined,
             label: t('Live operations', 'العمليات المباشرة'),
             color: palette.aqua,
-            onTap: () => context.go('/admin/operations'),
+            onTap: () => context.push('/admin/operations'),
           ),
           _QuickActionChip(
             icon: Icons.payments_outlined,
@@ -810,7 +811,7 @@ class _AdminSurfaceState extends ConsumerState<_AdminSurface>
             icon: Icons.assignment_outlined,
             label: t('Review applications', 'مراجعة الطلبات'),
             color: gold,
-            onTap: () => context.go('/admin/applications'),
+            onTap: () => context.push('/admin/applications'),
           ),
         ],
       ),

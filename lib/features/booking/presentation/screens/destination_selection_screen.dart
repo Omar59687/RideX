@@ -1063,6 +1063,7 @@ class _DestinationSelectionScreenState
               isStop: _activeField == _ActiveFieldKind.stop,
               pickup: draft.pickup,
               destination: draft.destination,
+              stops: draft.stops,
               currentLocation: currentPoint,
               routeGeometry: route.resultFor(draft)?.geometry ?? const [],
               onClose: () => setState(() => _showMapPicker = false),
@@ -1667,6 +1668,7 @@ class _MapPickerOverlay extends ConsumerStatefulWidget {
     required this.isStop,
     required this.pickup,
     required this.destination,
+    this.stops = const [],
     required this.currentLocation,
     required this.routeGeometry,
     required this.onClose,
@@ -1679,6 +1681,7 @@ class _MapPickerOverlay extends ConsumerStatefulWidget {
   final bool isStop;
   final RideLocation? pickup;
   final RideLocation? destination;
+  final List<RideLocation> stops;
   final LocationPoint? currentLocation;
   final List<LocationPoint> routeGeometry;
   final VoidCallback onClose;
@@ -1773,6 +1776,7 @@ class _MapPickerOverlayState extends ConsumerState<_MapPickerOverlay> {
               activeEndpoint: LocationEndpoint.destination,
               pickup: widget.pickup,
               destination: widget.destination,
+              stops: widget.stops,
               currentLocation: widget.currentLocation,
               routeGeometry: widget.routeGeometry,
               height: MediaQuery.sizeOf(context).height,

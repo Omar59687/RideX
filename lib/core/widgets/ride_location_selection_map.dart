@@ -14,6 +14,7 @@ class RideLocationSelectionMap extends ConsumerWidget {
     required this.destination,
     required this.currentLocation,
     required this.onPointSelected,
+    this.stops = const [],
     this.routeGeometry = const [],
     this.height = 280,
     this.borderRadius = 20,
@@ -31,6 +32,7 @@ class RideLocationSelectionMap extends ConsumerWidget {
   final RideLocation? pickup;
   final RideLocation? destination;
   final LocationPoint? currentLocation;
+  final List<RideLocation> stops;
   final List<LocationPoint> routeGeometry;
   final ValueChanged<LocationPoint> onPointSelected;
   final double height;
@@ -60,6 +62,7 @@ class RideLocationSelectionMap extends ConsumerWidget {
                 pickup: pickup,
                 destination: destination,
                 currentLocation: currentLocation,
+                stops: stops,
                 routeGeometry: routeGeometry,
                 onPointSelected: onPointSelected,
                 selectOnCameraIdle: selectOnCameraIdle,

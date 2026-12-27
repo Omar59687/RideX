@@ -3,12 +3,17 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ridex/core/models/app_user.dart';
 import 'package:ridex/core/models/driver_approval_status.dart';
+import 'package:ridex/core/models/driver_trip_completion.dart';
 import 'package:ridex/core/models/ride_role.dart';
 import 'package:ridex/core/providers/session_providers.dart';
+import 'package:ridex/features/driver_finance/driver_finance_providers.dart';
+import 'package:ridex/features/driver_finance/driver_heritage_cash_screen.dart';
 import 'package:ridex/features/driver_flow/domain/driver_completion_handoff.dart';
 import 'package:ridex/features/driver_flow/application/driver_completion_handoff_controller.dart';
 import 'package:ridex/features/driver_flow/presentation/providers/driver_completion_handoff_provider.dart';
 import 'package:ridex/features/driver_flow/presentation/screens/driver_completion_status_screen.dart';
+import 'package:ridex/features/history/data/driver_cash_records.dart';
+import 'package:ridex/features/history/data/driver_trip_history_contract.dart';
 import 'package:ridex/l10n/generated/app_localizations.dart';
 
 import 'helpers/fake_driver_completion_handoff_reader.dart';
@@ -207,4 +212,62 @@ void main() {
     expect(find.text('Trip completion verified.'), findsNothing);
     expect(reader.calls, isEmpty);
   });
+
+  for (final locale in [const Locale('en'), const Locale('ar')]) {
+    testWidgets(
+        'DriverHeritageCashScreen completed copy directs driver home (${locale.languageCode})',
+        (tester) async {
+      final now = DateTime.utc(2026, 12, 27, 18);
+      final completedTrip = DriverTripHistoryTrip(
+        tripId: f.tripId,
+        driverId: f.driverId,
+        version: 4,
+        status: DriverTripLifecycleStatus.completed,
+        createdAt: now.subtract(const Duration(minutes: 15)),
+        updatedAt: now,
+        pickup: const DriverHistoryLocation(
+          latitude: 31.95,
+          longitude: 35.92,
+          label: 'Rainbow Street',
+        ),
+        destination: const DriverHistoryLocation(
+          latitude: 31.9632,
+          longitude: 35.9082,
+          label: 'Abdali Mall',
+        ),
+        cashFareFils: 5200,
+      );
+      final receipt = DriverCashReceipt(
+        tripId: f.tripId,
+        number: 'R-005',
+        amountFils: 5200,
+        issuedAt: now,
+      );
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            sessionControllerProvider.overrideWith(_ApprovedDriverSession.new),
+            driverFinanceTripProvider(f.tripId)
+                .overrideWith((_) async => completedTrip),
+            driverCashReceiptProvider(f.tripId)
+                .overrideWith((_) async => receipt),
+          ],
+          child: MaterialApp(
+            locale: locale,
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: DriverHeritageCashScreen(tripId: f.tripId),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final expected = locale.languageCode == 'ar'
+          ? 'تم تحصيل النقد · عد للرئيسية للاتصال مجدداً'
+          : 'Cash collected · Return home to go online';
+      expect(find.text(expected), findsOneWidget);
+      expect(find.text("Cash collected · You're back online"), findsNothing);
+      expect(find.text('تم تحصيل النقد · أنت متصل الآن'), findsNothing);
+    });
+  }
 }
