@@ -5,11 +5,14 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:ridex/app/config/env_config.dart';
 import 'package:ridex/core/models/current_location_state.dart';
 import 'package:ridex/core/models/driver_availability.dart';
 import 'package:ridex/core/models/driver_trip_completion.dart';
+import 'package:ridex/core/models/route_models.dart';
 import 'package:ridex/core/providers/driver_tracking_providers.dart';
 import 'package:ridex/core/providers/location_providers.dart';
+import 'package:ridex/core/widgets/google_driver_trip_journey_map.dart';
 import 'package:ridex/core/widgets/ride_current_location_map.dart';
 import 'package:ridex/core/widgets/ride_x_brand.dart';
 import 'package:ridex/features/driver_flow/data/canonical_driver_repository.dart';
@@ -42,6 +45,9 @@ class _DriverHeritageHomeState extends ConsumerState<DriverHeritageHomeScreen>
   bool _collapsed = false;
   String? _sheetOfferId;
   int _recenter = 0;
+  String? _offerRouteKey;
+  RouteResult? _offerRoute;
+  bool _offerRouting = false;
   late final Timer _clock;
 
   bool get _isAutomatedWidgetTest => WidgetsBinding.instance.runtimeType
@@ -189,6 +195,43 @@ class _DriverHeritageHomeState extends ConsumerState<DriverHeritageHomeScreen>
     }
   }
 
+  void _scheduleOfferRoute(String offerId, DriverOfferDetails details) {
+    final routeKey =
+        '$offerId:${details.pickupPoint.latitude},${details.pickupPoint.longitude}:${details.destinationPoint.latitude},${details.destinationPoint.longitude}';
+    if (_offerRouteKey != routeKey) {
+      _offerRouteKey = routeKey;
+      _offerRoute = null;
+      _offerRouting = false;
+    }
+    if (_offerRouting || _offerRoute != null) return;
+    final request = RouteRequest(
+      origin: details.pickupPoint,
+      destination: details.destinationPoint,
+    );
+    if (!request.hasDistinctEndpoints) return;
+    _offerRouting = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      try {
+        if (!mounted || _offerRouteKey != routeKey) return;
+        final read = ref.read(driverJourneyRouteReaderProvider);
+        final result = await read(request).timeout(const Duration(seconds: 10));
+        if (mounted &&
+            _offerRouteKey == routeKey &&
+            result != null &&
+            result.request == request &&
+            result.geometry.length >= 2) {
+          setState(() => _offerRoute = result);
+        }
+      } on Object {
+        // Fall back to direct pickup -> destination segment when route fetch fails.
+      } finally {
+        if (mounted && _offerRouteKey == routeKey) {
+          _offerRouting = false;
+        }
+      }
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     final routeActive = _foreground && ModalRoute.isCurrentOf(context) != false;
@@ -234,6 +277,23 @@ class _DriverHeritageHomeState extends ConsumerState<DriverHeritageHomeScreen>
         (view?.phase == CanonicalDriverPresentationPhase.offer ||
             view?.phase == CanonicalDriverPresentationPhase.pending);
     final details = showingOffer ? runtime?.details : null;
+    final offerId = offer?.id ??
+        (details == null
+            ? ''
+            : '${details.pickupPoint.latitude}-${details.destinationPoint.latitude}');
+    final useGoogleOfferMap = details != null && EnvConfig.googleMapsEnabled;
+    if (useGoogleOfferMap) {
+      _scheduleOfferRoute(offerId, details);
+    } else if (_offerRouteKey != null) {
+      _offerRouteKey = null;
+      _offerRoute = null;
+      _offerRouting = false;
+    }
+    final offerDriverPoint = routeActive &&
+            gps.status == CurrentLocationStatus.available &&
+            gps.permission == LocationPermissionStatus.granted
+        ? gps.point
+        : null;
     final availability = runtime?.availability?.state;
     if (availability != DriverAvailabilityState.available) {
       _autoStartAttempted = false;
@@ -291,7 +351,29 @@ class _DriverHeritageHomeState extends ConsumerState<DriverHeritageHomeScreen>
               child: Stack(
                 fit: StackFit.expand,
                 children: [
-                  if (details != null)
+                  if (details != null && useGoogleOfferMap)
+                    GoogleDriverTripJourneyMap(
+                      tripId: 'offer-$offerId',
+                      active: false,
+                      driverPoint: offerDriverPoint,
+                      headingDegrees: null,
+                      targetPoint: details.pickupPoint,
+                      targetLabel: details.pickup,
+                      pickupPoint: details.pickupPoint,
+                      destinationPoint: details.destinationPoint,
+                      stops: const [],
+                      routeGeometry: _offerRoute?.geometry ??
+                          [details.pickupPoint, details.destinationPoint],
+                      routeColor: palette.iris,
+                      myLocationEnabled:
+                          gps.permission == LocationPermissionStatus.granted,
+                      recenterTrigger: _recenter,
+                      driverLabel: _t('Your location', 'موقعك'),
+                      pickupLabel: _t('Pickup', 'نقطة الانطلاق'),
+                      destinationLabel: _t('Destination', 'الوجهة'),
+                      mapPadding: const EdgeInsets.only(top: 76, bottom: 24),
+                    )
+                  else if (details != null)
                     Semantics(
                       label: _t('Schematic pickup and destination map',
                           'خريطة توضيحية للانطلاق والوجهة'),

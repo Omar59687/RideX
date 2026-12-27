@@ -46,7 +46,8 @@ final class _Backend {
       } else if (request.uri.path.endsWith('/trips')) {
         if (!tripsStarted.isCompleted) tripsStarted.complete();
         await tripBarrier?.future;
-        if (request.uri.queryParameters['id']?.startsWith('eq.') == true && exactP0002) {
+        if (request.uri.queryParameters['id']?.startsWith('eq.') == true &&
+            exactP0002) {
           request.response.statusCode = 404;
           response = {'code': 'P0002', 'message': 'hidden Trip'};
           request.response.write(jsonEncode(response));
@@ -151,38 +152,51 @@ void main() {
         isCurrent: () => true,
       );
 
-  test('Cash receipt requires an owned completed Cash trip and matching RPC payload', () async {
+  test(
+      'Cash receipt requires an owned completed Cash trip and matching RPC payload',
+      () async {
     backend.exactTrip = {
-      ..._trip(id: _trip1, driverId: _otherDriver, createdAt: '2026-12-18T07:00:00Z'),
+      ..._trip(
+          id: _trip1,
+          driverId: _otherDriver,
+          createdAt: '2026-12-18T07:00:00Z'),
       'payment_method': 'cash',
     };
     expect(await repository().readCashReceipt(_trip1), isNull);
     expect(backend.requests.where((request) => request.$1 == 'POST'), isEmpty);
 
     backend.exactTrip!['driver_id'] = _driver;
-    backend.receiptRows = [{
-      'id': _trip2,
-      'trip_id': _trip2,
-      'receipt_number': 'RX-1',
-      'amount_paid_fils': 5201,
-      'currency': 'JOD',
-      'issued_at': '2026-12-18T07:20:00Z',
-      'payment_method': 'cash',
-    }];
+    backend.receiptRows = [
+      {
+        'id': _trip2,
+        'trip_id': _trip2,
+        'receipt_number': 'RX-1',
+        'amount_paid_fils': 5201,
+        'currency': 'JOD',
+        'issued_at': '2026-12-18T07:20:00Z',
+        'payment_method': 'cash',
+      }
+    ];
     await expectLater(repository().readCashReceipt(_trip1),
         throwsA(isA<DriverTripHistoryException>()));
     backend.receiptRows.single['trip_id'] = _trip1;
     expect((await repository().readCashReceipt(_trip1))?.amountFils, 5201);
   });
 
-  test('Cash earnings bounds paging by completion time, driver and UUID', () async {
-    backend.pageRows = [{
-      ..._trip(id: _trip2, driverId: _driver, createdAt: '2026-12-17T07:00:00Z'),
-      'completed_at': '2026-12-18T07:20:00Z',
-      'payment_method': 'cash',
-    }];
-    final window = DriverEarningsWindow(DriverEarningsPeriod.today, DateTime.utc(2026, 12, 18, 12));
-    final page = await repository().readCompletedCashPage(window, afterTripId: _trip1);
+  test('Cash earnings bounds paging by completion time, driver and UUID',
+      () async {
+    backend.pageRows = [
+      {
+        ..._trip(
+            id: _trip2, driverId: _driver, createdAt: '2026-12-17T07:00:00Z'),
+        'completed_at': '2026-12-18T07:20:00Z',
+        'payment_method': 'cash',
+      }
+    ];
+    final window = DriverEarningsWindow(
+        DriverEarningsPeriod.today, DateTime.utc(2026, 12, 18, 12));
+    final page =
+        await repository().readCompletedCashPage(window, afterTripId: _trip1);
     expect(page.single.trip.tripId, _trip2);
     final filters = backend.requests.last.$2.queryParametersAll;
     expect(filters['driver_id'], ['eq.$_driver']);
@@ -191,8 +205,62 @@ void main() {
     expect(filters['id'], ['gt.$_trip1']);
     expect(filters['completed_at'], [
       'gte.2026-12-17T21:00:00.000Z',
-      'lte.2026-12-18T12:00:00.000Z',
+      'lte.${window.asOf.add(driverCashClockSkewTolerance).toIso8601String()}',
     ]);
+  });
+
+  test(
+      'Cash earnings tolerates minor server clock skew and empty location label',
+      () async {
+    final now = DateTime.utc(2026, 12, 18, 12);
+    backend.pageRows = [
+      {
+        ..._trip(
+            id: _trip1, driverId: _driver, createdAt: '2026-12-18T11:30:00Z'),
+        'pickup': {'latitude': 31.95, 'longitude': 35.93, 'label': ''},
+        'destination': {'latitude': 31.96, 'longitude': 35.94, 'label': '   '},
+        'completed_at': now.add(const Duration(seconds: 60)).toIso8601String(),
+        'payment_method': 'cash',
+      }
+    ];
+    final window = DriverEarningsWindow(DriverEarningsPeriod.today, now);
+    final page = await repository().readCompletedCashPage(window);
+    expect(page.single.trip.tripId, _trip1);
+    expect(page.single.trip.pickup.label, isNull);
+    expect(page.single.trip.destination.label, isNull);
+  });
+
+  test('same-user JWT refresh stays authorized and caches profile check',
+      () async {
+    final repo = repository();
+    backend.exactTrip = {
+      ..._trip(
+          id: _trip1, driverId: _driver, createdAt: '2026-12-18T07:00:00Z'),
+      'completed_at': '2026-12-18T07:20:00Z',
+      'payment_method': 'cash',
+    };
+    backend.pageRows = [backend.exactTrip!];
+    backend.receiptRows = [
+      {
+        'id': _trip1,
+        'trip_id': _trip1,
+        'receipt_number': 'RX-1',
+        'amount_paid_fils': 2400,
+        'currency': 'JOD',
+        'issued_at': '2026-12-18T07:20:00Z',
+        'payment_method': 'cash',
+      }
+    ];
+    await backend.setDriver(_driver); // replaces Session instance for same user
+    final window = DriverEarningsWindow(
+        DriverEarningsPeriod.today, DateTime.utc(2026, 12, 18, 12));
+    final page = await repo.readCompletedCashPage(window);
+    expect(page, hasLength(1));
+    final receipt = await repo.readCashReceipt(_trip1);
+    expect(receipt?.amountFils, 2400);
+    final userChecks =
+        backend.requests.where((r) => r.$2.path.endsWith('/users')).length;
+    expect(userChecks, 1);
   });
 
   test('keyset pages use exact Driver filter and stable order', () async {

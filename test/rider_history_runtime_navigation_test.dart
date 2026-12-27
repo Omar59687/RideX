@@ -216,18 +216,19 @@ void main() {
             path: '/history',
             builder: (_, __) => const RoleAwareHistoryRoute(),
           ),
-           GoRoute(
-             path: '/history/:tripId',
-             builder: (_, state) => RoleAwareTripDetailsRoute(
-               tripId: state.pathParameters['tripId']!,
-             ),
-           ),
-           GoRoute(
-             path: '/rider/profile-help',
-             builder: (_, state) => Scaffold(
-               body: Text('Support trip: ${state.uri.queryParameters['tripId']}'),
-             ),
-           ),
+          GoRoute(
+            path: '/history/:tripId',
+            builder: (_, state) => RoleAwareTripDetailsRoute(
+              tripId: state.pathParameters['tripId']!,
+            ),
+          ),
+          GoRoute(
+            path: '/rider/profile-help',
+            builder: (_, state) => Scaffold(
+              body:
+                  Text('Support trip: ${state.uri.queryParameters['tripId']}'),
+            ),
+          ),
         ],
       );
       addTearDown(router.dispose);
@@ -254,15 +255,12 @@ void main() {
       expect(find.text('Completed'), findsOneWidget);
       expect(
         find.text(
-           'Cash payment and receipt could not be verified.',
+          'Cash payment and receipt could not be verified.',
         ),
-         findsOneWidget,
-       );
-       final supportLink = find.byKey(const ValueKey('td-help-link'));
-       await tester.ensureVisible(supportLink);
-       await tester.tap(supportLink);
-       await tester.pumpAndSettle();
-       expect(find.text('Support trip: $_trip'), findsOneWidget);
+        findsOneWidget,
+      );
+      expect(find.byKey(const ValueKey('td-help-link')), findsNothing);
+      expect(find.text('Get help with this trip'), findsNothing);
     },
   );
 }

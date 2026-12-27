@@ -16,7 +16,8 @@ final class DriverEarningsWindow {
     final day = DateTime.utc(localDate.year, localDate.month, localDate.day);
     final civilStart = switch (period) {
       DriverEarningsPeriod.today => day,
-      DriverEarningsPeriod.week => day.subtract(Duration(days: (day.weekday + 1) % 7)),
+      DriverEarningsPeriod.week =>
+        day.subtract(Duration(days: (day.weekday + 1) % 7)),
       DriverEarningsPeriod.month => DateTime.utc(day.year, day.month),
     };
     return civilStart.subtract(jordanOffset);
@@ -54,6 +55,10 @@ abstract interface class DriverCashRecordsReader {
 }
 
 const driverCashPageSize = 20;
+
+/// Safe tolerance for minor clock skew between Postgres server timestamps
+/// and the device clock immediately after completing a trip.
+const driverCashClockSkewTolerance = Duration(minutes: 5);
 
 final class DriverCashEarnings {
   DriverCashEarnings(List<DriverCompletedCashTrip> trips,

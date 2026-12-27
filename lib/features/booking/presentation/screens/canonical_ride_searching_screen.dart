@@ -336,6 +336,10 @@ class _CanonicalRideSearchingScreenState
         ? null
         : ref.watch(currentLocationControllerProvider).point;
     final routeResult = ref.watch(routeControllerProvider).resultFor(draft);
+    final mapConfigured = ref.watch(mapConfigurationProvider);
+    final mapSupported = ref.watch(mapPlatformSupportedProvider);
+    final showSchematicOverlay =
+        !mapSupported || mapConfigured.valueOrNull == false;
 
     final pickupLabel = draft.pickup != null
         ? localizedLocationLabel(draft.pickup!, locale)
@@ -720,6 +724,9 @@ class _CanonicalRideSearchingScreenState
                         destination: draft.destination,
                         currentLocation: currentPoint,
                         routeGeometry: routeResult?.geometry ?? const [],
+                        routeColor: palette.iris,
+                        interactive: false,
+                        mapPadding: const EdgeInsets.only(top: 72, bottom: 20),
                         showUnavailableBanner: false,
                         onPointSelected: (_) {},
                         fallbackBuilder: (_) => HeritagePickupMap(
@@ -728,40 +735,42 @@ class _CanonicalRideSearchingScreenState
                         ),
                       ),
                     ),
-                    // Radar pulse + coral pickup pin
-                    Positioned.fill(
-                      child: IgnorePointer(
-                        child: Center(
-                          child: SizedBox(
-                            width: 210,
-                            height: 210,
-                            child: Stack(
-                              alignment: Alignment.center,
-                              children: [
-                                if (isSearching && !isConnectionIssue)
-                                  AnimatedBuilder(
-                                    animation: _pulseController,
-                                    builder: (context, _) {
-                                      final t =
-                                          reduceMotion || _isAutomatedWidgetTest
-                                              ? 0.45
-                                              : _pulseController.value;
-                                      return CustomPaint(
-                                        size: const Size(210, 210),
-                                        painter: _CanonicalRadarPulsePainter(
-                                          progress: t,
-                                          color: palette.iris,
-                                        ),
-                                      );
-                                    },
-                                  ),
-                                _CanonicalMatchingPin(coral: palette.coral),
-                              ],
+                    // Radar pulse + coral pickup pin (schematic fallback only;
+                    // Google Maps renders the single real pickup marker).
+                    if (showSchematicOverlay)
+                      Positioned.fill(
+                        child: IgnorePointer(
+                          child: Center(
+                            child: SizedBox(
+                              width: 210,
+                              height: 210,
+                              child: Stack(
+                                alignment: Alignment.center,
+                                children: [
+                                  if (isSearching && !isConnectionIssue)
+                                    AnimatedBuilder(
+                                      animation: _pulseController,
+                                      builder: (context, _) {
+                                        final t = reduceMotion ||
+                                                _isAutomatedWidgetTest
+                                            ? 0.45
+                                            : _pulseController.value;
+                                        return CustomPaint(
+                                          size: const Size(210, 210),
+                                          painter: _CanonicalRadarPulsePainter(
+                                            progress: t,
+                                            color: palette.iris,
+                                          ),
+                                        );
+                                      },
+                                    ),
+                                  _CanonicalMatchingPin(coral: palette.coral),
+                                ],
+                              ),
                             ),
                           ),
                         ),
                       ),
-                    ),
                     // Floating route summary pill (.dm-top-overlay)
                     SafeArea(
                       bottom: false,

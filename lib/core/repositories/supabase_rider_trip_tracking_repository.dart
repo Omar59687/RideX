@@ -220,16 +220,44 @@ final class SupabaseRiderTripTrackingRepository
 
     await _verifyProfile(owner);
     _requireCurrent(owner);
+
+    final DriverTripLifecycleStatus status;
+    const paymentMethod = PaymentMethod.cash;
+    try {
+      status = DriverTripLifecycleStatus.fromBackendValue(
+        _string(row, 'status'),
+      );
+    } on Object {
+      throw const _TripReadFailure();
+    }
+
+    var awaitingCash = false;
+    if (status == DriverTripLifecycleStatus.inProgress &&
+        paymentMethod == PaymentMethod.cash) {
+      try {
+        final cashRow = await _client
+            .from('trip_cash_collection_requests')
+            .select('trip_id')
+            .eq('trip_id', tripId)
+            .maybeSingle();
+        _requireCurrent(owner);
+        awaitingCash = cashRow != null;
+      } on _SessionReplaced {
+        rethrow;
+      } on Object {
+        awaitingCash = false;
+      }
+    }
+
     try {
       return RiderAssignedTrip(
         tripId: row['id'] as String,
         bookingRequestId: _string(row, 'booking_request_id'),
         riderId: row['rider_id'] as String,
         version: row['version'] as int,
-        status: DriverTripLifecycleStatus.fromBackendValue(
-          _string(row, 'status'),
-        ),
-        paymentMethod: PaymentMethod.cash,
+        status: status,
+        paymentMethod: paymentMethod,
+        awaitingCashCollection: awaitingCash,
         pickup: _place(row['pickup']),
         destination: _place(row['destination']),
         stops: [for (final stop in stopRows) _stop(stop, tripId)],

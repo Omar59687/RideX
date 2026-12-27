@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:intl/intl.dart' show NumberFormat;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -227,273 +229,292 @@ class _HeritageHelpSupportScreenState
     var submitting = false;
     ModalRoute<dynamic>? sheetRoute;
 
-    await showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      showDragHandle: false,
-      backgroundColor: palette.surface,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      builder: (sheetContext) {
-        sheetRoute = ModalRoute.of(sheetContext);
-        return StatefulBuilder(
-          builder: (sheetContext, setSheetState) {
-            Future<void> submit() async {
-              if (submitting) return;
-              final subject = subjectCtrl.text.trim();
-              final message = messageCtrl.text.trim();
-              if (subject.isEmpty) {
-                setSheetState(() {
-                  localError = isArabic
-                      ? 'يرجى إدخال عنوان للطلب.'
-                      : 'Please enter a subject for your request.';
-                });
-                return;
-              }
-              if (message.isEmpty) {
-                setSheetState(() {
-                  localError = isArabic
-                      ? 'يرجى وصف المشكلة بالتفصيل.'
-                      : 'Please describe your issue.';
-                });
-                return;
-              }
-
-              setSheetState(() {
-                submitting = true;
-                localError = null;
-              });
-
-              final ok = await controller.createHelp(
-                RiderHelpDraft(
-                  category: category,
-                  priority: priority,
-                  subject: subject,
-                  message: message,
-                  tripId: tripIdCtrl.text.trim().isEmpty
-                      ? null
-                      : tripIdCtrl.text.trim(),
-                ),
-              );
-
-              if (!sheetContext.mounted) return;
-
-              if (ok) {
-                Navigator.of(sheetContext).pop();
-                if (mounted) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      content: Text(
-                        isArabic
-                            ? 'تم إرسال طلب الدعم وحفظه بنجاح.'
-                            : 'Support request submitted.',
-                      ),
-                    ),
-                  );
+    try {
+      await showModalBottomSheet<void>(
+        context: context,
+        isScrollControlled: true,
+        showDragHandle: false,
+        backgroundColor: palette.surface,
+        shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+        ),
+        builder: (sheetContext) {
+          sheetRoute = ModalRoute.of(sheetContext);
+          return StatefulBuilder(
+            builder: (sheetContext, setSheetState) {
+              Future<void> submit() async {
+                if (submitting) return;
+                final subject = subjectCtrl.text.trim();
+                final message = messageCtrl.text.trim();
+                if (subject.isEmpty) {
+                  setSheetState(() {
+                    localError = isArabic
+                        ? 'يرجى إدخال عنوان للطلب.'
+                        : 'Please enter a subject for your request.';
+                  });
+                  return;
                 }
-              } else {
-                setSheetState(() {
-                  submitting = false;
-                  localError = controller.actionError ??
-                      (isArabic
-                          ? 'تعذر إرسال طلب الدعم. يرجى المحاولة مرة أخرى.'
-                          : 'Unable to submit support request. Please retry.');
-                });
-              }
-            }
+                if (message.isEmpty) {
+                  setSheetState(() {
+                    localError = isArabic
+                        ? 'يرجى وصف المشكلة بالتفصيل.'
+                        : 'Please describe your issue.';
+                  });
+                  return;
+                }
 
-            return Padding(
-              padding: EdgeInsets.fromLTRB(
-                20,
-                14,
-                20,
-                MediaQuery.viewInsetsOf(sheetContext).bottom + 24,
-              ),
-              child: SingleChildScrollView(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Center(
-                      child: Container(
-                        width: 40,
-                        height: 4,
-                        decoration: BoxDecoration(
-                          color: palette.line,
-                          borderRadius: BorderRadius.circular(999),
+                setSheetState(() {
+                  submitting = true;
+                  localError = null;
+                });
+
+                final ok = await controller.createHelp(
+                  RiderHelpDraft(
+                    category: category,
+                    priority: priority,
+                    subject: subject,
+                    message: message,
+                    tripId: tripIdCtrl.text.trim().isEmpty
+                        ? null
+                        : tripIdCtrl.text.trim(),
+                  ),
+                );
+
+                if (!sheetContext.mounted) return;
+
+                if (ok) {
+                  Navigator.of(sheetContext).pop();
+                  if (mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        content: Text(
+                          isArabic
+                              ? 'تم إرسال طلب الدعم وحفظه بنجاح.'
+                              : 'Support request submitted.',
                         ),
                       ),
-                    ),
-                    const SizedBox(height: 16),
-                    Text(
-                      isArabic ? 'تواصل مع الدعم' : 'Contact support',
-                      style: TextStyle(
-                        fontSize: 20,
-                        fontWeight: FontWeight.w800,
-                        color: palette.ink,
-                      ),
-                    ),
-                    const SizedBox(height: 14),
-                    DropdownButtonFormField<RiderHelpCategory>(
-                      key: const Key('help-category-field'),
-                      isExpanded: true,
-                      initialValue: category,
-                      decoration: InputDecoration(
-                        labelText: isArabic ? 'التصنيف' : 'Category',
-                        filled: true,
-                        fillColor: palette.bg,
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(14),
+                    );
+                  }
+                } else {
+                  setSheetState(() {
+                    submitting = false;
+                    localError = controller.actionError ??
+                        (isArabic
+                            ? 'تعذر إرسال طلب الدعم. يرجى المحاولة مرة أخرى.'
+                            : 'Unable to submit support request. Please retry.');
+                  });
+                }
+              }
+
+              return Padding(
+                padding: EdgeInsets.fromLTRB(
+                  20,
+                  14,
+                  20,
+                  MediaQuery.viewInsetsOf(sheetContext).bottom + 24,
+                ),
+                child: SingleChildScrollView(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Center(
+                        child: Container(
+                          width: 40,
+                          height: 4,
+                          decoration: BoxDecoration(
+                            color: palette.line,
+                            borderRadius: BorderRadius.circular(999),
+                          ),
                         ),
                       ),
-                      items: RiderHelpCategory.values
-                          .map(
-                            (c) => DropdownMenuItem(
-                              value: c,
-                              child:
-                                  Text(_categoryLabel(c, isArabic: isArabic)),
-                            ),
-                          )
-                          .toList(),
-                      onChanged: submitting
-                          ? null
-                          : (v) {
-                              if (v != null) setSheetState(() => category = v);
-                            },
-                    ),
-                    const SizedBox(height: 12),
-                    DropdownButtonFormField<RiderHelpPriority>(
-                      key: const Key('help-priority-field'),
-                      isExpanded: true,
-                      initialValue: priority,
-                      decoration: InputDecoration(
-                        labelText: isArabic ? 'الأولوية' : 'Priority',
-                        filled: true,
-                        fillColor: palette.bg,
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(14),
-                        ),
-                      ),
-                      items: RiderHelpPriority.values
-                          .map(
-                            (p) => DropdownMenuItem(
-                              value: p,
-                              child:
-                                  Text(_priorityLabel(p, isArabic: isArabic)),
-                            ),
-                          )
-                          .toList(),
-                      onChanged: submitting
-                          ? null
-                          : (v) {
-                              if (v != null) setSheetState(() => priority = v);
-                            },
-                    ),
-                    const SizedBox(height: 12),
-                    TextField(
-                      key: const Key('help-subject-field'),
-                      controller: subjectCtrl,
-                      enabled: !submitting,
-                      decoration: InputDecoration(
-                        labelText: isArabic ? 'الموضوع' : 'Subject',
-                        filled: true,
-                        fillColor: palette.bg,
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(14),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    TextField(
-                      key: const Key('help-message-field'),
-                      controller: messageCtrl,
-                      enabled: !submitting,
-                      maxLines: 3,
-                      decoration: InputDecoration(
-                        labelText: isArabic ? 'كيف يمكننا مساعدتك؟' : 'Message',
-                        filled: true,
-                        fillColor: palette.bg,
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(14),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    TextField(
-                      key: const Key('help-trip-id-field'),
-                      controller: tripIdCtrl,
-                      readOnly: initialTripId != null,
-                      enabled: !submitting,
-                      decoration: InputDecoration(
-                        labelText: isArabic
-                            ? 'رقم الرحلة (اختياري)'
-                            : 'Trip ID (optional)',
-                        filled: true,
-                        fillColor: palette.bg,
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(14),
-                        ),
-                      ),
-                    ),
-                    if (localError != null) ...[
-                      const SizedBox(height: 10),
+                      const SizedBox(height: 16),
                       Text(
-                        localError!,
-                        key: const Key('help-form-error'),
+                        isArabic ? 'تواصل مع الدعم' : 'Contact support',
                         style: TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w600,
-                          color: palette.coral,
+                          fontSize: 20,
+                          fontWeight: FontWeight.w800,
+                          color: palette.ink,
                         ),
                       ),
-                    ],
-                    const SizedBox(height: 18),
-                    FilledButton(
-                      key: const Key('help-submit-button'),
-                      onPressed: submitting ? null : submit,
-                      style: FilledButton.styleFrom(
-                        minimumSize: const Size(double.infinity, 52),
-                        backgroundColor: const Color(0xFF625BF6),
-                        foregroundColor: Colors.white,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(16),
+                      const SizedBox(height: 14),
+                      DropdownButtonFormField<RiderHelpCategory>(
+                        key: const Key('help-category-field'),
+                        isExpanded: true,
+                        initialValue: category,
+                        decoration: InputDecoration(
+                          labelText: isArabic ? 'التصنيف' : 'Category',
+                          filled: true,
+                          fillColor: palette.bg,
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(14),
+                          ),
                         ),
-                      ),
-                      child: submitting
-                          ? const SizedBox(
-                              width: 20,
-                              height: 20,
-                              child: CircularProgressIndicator(
-                                strokeWidth: 2,
-                                color: Colors.white,
+                        items: RiderHelpCategory.values
+                            .map(
+                              (c) => DropdownMenuItem(
+                                value: c,
+                                child:
+                                    Text(_categoryLabel(c, isArabic: isArabic)),
                               ),
                             )
-                          : Text(
-                              isArabic ? 'إرسال الطلب' : 'Submit request',
-                              style: const TextStyle(
-                                fontSize: 15.5,
-                                fontWeight: FontWeight.w700,
+                            .toList(),
+                        onChanged: submitting
+                            ? null
+                            : (v) {
+                                if (v != null) {
+                                  setSheetState(() => category = v);
+                                }
+                              },
+                      ),
+                      const SizedBox(height: 12),
+                      DropdownButtonFormField<RiderHelpPriority>(
+                        key: const Key('help-priority-field'),
+                        isExpanded: true,
+                        initialValue: priority,
+                        decoration: InputDecoration(
+                          labelText: isArabic ? 'الأولوية' : 'Priority',
+                          filled: true,
+                          fillColor: palette.bg,
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                        ),
+                        items: RiderHelpPriority.values
+                            .map(
+                              (p) => DropdownMenuItem(
+                                value: p,
+                                child:
+                                    Text(_priorityLabel(p, isArabic: isArabic)),
                               ),
-                            ),
-                    ),
-                  ],
+                            )
+                            .toList(),
+                        onChanged: submitting
+                            ? null
+                            : (v) {
+                                if (v != null) {
+                                  setSheetState(() => priority = v);
+                                }
+                              },
+                      ),
+                      const SizedBox(height: 12),
+                      TextField(
+                        key: const Key('help-subject-field'),
+                        controller: subjectCtrl,
+                        enabled: !submitting,
+                        decoration: InputDecoration(
+                          labelText: isArabic ? 'الموضوع' : 'Subject',
+                          filled: true,
+                          fillColor: palette.bg,
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      TextField(
+                        key: const Key('help-message-field'),
+                        controller: messageCtrl,
+                        enabled: !submitting,
+                        maxLines: 3,
+                        decoration: InputDecoration(
+                          labelText:
+                              isArabic ? 'كيف يمكننا مساعدتك؟' : 'Message',
+                          filled: true,
+                          fillColor: palette.bg,
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      TextField(
+                        key: const Key('help-trip-id-field'),
+                        controller: tripIdCtrl,
+                        readOnly: initialTripId != null,
+                        enabled: !submitting,
+                        decoration: InputDecoration(
+                          labelText: isArabic
+                              ? 'رقم الرحلة (اختياري)'
+                              : 'Trip ID (optional)',
+                          filled: true,
+                          fillColor: palette.bg,
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                        ),
+                      ),
+                      if (localError != null) ...[
+                        const SizedBox(height: 10),
+                        Text(
+                          localError!,
+                          key: const Key('help-form-error'),
+                          style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                            color: palette.coral,
+                          ),
+                        ),
+                      ],
+                      const SizedBox(height: 18),
+                      FilledButton(
+                        key: const Key('help-submit-button'),
+                        onPressed: submitting ? null : submit,
+                        style: FilledButton.styleFrom(
+                          minimumSize: const Size(double.infinity, 52),
+                          backgroundColor: const Color(0xFF625BF6),
+                          foregroundColor: Colors.white,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(16),
+                          ),
+                        ),
+                        child: submitting
+                            ? const SizedBox(
+                                width: 20,
+                                height: 20,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  color: Colors.white,
+                                ),
+                              )
+                            : Text(
+                                isArabic ? 'إرسال الطلب' : 'Submit request',
+                                style: const TextStyle(
+                                  fontSize: 15.5,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                      ),
+                    ],
+                  ),
                 ),
-              ),
-            );
-          },
+              );
+            },
+          );
+        },
+      );
+    } finally {
+      final route = sheetRoute;
+      if (route != null) {
+        unawaited(
+          route.completed.whenComplete(() {
+            subjectCtrl.dispose();
+            messageCtrl.dispose();
+            tripIdCtrl.dispose();
+          }),
         );
-      },
-    );
-    await sheetRoute?.completed;
-    subjectCtrl.dispose();
-    messageCtrl.dispose();
-    tripIdCtrl.dispose();
+      } else {
+        subjectCtrl.dispose();
+        messageCtrl.dispose();
+        tripIdCtrl.dispose();
+      }
+    }
   }
 
   Future<void> _openSupportRequestsSheet() async {
     final palette = HeritageHomePalette.of(context);
     final isArabic = Localizations.maybeLocaleOf(context)?.languageCode == 'ar';
+    final controller = ref.read(riderWorkspaceProvider);
 
     await showModalBottomSheet<void>(
       context: context,
@@ -503,10 +524,10 @@ class _HeritageHelpSupportScreenState
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
-      builder: (sheetContext) => Consumer(
-        builder: (sheetContext, sheetRef, _) {
-          final state = sheetRef.watch(riderWorkspaceProvider);
-          final controller = sheetRef.read(riderWorkspaceProvider);
+      builder: (sheetContext) => ListenableBuilder(
+        listenable: controller,
+        builder: (sheetContext, _) {
+          final state = controller;
           return SafeArea(
             child: ConstrainedBox(
               constraints: BoxConstraints(

@@ -5,31 +5,34 @@ import 'package:ridex/features/history/data/driver_cash_records.dart';
 import 'package:ridex/features/history/data/driver_trip_history_contract.dart';
 import 'package:ridex/features/history/presentation/providers/driver_trip_history_provider.dart';
 
-final driverCashClockProvider = Provider<DateTime Function()>((ref) => DateTime.now);
+final driverCashClockProvider =
+    Provider<DateTime Function()>((ref) => DateTime.now);
 
-final driverCashRecordsProvider = Provider.autoDispose<DriverCashRecordsReader?>((ref) {
+final driverCashRecordsProvider =
+    Provider.autoDispose<DriverCashRecordsReader?>((ref) {
   final source = ref.watch(driverTripHistoryRepositoryProvider);
   if (source case final DriverCashRecordsReader reader) return reader;
   return null;
 });
 
-final driverCashReceiptProvider =
-    FutureProvider.autoDispose.family<DriverCashReceipt?, String>((ref, id) async {
+final driverCashReceiptProvider = FutureProvider.autoDispose
+    .family<DriverCashReceipt?, String>((ref, id) async {
   final session = ref.watch(sessionControllerProvider);
   final source = ref.watch(driverCashRecordsProvider);
   if (source == null || !isCanonicalTripId(id)) return null;
   var current = true;
   ref.onDispose(() => current = false);
   final receipt = await source.readCashReceipt(id);
-  if (!current || !identical(session, ref.read(sessionControllerProvider)) ||
+  if (!current ||
+      !identical(session, ref.read(sessionControllerProvider)) ||
       receipt?.tripId != id) {
     return null;
   }
   return receipt;
 });
 
-final driverCashEarningsProvider =
-    FutureProvider.autoDispose.family<DriverCashEarnings?, DriverEarningsPeriod>(
+final driverCashEarningsProvider = FutureProvider.autoDispose
+    .family<DriverCashEarnings?, DriverEarningsPeriod>(
   (ref, period) async {
     final session = ref.watch(sessionControllerProvider);
     final source = ref.watch(driverCashRecordsProvider);
@@ -37,32 +40,43 @@ final driverCashEarningsProvider =
     if (source == null || driver == null) return null;
     var alive = true;
     ref.onDispose(() => alive = false);
-    bool current() => alive && identical(session, ref.read(sessionControllerProvider));
-    final window = DriverEarningsWindow(period, ref.watch(driverCashClockProvider)());
+    bool current() =>
+        alive && identical(session, ref.read(sessionControllerProvider));
+    final window =
+        DriverEarningsWindow(period, ref.watch(driverCashClockProvider)());
+    final upperBound = window.asOf.add(driverCashClockSkewTolerance);
     final trips = <DriverCompletedCashTrip>[];
     final receipts = <String, DriverCashReceipt>{};
     String? cursor;
     while (current()) {
-      final page = await source.readCompletedCashPage(window, afterTripId: cursor);
+      final page =
+          await source.readCompletedCashPage(window, afterTripId: cursor);
       if (!current()) return null;
       if (page.length > driverCashPageSize) {
-        throw const DriverTripHistoryException(DriverTripHistoryFailure.invalidResponse);
+        throw const DriverTripHistoryException(
+            DriverTripHistoryFailure.invalidResponse);
       }
+      final inWindowTrips = <DriverCompletedCashTrip>[];
       for (final record in page) {
         final trip = record.trip;
         if (trip.driverId != driver ||
             trip.status != DriverTripLifecycleStatus.completed ||
-            record.completedAt.isBefore(window.start) ||
-            record.completedAt.isAfter(window.asOf) ||
             (cursor != null && trip.tripId.compareTo(cursor) <= 0)) {
-          throw const DriverTripHistoryException(DriverTripHistoryFailure.invalidResponse);
+          throw const DriverTripHistoryException(
+              DriverTripHistoryFailure.invalidResponse);
         }
         cursor = trip.tripId;
+        if (record.completedAt.isBefore(window.start) ||
+            record.completedAt.isAfter(upperBound)) {
+          continue;
+        }
+        inWindowTrips.add(record);
       }
-      trips.addAll(page);
-      for (var start = 0; start < page.length; start += 4) {
+      trips.addAll(inWindowTrips);
+      for (var start = 0; start < inWindowTrips.length; start += 4) {
         if (!current()) return null;
-        final batch = await Future.wait(page.skip(start).take(4).map((record) async {
+        final batch = await Future.wait(
+            inWindowTrips.skip(start).take(4).map((record) async {
           try {
             final receipt = await source.readCashReceipt(record.trip.tripId);
             return receipt?.tripId == record.trip.tripId ? receipt : null;
@@ -86,8 +100,8 @@ final driverCashEarningsProvider =
   },
 );
 
-final driverFinanceTripProvider =
-    FutureProvider.autoDispose.family<DriverTripHistoryTrip?, String>((ref, id) async {
+final driverFinanceTripProvider = FutureProvider.autoDispose
+    .family<DriverTripHistoryTrip?, String>((ref, id) async {
   if (!isCanonicalTripId(id)) return null;
   final session = ref.watch(sessionControllerProvider);
   final source = ref.watch(driverTripHistoryRepositoryProvider);

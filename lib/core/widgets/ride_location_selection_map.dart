@@ -22,6 +22,9 @@ class RideLocationSelectionMap extends ConsumerWidget {
     this.selectOnCameraIdle = false,
     this.onCameraDragStart,
     this.onCameraDragEnd,
+    this.routeColor,
+    this.interactive = true,
+    this.mapPadding = EdgeInsets.zero,
   });
 
   final LocationEndpoint activeEndpoint;
@@ -37,6 +40,9 @@ class RideLocationSelectionMap extends ConsumerWidget {
   final bool selectOnCameraIdle;
   final VoidCallback? onCameraDragStart;
   final VoidCallback? onCameraDragEnd;
+  final Color? routeColor;
+  final bool interactive;
+  final EdgeInsets mapPadding;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -59,6 +65,9 @@ class RideLocationSelectionMap extends ConsumerWidget {
                 selectOnCameraIdle: selectOnCameraIdle,
                 onCameraDragStart: onCameraDragStart,
                 onCameraDragEnd: onCameraDragEnd,
+                routeColor: routeColor,
+                interactive: interactive,
+                mapPadding: mapPadding,
               )
             : Stack(
                 fit: StackFit.expand,

@@ -31,14 +31,19 @@ final class SupabaseDriverTripHistoryRepository
   final SessionState Function() readSession;
   final bool Function() isCurrent;
   final Session? _sdkSession;
+  DateTime? _profileVerifiedAt;
+  String? _profileVerifiedDriverId;
+  static const _profileVerifyTtl = Duration(seconds: 30);
 
   bool get _authorized {
     final session = readSession();
+    final sdkSession = client.auth.currentSession;
     return _sdkSession != null &&
-        !_sdkSession.isExpired &&
+        sdkSession != null &&
+        !sdkSession.isExpired &&
         isCanonicalTripId(driverId) &&
-        _sdkSession.user.id == driverId &&
-        identical(client.auth.currentSession, _sdkSession) &&
+        _sdkSession.user.id.toLowerCase() == driverId.toLowerCase() &&
+        sdkSession.user.id.toLowerCase() == driverId.toLowerCase() &&
         isCurrent() &&
         session.status == SessionStatus.authenticated &&
         session.role == RideRole.driver &&
@@ -70,8 +75,19 @@ final class SupabaseDriverTripHistoryRepository
     }
   }
 
-  Future<void> _verifyProfile() async {
-    if (!_authorized) _fail(DriverTripHistoryFailure.staleSession);
+  Future<void> _verifyProfile({bool force = false}) async {
+    if (!_authorized) {
+      _profileVerifiedAt = null;
+      _profileVerifiedDriverId = null;
+      _fail(DriverTripHistoryFailure.staleSession);
+    }
+    final now = DateTime.now();
+    if (!force &&
+        _profileVerifiedDriverId == driverId &&
+        _profileVerifiedAt != null &&
+        now.difference(_profileVerifiedAt!) < _profileVerifyTtl) {
+      return;
+    }
     final user = await _read(() => client
         .from('users')
         .select('id,role,is_blocked')
@@ -89,8 +105,12 @@ final class SupabaseDriverTripHistoryRepository
         profile == null ||
         profile['user_id'] != driverId ||
         profile['approval_status'] != 'approved') {
+      _profileVerifiedAt = null;
+      _profileVerifiedDriverId = null;
       _fail(DriverTripHistoryFailure.unauthorized);
     }
+    _profileVerifiedDriverId = driverId;
+    _profileVerifiedAt = DateTime.now();
   }
 
   @override
@@ -308,6 +328,7 @@ final class SupabaseDriverTripHistoryRepository
       _fail(DriverTripHistoryFailure.invalidResponse);
     }
     await _verifyProfile();
+    final upperBound = window.asOf.add(driverCashClockSkewTolerance);
     final rows = await _read(() async {
       var query = client
           .from('trips')
@@ -316,7 +337,7 @@ final class SupabaseDriverTripHistoryRepository
           .eq('status', 'completed')
           .eq('payment_method', 'cash')
           .gte('completed_at', window.start.toIso8601String())
-          .lte('completed_at', window.asOf.toIso8601String());
+          .lte('completed_at', upperBound.toIso8601String());
       if (afterTripId != null) query = query.gt('id', afterTripId);
       return await query.order('id').limit(driverCashPageSize);
     });
@@ -327,12 +348,13 @@ final class SupabaseDriverTripHistoryRepository
       final completed = _timestamp(row['completed_at']);
       if (trip.status != DriverTripLifecycleStatus.completed ||
           row['payment_method'] != 'cash' ||
-          completed.isBefore(window.start) ||
-          completed.isAfter(window.asOf) ||
           (previous != null && trip.tripId.compareTo(previous) <= 0)) {
         _fail(DriverTripHistoryFailure.invalidResponse);
       }
       previous = trip.tripId;
+      if (completed.isBefore(window.start) || completed.isAfter(upperBound)) {
+        continue;
+      }
       verified.add(DriverCompletedCashTrip(trip, completed));
     }
     return verified;
@@ -402,6 +424,7 @@ final class SupabaseDriverTripHistoryRepository
     final latitude = row['latitude'];
     final longitude = row['longitude'];
     final rawLabel = labelOverride ?? row['label'];
+    String? label;
     if (latitude is! num ||
         longitude is! num ||
         !latitude.toDouble().isFinite ||
@@ -409,17 +432,20 @@ final class SupabaseDriverTripHistoryRepository
         latitude < -90 ||
         latitude > 90 ||
         longitude < -180 ||
-        longitude > 180 ||
-        (rawLabel != null &&
-            (rawLabel is! String ||
-                rawLabel.trim().isEmpty ||
-                rawLabel.trim().length > 200))) {
+        longitude > 180) {
       _fail(DriverTripHistoryFailure.invalidResponse);
+    }
+    if (rawLabel != null) {
+      if (rawLabel is! String || rawLabel.trim().length > 200) {
+        _fail(DriverTripHistoryFailure.invalidResponse);
+      }
+      final trimmed = rawLabel.trim();
+      label = trimmed.isEmpty ? null : trimmed;
     }
     return DriverHistoryLocation(
       latitude: latitude.toDouble(),
       longitude: longitude.toDouble(),
-      label: rawLabel as String?,
+      label: label,
     );
   }
 

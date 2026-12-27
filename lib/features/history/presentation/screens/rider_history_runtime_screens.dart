@@ -551,32 +551,6 @@ class _RiderCanonicalHistoryScreenState
                       ],
                     ),
                   ),
-                  const SizedBox(width: 12),
-                  Semantics(
-                    button: true,
-                    label: isArabic ? 'تحديث الرحلات' : 'Refresh rides',
-                    child: Material(
-                      color: palette.surface,
-                      shape: CircleBorder(
-                        side: BorderSide(color: palette.line),
-                      ),
-                      child: InkWell(
-                        key: const ValueKey('canonical-history-refresh'),
-                        customBorder: const CircleBorder(),
-                        onTap: _loading ? null : () => _load(reset: true),
-                        child: SizedBox(
-                          width: 40,
-                          height: 40,
-                          child: Center(
-                            child: HeritageHistoryIcon.refresh(
-                              size: 18,
-                              color: palette.ink,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
                 ],
               ),
             ),
@@ -621,62 +595,70 @@ class _RiderCanonicalHistoryScreenState
               child: !_loaded
                   ? const Center(child: CircularProgressIndicator())
                   : _failed && _rows.isEmpty
-                      ? Center(
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 24),
-                            child: Column(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Text(
-                                  isArabic
-                                      ? 'تعذر التحقق من سجل الرحلات.'
-                                      : 'Trip history could not be verified.',
-                                  textAlign: TextAlign.center,
-                                  style: TextStyle(
-                                    fontSize: 15,
-                                    fontWeight: FontWeight.w600,
-                                    color: palette.ink,
-                                  ),
-                                ),
-                                const SizedBox(height: 10),
-                                TextButton(
-                                  onPressed: () => _load(reset: true),
-                                  child: Text(
-                                    isArabic ? 'إعادة المحاولة' : 'Retry',
+                      ? _wrapRefreshableEmpty(
+                          Center(
+                            child: Padding(
+                              padding:
+                                  const EdgeInsets.symmetric(horizontal: 24),
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Text(
+                                    isArabic
+                                        ? 'تعذر التحقق من سجل الرحلات.'
+                                        : 'Trip history could not be verified.',
+                                    textAlign: TextAlign.center,
                                     style: TextStyle(
-                                      color: palette.iris,
-                                      fontWeight: FontWeight.w700,
+                                      fontSize: 15,
+                                      fontWeight: FontWeight.w600,
+                                      color: palette.ink,
                                     ),
                                   ),
-                                ),
-                              ],
+                                  const SizedBox(height: 10),
+                                  TextButton(
+                                    onPressed: () => _load(reset: true),
+                                    child: Text(
+                                      isArabic ? 'إعادة المحاولة' : 'Retry',
+                                      style: TextStyle(
+                                        color: palette.iris,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
                             ),
                           ),
                         )
                       : _rows.isEmpty
-                          ? _EmptyActivityCard(
-                              palette: palette,
-                              title: isArabic
-                                  ? 'لا توجد رحلات بعد'
-                                  : 'No rides in this view',
-                              subtitle: isArabic
-                                  ? 'ستظهر رحلاتك المكتملة والملغاة هنا.'
-                                  : 'Completed and cancelled rides will appear here.',
+                          ? _wrapRefreshableEmpty(
+                              _EmptyActivityCard(
+                                palette: palette,
+                                title: isArabic
+                                    ? 'لا توجد رحلات بعد'
+                                    : 'No rides in this view',
+                                subtitle: isArabic
+                                    ? 'ستظهر رحلاتك المكتملة والملغاة هنا.'
+                                    : 'Completed and cancelled rides will appear here.',
+                              ),
                             )
                           : visibleRows.isEmpty && _cursor == null
-                              ? _EmptyActivityCard(
-                                  palette: palette,
-                                  title: isArabic
-                                      ? 'لا توجد رحلات في هذا العرض'
-                                      : 'No rides in this view',
-                                  subtitle: isArabic
-                                      ? 'ستظهر رحلاتك المكتملة والملغاة هنا.'
-                                      : 'Completed and cancelled rides will appear here.',
-                                  actionLabel: isArabic
-                                      ? 'عرض كل الرحلات'
-                                      : 'Show all rides',
-                                  onAction: () => setState(
-                                    () => _filter = _CanonicalHistoryFilter.all,
+                              ? _wrapRefreshableEmpty(
+                                  _EmptyActivityCard(
+                                    palette: palette,
+                                    title: isArabic
+                                        ? 'لا توجد رحلات في هذا العرض'
+                                        : 'No rides in this view',
+                                    subtitle: isArabic
+                                        ? 'ستظهر رحلاتك المكتملة والملغاة هنا.'
+                                        : 'Completed and cancelled rides will appear here.',
+                                    actionLabel: isArabic
+                                        ? 'عرض كل الرحلات'
+                                        : 'Show all rides',
+                                    onAction: () => setState(
+                                      () =>
+                                          _filter = _CanonicalHistoryFilter.all,
+                                    ),
                                   ),
                                 )
                               : _buildHistoryList(
@@ -690,6 +672,21 @@ class _RiderCanonicalHistoryScreenState
                                 ),
             ),
           ],
+        ),
+      ),
+    );
+  }
+
+  Widget _wrapRefreshableEmpty(Widget child) {
+    return RefreshIndicator(
+      onRefresh: () => _load(reset: true),
+      child: LayoutBuilder(
+        builder: (context, constraints) => SingleChildScrollView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          child: ConstrainedBox(
+            constraints: BoxConstraints(minHeight: constraints.maxHeight),
+            child: child,
+          ),
         ),
       ),
     );
@@ -770,9 +767,15 @@ class _RiderCanonicalHistoryScreenState
       );
     }
 
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
-      children: children,
+    return RefreshIndicator(
+      color: palette.iris,
+      backgroundColor: palette.surface,
+      onRefresh: () => _load(reset: true),
+      child: ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+        children: children,
+      ),
     );
   }
 }
@@ -1503,11 +1506,20 @@ class _RiderCanonicalHistoryDetailScreenState
 
                   // .td-map-card
                   HeritageTripDetailsMap(
+                    tripId: trip.tripId,
                     stopsCount: trip.stopLabels.length,
+                    pickupPoint: trip.pickupPoint,
+                    destinationPoint: trip.destinationPoint,
+                    stopPoints: trip.stopPoints,
+                    pickupLabel:
+                        trip.pickupLabel ?? (isArabic ? 'الانطلاق' : 'Pickup'),
+                    destinationLabel: trip.destinationLabel ??
+                        (isArabic ? 'الوجهة' : 'Destination'),
+                    stopLabels: trip.stopLabels,
                     height: 162,
                     semanticLabel: isArabic
                         ? 'خريطة مسار الرحلة'
-                        : 'Stylized trip route map',
+                        : 'Trip route overview map',
                   ),
                   const SizedBox(height: 18),
 
@@ -1795,35 +1807,6 @@ class _RiderCanonicalHistoryDetailScreenState
                             ),
                           ),
                         ],
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  Center(
-                    child: TextButton(
-                      key: const ValueKey('td-help-link'),
-                       onPressed: () => context.push(
-                         Uri(
-                           path: '/rider/profile-help',
-                           queryParameters: {'tripId': widget.tripId},
-                         ).toString(),
-                       ),
-                      style: TextButton.styleFrom(
-                        foregroundColor: palette.iris,
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 6,
-                        ),
-                      ),
-                      child: Text(
-                        isArabic
-                            ? 'المساعدة بخصوص هذه الرحلة'
-                            : 'Get help with this trip',
-                        style: TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w600,
-                          color: palette.iris,
-                        ),
                       ),
                     ),
                   ),
@@ -2292,9 +2275,8 @@ class _CompletedCashEvidence extends ConsumerWidget {
             isArabic: isArabic,
           );
           final statusLine = switch (detail.payment.status) {
-            CashPaymentStatus.paid => isArabic
-                ? 'حالة الدفع النقدي: مدفوع'
-                : 'Canonical Cash status: paid',
+            CashPaymentStatus.paid =>
+              isArabic ? 'الدفع نقداً · تم الدفع' : 'Cash payment · Paid',
             CashPaymentStatus.cashSelected => isArabic
                 ? 'تم اختيار الدفع النقدي (غير مدفوع بعد)'
                 : 'Cash selected (unpaid)',

@@ -1,5 +1,6 @@
 import 'package:ridex/core/models/driver_trip_completion.dart';
 import 'package:ridex/core/models/fare_quote.dart';
+import 'package:ridex/core/models/location_point.dart';
 import 'package:ridex/core/models/payment_method.dart';
 
 /// Canonical Rider trip history record returned by `user_trip_history_v1` and
@@ -25,8 +26,12 @@ final class RiderHistorySummary {
     this.completedAt,
     this.vehicleTypeCode,
     List<String> stopLabels = const [],
+    this.pickupPoint,
+    this.destinationPoint,
+    List<LocationPoint> stopPoints = const [],
     this.fareBreakdown,
-  }) : stopLabels = List.unmodifiable(stopLabels) {
+  })  : stopLabels = List.unmodifiable(stopLabels),
+        stopPoints = List.unmodifiable(stopPoints) {
     if (!isCanonicalTripId(tripId) ||
         version < 1 ||
         (paymentId != null && !isCanonicalTripId(paymentId!)) ||
@@ -59,6 +64,9 @@ final class RiderHistorySummary {
   final DateTime? completedAt;
   final String? vehicleTypeCode;
   final List<String> stopLabels;
+  final LocationPoint? pickupPoint;
+  final LocationPoint? destinationPoint;
+  final List<LocationPoint> stopPoints;
   final FareBreakdown? fareBreakdown;
 }
 

@@ -35,6 +35,9 @@ typedef LocationSelectionMapBuilder = Widget Function(
   bool selectOnCameraIdle,
   VoidCallback? onCameraDragStart,
   VoidCallback? onCameraDragEnd,
+  Color? routeColor,
+  bool interactive,
+  EdgeInsets mapPadding,
 });
 
 final locationServiceProvider = Provider<LocationService>((ref) {
@@ -95,6 +98,9 @@ final locationSelectionMapBuilderProvider =
     selectOnCameraIdle = false,
     onCameraDragStart,
     onCameraDragEnd,
+    routeColor,
+    interactive = true,
+    mapPadding = EdgeInsets.zero,
   }) {
     return GoogleLocationSelectionMap(
       activeEndpoint: activeEndpoint,
@@ -107,6 +113,9 @@ final locationSelectionMapBuilderProvider =
       selectOnCameraIdle: selectOnCameraIdle,
       onCameraDragStart: onCameraDragStart,
       onCameraDragEnd: onCameraDragEnd,
+      routeColor: routeColor,
+      interactive: interactive,
+      mapPadding: mapPadding,
     );
   };
 });

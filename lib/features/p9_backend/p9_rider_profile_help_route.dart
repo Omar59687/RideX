@@ -24,7 +24,8 @@ final class P9RiderProfileHelpRoute extends ConsumerWidget {
       return const Scaffold(
         body: SafeArea(
           child: Center(
-            child: Text('Help & support is unavailable without an active Rider session.'),
+            child: Text(
+                'Help & support is unavailable without an active Rider session.'),
           ),
         ),
       );
@@ -35,8 +36,8 @@ final class P9RiderProfileHelpRoute extends ConsumerWidget {
       // caches and pending state after logout or account replacement.
       key: ObjectKey(session),
       overrides: [
-        riderWorkspaceSessionProvider.overrideWith((ref) => user.id),
-        riderProfileHelpRepositoryProvider.overrideWith((ref) => repository),
+        riderWorkspaceSessionProvider.overrideWithValue(user.id),
+        riderProfileHelpRepositoryProvider.overrideWithValue(repository),
       ],
       child: HeritageHelpSupportScreen(initialTripId: initialTripId),
     );

@@ -1,8 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:ridex/app/theme/app_text_styles.dart';
 import 'package:ridex/core/models/driver_trip_completion.dart';
+import 'package:ridex/core/services/supabase/supabase_client_provider.dart';
 import 'package:ridex/core/widgets/ride_x_brand.dart';
 import 'package:ridex/features/history/data/driver_trip_history_contract.dart';
 import 'package:ridex/features/rider_home/presentation/widgets/heritage_home_tokens.dart';
@@ -13,14 +16,45 @@ import 'driver_finance_widgets.dart';
 
 /// A route ID locates reads. The existing gated Cash controller exclusively
 /// owns preparation, journal staging and dispatch.
-class DriverHeritageCashScreen extends ConsumerWidget {
+class DriverHeritageCashScreen extends ConsumerStatefulWidget {
   const DriverHeritageCashScreen(
       {required this.tripId, this.controller, super.key});
   final String tripId;
   final DriverCashCompletionController? controller;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<DriverHeritageCashScreen> createState() =>
+      _DriverHeritageCashScreenState();
+}
+
+class _DriverHeritageCashScreenState
+    extends ConsumerState<DriverHeritageCashScreen> {
+  final Set<String> _awaitingCashSignaledTripIds = <String>{};
+
+  void _signalAwaitingCashIfNeeded() {
+    final tripId = widget.tripId;
+    if (_awaitingCashSignaledTripIds.contains(tripId)) return;
+    final supabaseClient = ref.read(supabaseClientProvider);
+    if (supabaseClient == null) return;
+    _awaitingCashSignaledTripIds.add(tripId);
+    unawaited(() async {
+      try {
+        await supabaseClient.rpc(
+          'driver_mark_awaiting_cash',
+          params: {'target_trip_id': tripId},
+        );
+      } on Object {
+        // Allow retry on the next rebuild after a transient failure; never
+        // disrupt cash collection UI or offline flows.
+        _awaitingCashSignaledTripIds.remove(tripId);
+      }
+    }());
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final tripId = widget.tripId;
+    final controller = widget.controller;
     final tripRead = ref.watch(driverFinanceTripProvider(tripId));
     final trip = tripRead.isLoading ? null : tripRead.valueOrNull;
     final completed = trip?.status == DriverTripLifecycleStatus.completed;
@@ -30,6 +64,12 @@ class DriverHeritageCashScreen extends ConsumerWidget {
     final due = trip?.status == DriverTripLifecycleStatus.inProgress
         ? trip?.cashFareFils
         : null;
+    if (!completed && trip?.status == DriverTripLifecycleStatus.inProgress) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        _signalAwaitingCashIfNeeded();
+      });
+    }
     final state = controller?.state;
     final palette = HeritageHomePalette.of(context);
     final isDark = Theme.of(context).brightness == Brightness.dark;
@@ -320,7 +360,7 @@ class DriverHeritageCashScreen extends ConsumerWidget {
                       if (completed) ...[
                         if (needsRecovery) ...[
                           ListenableBuilder(
-                            listenable: controller!.recovery,
+                            listenable: controller.recovery,
                             builder: (context, _) => _AsyncCashButton(
                               label: driverText(
                                 context,
@@ -332,7 +372,7 @@ class DriverHeritageCashScreen extends ConsumerWidget {
                               disabled:
                                   state == DriverCashCompletionState.processing,
                               onPressed: () async {
-                                await controller!.recovery.reconcile();
+                                await controller.recovery.reconcile();
                                 if (context.mounted) recheck();
                               },
                             ),
@@ -401,12 +441,12 @@ class DriverHeritageCashScreen extends ConsumerWidget {
                               'تحقق من إمكانية الإنهاء',
                             ),
                             palette: palette,
-                            onPressed: controller!.prepare,
+                            onPressed: controller.prepare,
                           ),
                         if (needsRecovery) ...[
                           const SizedBox(height: 10),
                           ListenableBuilder(
-                            listenable: controller!.recovery,
+                            listenable: controller.recovery,
                             builder: (context, _) => _AsyncCashButton(
                               label: driverText(
                                 context,
@@ -418,7 +458,7 @@ class DriverHeritageCashScreen extends ConsumerWidget {
                               disabled:
                                   state == DriverCashCompletionState.processing,
                               onPressed: () async {
-                                await controller!.recovery.reconcile();
+                                await controller.recovery.reconcile();
                                 if (context.mounted) recheck();
                               },
                             ),

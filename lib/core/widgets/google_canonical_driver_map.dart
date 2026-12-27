@@ -17,7 +17,7 @@ class GoogleCanonicalDriverMap extends StatefulWidget {
   const GoogleCanonicalDriverMap({
     super.key,
     required this.location,
-    this.maximumAge = const Duration(seconds: 45),
+    this.maximumAge = const Duration(seconds: 60),
     this.clock = DateTime.now,
     this.pickupPoint,
     this.destinationPoint,
@@ -113,10 +113,12 @@ class _GoogleCanonicalDriverMapState extends State<GoogleCanonicalDriverMap> {
     super.dispose();
   }
 
+  static const Duration _maxFutureClockSkew = Duration(seconds: 10);
+
   bool get _fresh {
     final age =
         widget.clock().toUtc().difference(widget.location.recordedAt.toUtc());
-    return !age.isNegative && age <= widget.maximumAge;
+    return age >= -_maxFutureClockSkew && age <= widget.maximumAge;
   }
 
   void _scheduleExpiry() {

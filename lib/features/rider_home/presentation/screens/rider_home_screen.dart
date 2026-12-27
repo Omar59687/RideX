@@ -18,11 +18,14 @@ import 'package:go_router/go_router.dart';
 import 'package:ridex/app/l10n/l10n_extensions.dart';
 import 'package:ridex/core/mocks/mock_data.dart';
 import 'package:ridex/core/models/booking_draft.dart';
+import 'package:ridex/core/models/location_point.dart';
 import 'package:ridex/core/providers/location_providers.dart';
 import 'package:ridex/core/providers/place_providers.dart';
 import 'package:ridex/core/providers/session_providers.dart';
 import 'package:ridex/core/widgets/ride_current_location_map.dart';
 import 'package:ridex/core/widgets/ride_x_bottom_navigation.dart';
+import 'package:ridex/features/history/data/rider_history_summary_repository.dart';
+import 'package:ridex/features/history/presentation/providers/rider_history_summary_provider.dart';
 import 'package:ridex/features/p9_backend/p9_integration_providers.dart';
 import 'package:ridex/features/p9_engagement/engagement_notification_controller.dart';
 import 'package:ridex/features/rider_home/data/saved_places_repository.dart';
@@ -409,9 +412,16 @@ class _RiderHomeScreenState extends ConsumerState<RiderHomeScreen>
       userHome?.location ?? (useDemoPlaces ? MockData.locations[0] : null),
       userWork?.location ?? (useDemoPlaces ? MockData.locations[1] : null),
     ];
+    final extraSavedPlaces = savedPlacesState.places
+        .where((p) => !p.isHome && !p.isWork)
+        .toList(growable: false);
     final recentPlaces = useDemoPlaces
         ? MockData.locations.skip(1).take(2).toList()
         : ref.watch(riderRecentDestinationsProvider);
+    final latestTripAsync = ref.watch(latestRiderHistorySummaryProvider);
+    final latestTrip = latestTripAsync.isLoading || latestTripAsync.hasError
+        ? null
+        : latestTripAsync.valueOrNull;
 
     final homeScaffold = Scaffold(
       backgroundColor: palette.bg,
@@ -621,6 +631,10 @@ class _RiderHomeScreenState extends ConsumerState<RiderHomeScreen>
                       children: [
                         SavedRecentPlaces(
                           savedPlaces: savedPlaces,
+                          extraSavedPlaces: extraSavedPlaces,
+                          showAddShortcuts: !useDemoPlaces,
+                          onAddSavedPlace: () =>
+                              context.push('/rider/saved-places'),
                           locations: recentPlaces,
                           onPlaceTap: _openDestination,
                           onViewAll: () {
@@ -676,7 +690,7 @@ class _RiderHomeScreenState extends ConsumerState<RiderHomeScreen>
                           key: const ValueKey('rider-home-map-card'),
                           onTap: _openExpandedMap,
                           child: Container(
-                            height: 158,
+                            height: 192,
                             decoration: BoxDecoration(
                               color: palette.mapBg,
                               borderRadius: BorderRadius.circular(18),
@@ -772,6 +786,22 @@ class _RiderHomeScreenState extends ConsumerState<RiderHomeScreen>
                               ],
                             ),
                           ),
+                        ),
+                        if (latestTrip != null) ...[
+                          const SizedBox(height: 18),
+                          _LastTripCard(
+                            trip: latestTrip,
+                            palette: palette,
+                            isArabic: isArabic,
+                            onTap: () =>
+                                context.push('/history/${latestTrip.tripId}'),
+                          ),
+                        ],
+                        const SizedBox(height: 18),
+                        _QuickDestinationsSection(
+                          palette: palette,
+                          isArabic: isArabic,
+                          onSelect: _openDestination,
                         ),
                       ],
                     ),
@@ -1136,6 +1166,411 @@ class _MapOverlayControlButton extends StatelessWidget {
               width: 44,
               height: 44,
               child: Icon(icon, size: 20, color: color),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _LastTripCard extends StatelessWidget {
+  const _LastTripCard({
+    required this.trip,
+    required this.palette,
+    required this.isArabic,
+    required this.onTap,
+  });
+
+  final RiderHistorySummary trip;
+  final HeritageHomePalette palette;
+  final bool isArabic;
+  final VoidCallback onTap;
+
+  String _statusLabel(DriverTripLifecycleStatus status) => switch (status) {
+        DriverTripLifecycleStatus.completed =>
+          isArabic ? 'مكتملة' : 'Completed',
+        DriverTripLifecycleStatus.cancelledByRider ||
+        DriverTripLifecycleStatus.cancelledByDriver ||
+        DriverTripLifecycleStatus.cancelledByAdmin =>
+          isArabic ? 'ملغاة' : 'Cancelled',
+        DriverTripLifecycleStatus.failed => isArabic ? 'فشلت' : 'Failed',
+        DriverTripLifecycleStatus.inProgress =>
+          isArabic ? 'جارية' : 'In progress',
+        DriverTripLifecycleStatus.accepted ||
+        DriverTripLifecycleStatus.driverArriving ||
+        DriverTripLifecycleStatus.driverArrived =>
+          isArabic ? 'نشطة' : 'Active',
+      };
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final destination = trip.destinationLabel?.trim();
+    final pickup = trip.pickupLabel?.trim();
+    final fareFils = trip.fareFils;
+    final fareLabel = fareFils != null && trip.currency == 'JOD'
+        ? '${(fareFils / 1000).toStringAsFixed(2)} ${isArabic ? 'د.أ' : 'JOD'}'
+        : null;
+    final isCancelled =
+        trip.status == DriverTripLifecycleStatus.cancelledByRider ||
+            trip.status == DriverTripLifecycleStatus.cancelledByDriver ||
+            trip.status == DriverTripLifecycleStatus.cancelledByAdmin ||
+            trip.status == DriverTripLifecycleStatus.failed;
+    final badgeBg =
+        isCancelled ? palette.coral.withValues(alpha: 0.14) : palette.soft;
+    final badgeInk = isCancelled ? palette.coral : palette.iris;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          isArabic ? 'آخر رحلة' : 'Last trip',
+          style: theme.textTheme.titleMedium?.copyWith(
+            fontSize: 16.5,
+            fontWeight: FontWeight.w800,
+            height: 1.25,
+            letterSpacing: isArabic ? 0 : -0.5,
+            color: palette.ink,
+          ),
+        ),
+        const SizedBox(height: 8),
+        Material(
+          key: const ValueKey('rider-home-last-trip-card'),
+          color: palette.surface,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(18),
+            side: BorderSide(color: palette.line),
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: onTap,
+            child: Padding(
+              padding: const EdgeInsets.all(14),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Container(
+                    width: 40,
+                    height: 40,
+                    decoration: BoxDecoration(
+                      color: palette.soft,
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Icon(
+                      Icons.history_rounded,
+                      size: 20,
+                      color: palette.iris,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          destination != null && destination.isNotEmpty
+                              ? destination
+                              : (isArabic ? 'رحلة RideX' : 'RideX Trip'),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.titleSmall?.copyWith(
+                            fontSize: 14.5,
+                            fontWeight: FontWeight.w700,
+                            color: palette.ink,
+                          ),
+                        ),
+                        if (pickup != null && pickup.isNotEmpty) ...[
+                          const SizedBox(height: 2),
+                          Text(
+                            pickup,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              fontSize: 12.5,
+                              color: palette.secondary,
+                            ),
+                          ),
+                        ],
+                        const SizedBox(height: 8),
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 6,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 9,
+                                vertical: 3,
+                              ),
+                              decoration: BoxDecoration(
+                                color: badgeBg,
+                                borderRadius: BorderRadius.circular(999),
+                              ),
+                              child: Text(
+                                _statusLabel(trip.status),
+                                style: theme.textTheme.labelSmall?.copyWith(
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: badgeInk,
+                                ),
+                              ),
+                            ),
+                            if (fareLabel != null)
+                              Text(
+                                fareLabel,
+                                style: theme.textTheme.labelMedium?.copyWith(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w800,
+                                  color: palette.ink,
+                                ),
+                              ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  Icon(
+                    Icons.chevron_right_rounded,
+                    size: 18,
+                    color: palette.secondary.withValues(alpha: 0.72),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _QuickDestinationSpec {
+  const _QuickDestinationSpec({
+    required this.keyName,
+    required this.icon,
+    required this.labelEn,
+    required this.labelAr,
+    required this.addressEn,
+    required this.addressAr,
+    required this.latitude,
+    required this.longitude,
+  });
+
+  final String keyName;
+  final IconData icon;
+  final String labelEn;
+  final String labelAr;
+  final String addressEn;
+  final String addressAr;
+  final double latitude;
+  final double longitude;
+
+  RideLocation toLocation({required bool isArabic}) => RideLocation(
+        point: LocationPoint(latitude: latitude, longitude: longitude),
+        label: isArabic ? labelAr : labelEn,
+        address: isArabic ? addressAr : addressEn,
+        source: LocationSelectionSource.map,
+      );
+}
+
+const List<_QuickDestinationSpec> _ammanQuickDestinations = [
+  _QuickDestinationSpec(
+    keyName: 'abdali-boulevard',
+    icon: Icons.location_city_rounded,
+    labelEn: 'Abdali Boulevard',
+    labelAr: 'بوليفارد العبدلي',
+    addressEn: 'Al Abdali, Amman',
+    addressAr: 'العبدلي، عمّان',
+    latitude: 31.9632,
+    longitude: 35.9082,
+  ),
+  _QuickDestinationSpec(
+    keyName: 'taj-mall',
+    icon: Icons.shopping_bag_outlined,
+    labelEn: 'Taj Mall',
+    labelAr: 'تاج مول',
+    addressEn: 'Abdoun, Amman',
+    addressAr: 'عبدون، عمّان',
+    latitude: 31.9410,
+    longitude: 35.8878,
+  ),
+  _QuickDestinationSpec(
+    keyName: 'university-of-jordan',
+    icon: Icons.school_outlined,
+    labelEn: 'University of Jordan',
+    labelAr: 'الجامعة الأردنية',
+    addressEn: 'Al Jubeiha, Amman',
+    addressAr: 'الجبيهة، عمّان',
+    latitude: 32.0158,
+    longitude: 35.8726,
+  ),
+  _QuickDestinationSpec(
+    keyName: 'queen-alia-airport',
+    icon: Icons.flight_takeoff_rounded,
+    labelEn: 'Queen Alia Airport',
+    labelAr: 'مطار الملكة علياء الدولي',
+    addressEn: 'Airport Road, Amman',
+    addressAr: 'طريق المطار، عمّان',
+    latitude: 31.7226,
+    longitude: 35.9932,
+  ),
+];
+
+class _QuickDestinationsSection extends StatelessWidget {
+  const _QuickDestinationsSection({
+    required this.palette,
+    required this.isArabic,
+    required this.onSelect,
+  });
+
+  final HeritageHomePalette palette;
+  final bool isArabic;
+  final ValueChanged<RideLocation> onSelect;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Column(
+      key: const ValueKey('rider-home-quick-destinations'),
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          isArabic ? 'وجهات سريعة في عمّان' : 'Quick destinations in Amman',
+          style: theme.textTheme.titleMedium?.copyWith(
+            fontSize: 16.5,
+            fontWeight: FontWeight.w800,
+            height: 1.25,
+            letterSpacing: isArabic ? 0 : -0.5,
+            color: palette.ink,
+          ),
+        ),
+        const SizedBox(height: 10),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(
+              child: _QuickDestinationCard(
+                spec: _ammanQuickDestinations[0],
+                palette: palette,
+                isArabic: isArabic,
+                onTap: () => onSelect(_ammanQuickDestinations[0].toLocation(
+                  isArabic: isArabic,
+                )),
+              ),
+            ),
+            const SizedBox(width: 11),
+            Expanded(
+              child: _QuickDestinationCard(
+                spec: _ammanQuickDestinations[1],
+                palette: palette,
+                isArabic: isArabic,
+                onTap: () => onSelect(_ammanQuickDestinations[1].toLocation(
+                  isArabic: isArabic,
+                )),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 11),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(
+              child: _QuickDestinationCard(
+                spec: _ammanQuickDestinations[2],
+                palette: palette,
+                isArabic: isArabic,
+                onTap: () => onSelect(_ammanQuickDestinations[2].toLocation(
+                  isArabic: isArabic,
+                )),
+              ),
+            ),
+            const SizedBox(width: 11),
+            Expanded(
+              child: _QuickDestinationCard(
+                spec: _ammanQuickDestinations[3],
+                palette: palette,
+                isArabic: isArabic,
+                onTap: () => onSelect(_ammanQuickDestinations[3].toLocation(
+                  isArabic: isArabic,
+                )),
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+class _QuickDestinationCard extends StatelessWidget {
+  const _QuickDestinationCard({
+    required this.spec,
+    required this.palette,
+    required this.isArabic,
+    required this.onTap,
+  });
+
+  final _QuickDestinationSpec spec;
+  final HeritageHomePalette palette;
+  final bool isArabic;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Material(
+      key: ValueKey('rider-home-quick-${spec.keyName}'),
+      color: palette.surface,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: BorderSide(color: palette.line),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 92),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(13, 12, 13, 12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Container(
+                  width: 34,
+                  height: 34,
+                  decoration: BoxDecoration(
+                    color: palette.soft,
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Icon(spec.icon, size: 18, color: palette.iris),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  isArabic ? spec.labelAr : spec.labelEn,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.titleSmall?.copyWith(
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w700,
+                    height: 1.2,
+                    color: palette.ink,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  isArabic ? spec.addressAr : spec.addressEn,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    fontSize: 11.5,
+                    height: 1.3,
+                    color: palette.secondary,
+                  ),
+                ),
+              ],
             ),
           ),
         ),

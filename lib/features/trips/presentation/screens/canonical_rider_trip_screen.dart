@@ -23,6 +23,7 @@ import 'package:ridex/core/providers/session_providers.dart';
 import 'package:ridex/core/providers/trip_realtime_providers.dart';
 import 'package:ridex/app/theme/app_text_styles.dart';
 import 'package:ridex/core/widgets/google_canonical_driver_map.dart';
+import 'package:ridex/core/widgets/google_driver_trip_journey_map.dart';
 import 'package:ridex/core/widgets/heritage_cancellation_sheet.dart';
 import 'package:ridex/core/widgets/heritage_map_markers.dart';
 import 'package:ridex/core/widgets/ride_x_brand.dart';
@@ -41,7 +42,7 @@ class CanonicalRiderTripScreen extends ConsumerStatefulWidget {
     super.key,
     required this.tripId,
     required this.bookingRequestId,
-    this.locationMaximumAge = const Duration(seconds: 45),
+    this.locationMaximumAge = const Duration(seconds: 60),
     this.clock = DateTime.now,
   });
 
@@ -75,8 +76,12 @@ class _CanonicalRiderTripScreenState
   // Live driver route & ETA state (throttled, read-only via routeRepositoryProvider)
   static const Duration _liveRouteThrottle = Duration(seconds: 20);
   static const double _liveRouteMoveThresholdMeters = 100.0;
+  static const Duration _maxFutureClockSkew = Duration(seconds: 15);
+  static const Duration _unavailableChipDelay = Duration(seconds: 10);
   List<LocationPoint> _liveRouteGeometry = const [];
   int? _liveEtaMinutes;
+  String? _liveEtaTripId;
+  DriverTripLifecycleStatus? _liveEtaStatus;
   String? _liveRouteTripId;
   String? _liveRoutePhase;
   String? _liveRouteStopsKey;
@@ -87,6 +92,11 @@ class _CanonicalRiderTripScreenState
   String? _lastRouteStopsKey;
   bool _routeRequestInFlight = false;
   int _routeRequestGeneration = 0;
+
+  // Delayed unavailable chip state (avoids flash on initial mount / transient GPS pause)
+  Timer? _unavailableChipTimer;
+  bool _showDelayedUnavailableChip = false;
+  bool _lastLocationValidForChip = false;
 
   // Persistent rating state for completed canonical trips
   int _rating = 0;
@@ -104,7 +114,7 @@ class _CanonicalRiderTripScreenState
     WidgetsBinding.instance.addObserver(this);
     _foreground = WidgetsBinding.instance.lifecycleState == null ||
         WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
-    _pollTimer = Timer.periodic(const Duration(seconds: 10), (_) async {
+    _pollTimer = Timer.periodic(const Duration(seconds: 3), (_) async {
       if (!_foreground ||
           _polling ||
           !mounted ||
@@ -151,10 +161,41 @@ class _CanonicalRiderTripScreenState
   void dispose() {
     _routeRequestGeneration++;
     _pollTimer?.cancel();
+    _unavailableChipTimer?.cancel();
     _sheetController.dispose();
     _commentController.dispose();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
+  }
+
+  void _syncUnavailableChipTimer(bool locationValid) {
+    if (!EnvConfig.hasMapsConfig || _isAutomatedWidgetTest) return;
+    if (locationValid == _lastLocationValidForChip &&
+        (locationValid ||
+            _unavailableChipTimer != null ||
+            _showDelayedUnavailableChip)) {
+      return;
+    }
+    _lastLocationValidForChip = locationValid;
+    if (locationValid) {
+      _unavailableChipTimer?.cancel();
+      _unavailableChipTimer = null;
+      if (_showDelayedUnavailableChip) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted && _showDelayedUnavailableChip) {
+            setState(() => _showDelayedUnavailableChip = false);
+          }
+        });
+      }
+      return;
+    }
+    if (_unavailableChipTimer == null && !_showDelayedUnavailableChip) {
+      _unavailableChipTimer = Timer(_unavailableChipDelay, () {
+        _unavailableChipTimer = null;
+        if (!mounted || _lastLocationValidForChip) return;
+        setState(() => _showDelayedUnavailableChip = true);
+      });
+    }
   }
 
   static double _distanceMeters(LocationPoint a, LocationPoint b) {
@@ -192,6 +233,7 @@ class _CanonicalRiderTripScreenState
 
     final isEnRoute = trip.status == DriverTripLifecycleStatus.inProgress;
     final isArrived = trip.status == DriverTripLifecycleStatus.driverArrived;
+    final isAwaitingCash = isEnRoute && trip.awaitingCashCollection;
     final unreachedStops = trip.stops
         .where((s) => !s.reached)
         .map((s) => s.point)
@@ -203,9 +245,14 @@ class _CanonicalRiderTripScreenState
     final LocationPoint destination;
     final List<LocationPoint> intermediatePoints;
 
-    if (isEnRoute) {
+    if (isAwaitingCash) {
+      routePhase = 'pickup_to_dest';
+      origin = trip.pickup.point;
+      destination = trip.destination.point;
+      intermediatePoints = unreachedStops;
+    } else if (isEnRoute) {
       routePhase = 'en_route';
-      origin = driverPoint ?? trip.pickup.point;
+      origin = driverPoint ?? _lastRouteDriverPoint ?? trip.pickup.point;
       destination = trip.destination.point;
       intermediatePoints = unreachedStops;
     } else if (isArrived || driverPoint == null) {
@@ -272,6 +319,7 @@ class _CanonicalRiderTripScreenState
       unawaited(_fetchLiveRoute(
         request: request,
         tripId: trip.tripId,
+        tripStatus: trip.status,
         routePhase: routePhase,
         stopsKey: stopsKey,
         generation: generation,
@@ -282,6 +330,7 @@ class _CanonicalRiderTripScreenState
   Future<void> _fetchLiveRoute({
     required RouteRequest request,
     required String tripId,
+    required DriverTripLifecycleStatus tripStatus,
     required String routePhase,
     required String stopsKey,
     required int generation,
@@ -293,9 +342,11 @@ class _CanonicalRiderTripScreenState
       final etaMinutes = (result.durationSeconds / 60).ceil();
       setState(() {
         _liveRouteGeometry = result.geometry;
-        _liveEtaMinutes = routePhase == 'pickup_to_dest'
-            ? null
-            : (etaMinutes > 0 ? etaMinutes : null);
+        if (routePhase != 'pickup_to_dest' && etaMinutes > 0) {
+          _liveEtaMinutes = etaMinutes;
+          _liveEtaTripId = tripId;
+          _liveEtaStatus = tripStatus;
+        }
         _liveRouteTripId = tripId;
         _liveRoutePhase = routePhase;
         _liveRouteStopsKey = stopsKey;
@@ -391,7 +442,7 @@ class _CanonicalRiderTripScreenState
           ? null
           : adapter.watchTrip(
               widget.tripId,
-              pollInterval: const Duration(seconds: 10),
+              pollInterval: const Duration(seconds: 5),
               isForeground: () => mounted && _foreground,
             );
     }
@@ -505,6 +556,7 @@ class _CanonicalRiderTripScreenState
   }) {
     final isEnRoute = trip.status == DriverTripLifecycleStatus.inProgress;
     final isArrived = trip.status == DriverTripLifecycleStatus.driverArrived;
+    final isAwaitingCash = isEnRoute && trip.awaitingCashCollection;
     final canCancel = trip.status == DriverTripLifecycleStatus.accepted ||
         trip.status == DriverTripLifecycleStatus.driverArriving ||
         trip.status == DriverTripLifecycleStatus.driverArrived;
@@ -514,13 +566,17 @@ class _CanonicalRiderTripScreenState
         : ref.watch(currentLocationControllerProvider).point;
 
     // Semantic ETA honesty:
-    // - Use live driver route ETA when available for the current trip & phase.
+    // - Use live driver route ETA when available for the current trip & status.
+    // - Never wipe a valid live ETA back to "Calculating" on a transient GPS pause.
     // - trip.routeDurationSeconds is the booked passenger pickup->destination
     //   estimate used only as fallback while en route.
     // - Never fabricate live arrival or remaining ETAs when routing is unavailable.
-    final unreachedStopPoints = <LocationPoint>[
+    final unreachedTripStops = <RiderTripPlace>[
       for (final stop in trip.stops)
-        if (!stop.reached) stop.point,
+        if (!stop.reached) stop,
+    ];
+    final unreachedStopPoints = <LocationPoint>[
+      for (final stop in unreachedTripStops) stop.point,
     ];
     final unreachedStopNumbers = <int>[
       for (var i = 0; i < trip.stops.length; i++)
@@ -532,11 +588,14 @@ class _CanonicalRiderTripScreenState
     final hasCurrentLiveRoute = _liveRouteTripId == trip.tripId &&
         _liveRouteStopsKey == currentStopsKey &&
         (_liveRoutePhase == routePhase ||
-            (!isEnRoute && _liveRoutePhase == 'pickup_to_dest'));
-    final activeLiveEtaMinutes =
-        !isArrived && _liveRoutePhase == routePhase && hasCurrentLiveRoute
-            ? _liveEtaMinutes
-            : null;
+            ((!isEnRoute || isAwaitingCash) &&
+                _liveRoutePhase == 'pickup_to_dest'));
+    final activeLiveEtaMinutes = !isArrived &&
+            !isAwaitingCash &&
+            _liveEtaTripId == trip.tripId &&
+            _liveEtaStatus == trip.status
+        ? _liveEtaMinutes
+        : null;
     final activeRouteGeometry =
         hasCurrentLiveRoute ? _liveRouteGeometry : const <LocationPoint>[];
 
@@ -544,7 +603,11 @@ class _CanonicalRiderTripScreenState
     final String etaHeaderLabel;
     final String etaBodyValue;
     final bool hasNumericEta;
-    if (isArrived) {
+    if (isAwaitingCash) {
+      etaHeaderLabel = isArabic ? 'ادفع للسائق' : 'Pay your driver';
+      etaBodyValue = isArabic ? 'وصلت إلى الوجهة' : 'Arrived at destination';
+      hasNumericEta = false;
+    } else if (isArrived) {
       etaHeaderLabel = isArabic ? 'حالة السائق' : 'Driver status';
       etaBodyValue = isArabic ? 'وصل السائق' : 'Arrived';
       hasNumericEta = false;
@@ -573,13 +636,16 @@ class _CanonicalRiderTripScreenState
       }
     }
 
-    final sheetTitle = switch (trip.status) {
-      DriverTripLifecycleStatus.inProgress =>
-        isArabic ? 'في الطريق إلى الوجهة' : 'On the way to destination',
-      DriverTripLifecycleStatus.driverArrived =>
-        isArabic ? 'وصل السائق' : 'Your driver has arrived',
-      _ => isArabic ? 'التقِ بالسائق عند نقطة الانطلاق' : 'Meet at pickup',
-    };
+    final sheetTitle = isAwaitingCash
+        ? (isArabic ? 'وصلت إلى الوجهة' : 'Arrived at destination')
+        : switch (trip.status) {
+            DriverTripLifecycleStatus.inProgress =>
+              isArabic ? 'في الطريق إلى الوجهة' : 'On the way to destination',
+            DriverTripLifecycleStatus.driverArrived =>
+              isArabic ? 'وصل السائق' : 'Your driver has arrived',
+            _ =>
+              isArabic ? 'التقِ بالسائق عند نقطة الانطلاق' : 'Meet at pickup',
+          };
 
     final pickupText =
         trip.pickup.label ?? (isArabic ? 'نقطة الانطلاق' : 'Pickup');
@@ -588,20 +654,23 @@ class _CanonicalRiderTripScreenState
     final stopsSuffix = trip.stops.isNotEmpty ? ' · +${trip.stops.length}' : '';
     final sheetSubtitle = isEnRoute ? '$destText$stopsSuffix' : pickupText;
 
-    final statusPillLabel = switch (trip.status) {
-      DriverTripLifecycleStatus.accepted =>
-        isArabic ? 'تم تعيين سائق' : 'Driver assigned',
-      DriverTripLifecycleStatus.driverArriving =>
-        isArabic ? 'السائق في الطريق' : 'Driver on the way',
-      DriverTripLifecycleStatus.driverArrived =>
-        isArabic ? 'وصل السائق' : 'Driver has arrived',
-      DriverTripLifecycleStatus.inProgress =>
-        isArabic ? 'الرحلة جارية' : 'Trip in progress',
-      _ => _tripTitle(trip.status, isArabic),
-    };
-    final statusPillColor = trip.status == DriverTripLifecycleStatus.accepted
-        ? palette.iris
-        : palette.aqua;
+    final statusPillLabel = isAwaitingCash
+        ? (isArabic ? 'ادفع للسائق' : 'Pay your driver')
+        : switch (trip.status) {
+            DriverTripLifecycleStatus.accepted =>
+              isArabic ? 'تم تعيين سائق' : 'Driver assigned',
+            DriverTripLifecycleStatus.driverArriving =>
+              isArabic ? 'السائق في الطريق' : 'Driver on the way',
+            DriverTripLifecycleStatus.driverArrived =>
+              isArabic ? 'وصل السائق' : 'Driver has arrived',
+            DriverTripLifecycleStatus.inProgress =>
+              isArabic ? 'الرحلة جارية' : 'Trip in progress',
+            _ => _tripTitle(trip.status, isArabic),
+          };
+    final statusPillColor =
+        !isAwaitingCash && trip.status == DriverTripLifecycleStatus.accepted
+            ? palette.iris
+            : palette.aqua;
 
     final fareText = isArabic
         ? '${(trip.currentFareFils / 1000).toStringAsFixed(2)} د.أ'
@@ -625,7 +694,7 @@ class _CanonicalRiderTripScreenState
     final plate = trip.vehicle.registrationPlate ?? '—';
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
-    final defaultSheetSize = isEnRoute ? 0.42 : 0.46;
+    final defaultSheetSize = isAwaitingCash ? 0.50 : (isEnRoute ? 0.42 : 0.46);
     final effectiveSheetSize = _currentSheetSize ?? defaultSheetSize;
     final screenHeight = MediaQuery.sizeOf(context).height;
     final sheetPixelHeight = screenHeight * effectiveSheetSize;
@@ -647,36 +716,54 @@ class _CanonicalRiderTripScreenState
       backgroundColor: palette.bg,
       body: Stack(
         children: [
-          // Map layer: verified fresh location stream -> GoogleCanonicalDriverMap (when configured/testing) or HeritageTripMap
-          // Never fabricates driver coordinates or substitutes pickup/destination.
+          // Map layer: always render real Google Map when EnvConfig.hasMapsConfig is true!
+          // - When driver location is verified & fresh -> GoogleCanonicalDriverMap
+          // - When driver location is pending/paused -> GoogleDriverTripJourneyMap (no fake driver marker)
+          // - Only falls back to HeritageTripMap when Maps SDK is not configured (e.g. widget tests without key).
           Positioned.fill(
             child: _locationStream == null
-                ? Stack(
-                    children: [
-                      Positioned.fill(
-                        child: HeritageTripMap(
-                          isEnRoute: isEnRoute,
-                          stopCount: unreachedStopPoints.length,
-                          stopPoints: unreachedStopPoints,
-                          stopNumbers: unreachedStopNumbers,
-                          routeGeometry: activeRouteGeometry.length >= 2
-                              ? activeRouteGeometry
-                              : null,
-                          pickupPoint: trip.pickup.point,
-                          destinationPoint: trip.destination.point,
-                          driverPoint: null,
-                          currentLocation: currentRiderPoint,
-                          bottomSheetFraction: effectiveSheetSize,
-                          recenterTrigger: _recenterTrigger,
+                ? () {
+                    _syncUnavailableChipTimer(false);
+                    final showChip = !EnvConfig.hasMapsConfig ||
+                        _isAutomatedWidgetTest ||
+                        _showDelayedUnavailableChip;
+                    return Stack(
+                      children: [
+                        Positioned.fill(
+                          child: EnvConfig.hasMapsConfig
+                              ? _buildNoDriverGoogleMap(
+                                  trip: trip,
+                                  isEnRoute: isEnRoute,
+                                  unreachedStops: unreachedTripStops,
+                                  activeRouteGeometry: activeRouteGeometry,
+                                  palette: palette,
+                                  mapPadding: mapPadding,
+                                )
+                              : HeritageTripMap(
+                                  isEnRoute: isEnRoute,
+                                  stopCount: unreachedStopPoints.length,
+                                  stopPoints: unreachedStopPoints,
+                                  stopNumbers: unreachedStopNumbers,
+                                  routeGeometry: activeRouteGeometry.length >= 2
+                                      ? activeRouteGeometry
+                                      : null,
+                                  pickupPoint: trip.pickup.point,
+                                  destinationPoint: trip.destination.point,
+                                  driverPoint: null,
+                                  currentLocation: currentRiderPoint,
+                                  bottomSheetFraction: effectiveSheetSize,
+                                  recenterTrigger: _recenterTrigger,
+                                ),
                         ),
-                      ),
-                      _DriverLocationUnavailableChip(
-                        palette: palette,
-                        isArabic: isArabic,
-                        bottomSheetFraction: effectiveSheetSize,
-                      ),
-                    ],
-                  )
+                        if (showChip)
+                          _DriverLocationUnavailableChip(
+                            palette: palette,
+                            isArabic: isArabic,
+                            bottomSheetFraction: effectiveSheetSize,
+                          ),
+                      ],
+                    );
+                  }()
                 : StreamBuilder<RiderTripLocationUpdate>(
                     key: ValueKey(_locationStreamKey),
                     stream: _locationStream,
@@ -690,7 +777,7 @@ class _CanonicalRiderTripScreenState
                           ? null
                           : nowUtc.difference(location.recordedAt.toUtc());
                       final isFresh = locationAge != null &&
-                          !locationAge.isNegative &&
+                          locationAge >= -_maxFutureClockSkew &&
                           locationAge <= widget.locationMaximumAge;
                       final locationValid = location != null &&
                           isFresh &&
@@ -701,14 +788,15 @@ class _CanonicalRiderTripScreenState
                           trip.riderId.toLowerCase() ==
                               session.user?.id.toLowerCase();
 
+                      _syncUnavailableChipTimer(locationValid);
+
                       _maybeRefreshLiveRoute(
                         trip: trip,
                         driverPoint: locationValid ? location.point : null,
                         nowUtc: nowUtc,
                       );
 
-                      if (locationValid &&
-                          (EnvConfig.hasMapsConfig || _isAutomatedWidgetTest)) {
+                      if (locationValid && _isAutomatedWidgetTest) {
                         return GoogleCanonicalDriverMap(
                           key: ValueKey(
                             'verified-driver-map-${trip.tripId}-${trip.driver.driverId}',
@@ -726,30 +814,50 @@ class _CanonicalRiderTripScreenState
                         );
                       }
 
+                      final showChip = !locationValid &&
+                          (!EnvConfig.hasMapsConfig ||
+                              _isAutomatedWidgetTest ||
+                              _showDelayedUnavailableChip);
+
                       return Stack(
                         children: [
                           Positioned.fill(
-                            child: HeritageTripMap(
-                              isEnRoute: isEnRoute,
-                              stopCount: unreachedStopPoints.length,
-                              stopPoints: unreachedStopPoints,
-                              stopNumbers: unreachedStopNumbers,
-                              routeGeometry: activeRouteGeometry.length >= 2
-                                  ? activeRouteGeometry
-                                  : null,
-                              pickupPoint: trip.pickup.point,
-                              destinationPoint: trip.destination.point,
-                              driverPoint:
-                                  locationValid ? location.point : null,
-                              driverHeadingDegrees: locationValid
-                                  ? location.headingDegrees
-                                  : null,
-                              currentLocation: currentRiderPoint,
-                              bottomSheetFraction: effectiveSheetSize,
-                              recenterTrigger: _recenterTrigger,
-                            ),
+                            child: EnvConfig.hasMapsConfig
+                                ? _buildNoDriverGoogleMap(
+                                    trip: trip,
+                                    isEnRoute: isEnRoute,
+                                    driverPoint:
+                                        locationValid ? location.point : null,
+                                    headingDegrees: locationValid
+                                        ? location.headingDegrees
+                                        : null,
+                                    unreachedStops: unreachedTripStops,
+                                    activeRouteGeometry: activeRouteGeometry,
+                                    palette: palette,
+                                    mapPadding: mapPadding,
+                                  )
+                                : HeritageTripMap(
+                                    isEnRoute: isEnRoute,
+                                    stopCount: unreachedStopPoints.length,
+                                    stopPoints: unreachedStopPoints,
+                                    stopNumbers: unreachedStopNumbers,
+                                    routeGeometry:
+                                        activeRouteGeometry.length >= 2
+                                            ? activeRouteGeometry
+                                            : null,
+                                    pickupPoint: trip.pickup.point,
+                                    destinationPoint: trip.destination.point,
+                                    driverPoint:
+                                        locationValid ? location.point : null,
+                                    driverHeadingDegrees: locationValid
+                                        ? location.headingDegrees
+                                        : null,
+                                    currentLocation: currentRiderPoint,
+                                    bottomSheetFraction: effectiveSheetSize,
+                                    recenterTrigger: _recenterTrigger,
+                                  ),
                           ),
-                          if (!locationValid)
+                          if (showChip)
                             _DriverLocationUnavailableChip(
                               palette: palette,
                               isArabic: isArabic,
@@ -948,6 +1056,17 @@ class _CanonicalRiderTripScreenState
                               const SizedBox(height: 12),
                               Divider(height: 1, color: palette.line),
                               const SizedBox(height: 14),
+
+                              if (isAwaitingCash) ...[
+                                _CashPaymentHandoffCard(
+                                  fareText: fareText,
+                                  driverName: driverName,
+                                  palette: palette,
+                                  isArabic: isArabic,
+                                  isDark: isDark,
+                                ),
+                                const SizedBox(height: 14),
+                              ],
 
                               // Unified Bolt/Uber/Jeeny driver + vehicle + contact card
                               Container(
@@ -1222,48 +1341,50 @@ class _CanonicalRiderTripScreenState
                                 highlightDestination: isEnRoute,
                               ),
 
-                              const SizedBox(height: 12),
-                              Container(
-                                width: double.infinity,
-                                padding: const EdgeInsets.all(14),
-                                decoration: BoxDecoration(
-                                  color: palette.surface,
-                                  borderRadius: BorderRadius.circular(16),
-                                  border: Border.all(color: palette.line),
-                                ),
-                                child: Row(
-                                  children: [
-                                    const HeritageCashBanknoteIcon(
-                                      width: 28,
-                                      height: 24,
-                                    ),
-                                    const SizedBox(width: 12),
-                                    Expanded(
-                                      child: Text(
-                                        isArabic
-                                            ? 'نقداً (للسائق)'
-                                            : 'Cash (to driver)',
-                                        style: TextStyle(
-                                          fontSize: 13.5,
-                                          fontWeight: FontWeight.w700,
-                                          color: palette.ink,
+                              if (!isAwaitingCash) ...[
+                                const SizedBox(height: 12),
+                                Container(
+                                  width: double.infinity,
+                                  padding: const EdgeInsets.all(14),
+                                  decoration: BoxDecoration(
+                                    color: palette.surface,
+                                    borderRadius: BorderRadius.circular(16),
+                                    border: Border.all(color: palette.line),
+                                  ),
+                                  child: Row(
+                                    children: [
+                                      const HeritageCashBanknoteIcon(
+                                        width: 28,
+                                        height: 24,
+                                      ),
+                                      const SizedBox(width: 12),
+                                      Expanded(
+                                        child: Text(
+                                          isArabic
+                                              ? 'نقداً (للسائق)'
+                                              : 'Cash (to driver)',
+                                          style: TextStyle(
+                                            fontSize: 13.5,
+                                            fontWeight: FontWeight.w700,
+                                            color: palette.ink,
+                                          ),
                                         ),
                                       ),
-                                    ),
-                                    Text(
-                                      fareText,
-                                      style: TextStyle(
-                                        fontSize: 15,
-                                        fontWeight: FontWeight.w800,
-                                        color: palette.ink,
-                                        fontFeatures: const [
-                                          FontFeature.tabularFigures(),
-                                        ],
+                                      Text(
+                                        fareText,
+                                        style: TextStyle(
+                                          fontSize: 15,
+                                          fontWeight: FontWeight.w800,
+                                          color: palette.ink,
+                                          fontFeatures: const [
+                                            FontFeature.tabularFigures(),
+                                          ],
+                                        ),
                                       ),
-                                    ),
-                                  ],
+                                    ],
+                                  ),
                                 ),
-                              ),
+                              ],
 
                               // Underlined Cancel ride link kept below the fare summary to prevent mis-taps near Call/Copy
                               if (canCancel) ...[
@@ -1970,6 +2091,44 @@ class _CanonicalRiderTripScreenState
     return buildBody(null);
   }
 
+  Widget _buildNoDriverGoogleMap({
+    required RiderAssignedTrip trip,
+    required bool isEnRoute,
+    LocationPoint? driverPoint,
+    double? headingDegrees,
+    required List<RiderTripPlace> unreachedStops,
+    required List<LocationPoint> activeRouteGeometry,
+    required HeritageHomePalette palette,
+    required EdgeInsets mapPadding,
+  }) {
+    return GoogleDriverTripJourneyMap(
+      tripId: trip.tripId,
+      active: isEnRoute,
+      driverPoint: driverPoint,
+      headingDegrees: headingDegrees,
+      targetPoint: isEnRoute ? trip.destination.point : trip.pickup.point,
+      targetLabel: isEnRoute
+          ? (trip.destination.label ?? 'Destination')
+          : (trip.pickup.label ?? 'Pickup'),
+      pickupPoint: trip.pickup.point,
+      destinationPoint: trip.destination.point,
+      stops: [
+        for (var i = 0; i < unreachedStops.length; i++)
+          GoogleDriverJourneyStop(
+            point: unreachedStops[i].point,
+            label: unreachedStops[i].label ??
+                'Stop ${unreachedStops[i].sequence ?? (i + 1)}',
+            sequence: unreachedStops[i].sequence ?? (i + 1),
+          ),
+      ],
+      routeGeometry: activeRouteGeometry,
+      routeColor: palette.iris,
+      myLocationEnabled: false,
+      recenterTrigger: _recenterTrigger,
+      mapPadding: mapPadding,
+    );
+  }
+
   void _toggleTag(String id) {
     setState(() {
       if (!_selectedTags.remove(id)) {
@@ -2045,6 +2204,145 @@ class _CanonicalRiderTripScreenState
           ),
         );
     }
+  }
+}
+
+class _CashPaymentHandoffCard extends StatelessWidget {
+  const _CashPaymentHandoffCard({
+    required this.fareText,
+    required this.driverName,
+    required this.palette,
+    required this.isArabic,
+    required this.isDark,
+  });
+
+  final String fareText;
+  final String driverName;
+  final HeritageHomePalette palette;
+  final bool isArabic;
+  final bool isDark;
+
+  @override
+  Widget build(BuildContext context) {
+    final instruction = isArabic
+        ? 'يرجى دفع $fareText نقداً إلى $driverName'
+        : 'Please pay $fareText in cash to $driverName';
+    final waitingLabel = isArabic
+        ? 'بانتظار تأكيد السائق استلام المبلغ…'
+        : 'Waiting for driver to confirm cash received…';
+
+    return Container(
+      key: const ValueKey('canonical-trip-cash-handoff-card'),
+      width: double.infinity,
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: palette.aqua.withValues(alpha: isDark ? 0.14 : 0.08),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(
+          color: palette.aqua.withValues(alpha: isDark ? 0.45 : 0.35),
+          width: 1.4,
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              Container(
+                width: 48,
+                height: 48,
+                decoration: BoxDecoration(
+                  color: palette.surface,
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(
+                    color: palette.aqua.withValues(alpha: 0.30),
+                  ),
+                ),
+                alignment: Alignment.center,
+                child: const HeritageCashBanknoteIcon(
+                  width: 30,
+                  height: 24,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      isArabic ? 'المبلغ المطلوب نقداً' : 'Cash fare due',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                        color: palette.aqua,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      fareText,
+                      style: TextStyle(
+                        fontSize: 28,
+                        fontWeight: FontWeight.w800,
+                        height: 1.1,
+                        letterSpacing: isArabic ? 0 : -0.6,
+                        color: palette.ink,
+                        fontFeatures: const [
+                          FontFeature.tabularFigures(),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Text(
+            instruction,
+            style: TextStyle(
+              fontSize: 14,
+              fontWeight: FontWeight.w700,
+              height: 1.35,
+              color: palette.ink,
+            ),
+          ),
+          const SizedBox(height: 10),
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+            decoration: BoxDecoration(
+              color: palette.surface.withValues(alpha: isDark ? 0.65 : 0.85),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: palette.line),
+            ),
+            child: Row(
+              children: [
+                SizedBox(
+                  width: 14,
+                  height: 14,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2,
+                    color: palette.aqua,
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    waitingLabel,
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w600,
+                      color: palette.secondary,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
   }
 }
 

@@ -1,49 +1,216 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:ridex/app/config/env_config.dart';
+import 'package:ridex/core/models/location_point.dart';
+import 'package:ridex/core/models/route_models.dart';
+import 'package:ridex/core/providers/repositories_providers.dart';
+import 'package:ridex/core/widgets/google_driver_trip_journey_map.dart';
 import 'package:ridex/features/rider_home/presentation/widgets/heritage_home_tokens.dart';
 
-/// Compact stylized Heritage route map card for Trip Details (Option B).
+/// Compact Heritage route map card for Trip Details (Option B).
 ///
-/// Faithfully translates `renderTripDetailsMapSvg(stopsCount)` from approved
-/// prototype checkpoint `4badc883599cb092c8fce4782f16a975bceccf98` into a
-/// resolution-independent, anti-aliased native Flutter `CustomPainter` with
-/// uniform `xMidYMid slice` viewBox scaling (`350 × 162`).
-class HeritageTripDetailsMap extends StatelessWidget {
+/// When Google Maps is enabled (`EnvConfig.hasMapsConfig`) and real pickup and
+/// destination coordinates are available, this renders a live
+/// [GoogleDriverTripJourneyMap] with Heritage markers, Iris route polyline, and
+/// Heritage Midnight dark style. It fetches road geometry best-effort via
+/// [routeRepositoryProvider], falling back to the straight waypoint sequence
+/// until road geometry arrives.
+///
+/// When Maps is disabled (for example in widget tests) or coordinates are
+/// unavailable, it falls back cleanly to the native Flutter schematic painter.
+class HeritageTripDetailsMap extends ConsumerStatefulWidget {
   const HeritageTripDetailsMap({
     super.key,
+    this.tripId,
+    this.pickupPoint,
+    this.destinationPoint,
+    this.stopPoints = const [],
+    this.routeGeometry = const [],
+    this.pickupLabel = 'Pickup',
+    this.destinationLabel = 'Destination',
+    this.stopLabels = const [],
     this.stopsCount = 0,
     this.height = 162,
     this.semanticLabel = 'Trip route overview map',
   });
 
+  final String? tripId;
+  final LocationPoint? pickupPoint;
+  final LocationPoint? destinationPoint;
+  final List<LocationPoint> stopPoints;
+  final List<LocationPoint> routeGeometry;
+  final String pickupLabel;
+  final String destinationLabel;
+  final List<String> stopLabels;
   final int stopsCount;
   final double height;
   final String semanticLabel;
 
   @override
+  ConsumerState<HeritageTripDetailsMap> createState() =>
+      _HeritageTripDetailsMapState();
+}
+
+class _HeritageTripDetailsMapState
+    extends ConsumerState<HeritageTripDetailsMap> {
+  List<LocationPoint> _fetchedGeometry = const [];
+  String? _fetchedRouteKey;
+  int _fetchGeneration = 0;
+
+  bool get _canRenderRealMap =>
+      EnvConfig.hasMapsConfig &&
+      widget.pickupPoint != null &&
+      widget.destinationPoint != null;
+
+  String? _routeKey() {
+    final pickup = widget.pickupPoint;
+    final destination = widget.destinationPoint;
+    if (pickup == null || destination == null) return null;
+    final stopsKey =
+        widget.stopPoints.map((p) => '${p.latitude},${p.longitude}').join(';');
+    return '${pickup.latitude},${pickup.longitude}|$stopsKey|'
+        '${destination.latitude},${destination.longitude}';
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    if (_canRenderRealMap && widget.routeGeometry.length < 2) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) unawaited(_fetchRouteGeometry());
+      });
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant HeritageTripDetailsMap oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!_canRenderRealMap) return;
+    if (widget.routeGeometry.length >= 2) {
+      _fetchedGeometry = const [];
+      _fetchedRouteKey = null;
+      return;
+    }
+    if (_routeKey() != _fetchedRouteKey) {
+      unawaited(_fetchRouteGeometry());
+    }
+  }
+
+  @override
+  void dispose() {
+    _fetchGeneration++;
+    super.dispose();
+  }
+
+  Future<void> _fetchRouteGeometry() async {
+    final pickup = widget.pickupPoint;
+    final destination = widget.destinationPoint;
+    if (pickup == null || destination == null) return;
+    final key = _routeKey();
+    if (key == null || key == _fetchedRouteKey) return;
+    final request = RouteRequest(
+      origin: pickup,
+      destination: destination,
+      intermediatePoints: widget.stopPoints,
+    );
+    if (!request.hasDistinctEndpoints) return;
+    final generation = ++_fetchGeneration;
+    _fetchedRouteKey = key;
+    try {
+      final result = await ref.read(routeRepositoryProvider).calculateRoute(
+            request,
+          );
+      if (!mounted || generation != _fetchGeneration || _routeKey() != key) {
+        return;
+      }
+      if (result.geometry.length >= 2) {
+        setState(() => _fetchedGeometry = result.geometry);
+      } else {
+        _fetchedRouteKey = null;
+      }
+    } on Object {
+      // Keep direct waypoint fallback cleanly if route lookup is unavailable
+      // and allow transient failures to retry on the next rebuild/update.
+      if (generation == _fetchGeneration && _routeKey() == key) {
+        _fetchedRouteKey = null;
+      }
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
     final palette = HeritageHomePalette.of(context);
+    final pickup = widget.pickupPoint;
+    final destination = widget.destinationPoint;
+
+    final Widget mapChild;
+    if (_canRenderRealMap && pickup != null && destination != null) {
+      final effectiveGeometry = widget.routeGeometry.length >= 2
+          ? widget.routeGeometry
+          : (_fetchedGeometry.length >= 2
+              ? _fetchedGeometry
+              : <LocationPoint>[
+                  pickup,
+                  ...widget.stopPoints,
+                  destination,
+                ]);
+      final journeyStops = <GoogleDriverJourneyStop>[
+        for (var i = 0; i < widget.stopPoints.length; i++)
+          GoogleDriverJourneyStop(
+            point: widget.stopPoints[i],
+            label: i < widget.stopLabels.length
+                ? widget.stopLabels[i]
+                : 'Stop ${i + 1}',
+            sequence: i + 1,
+          ),
+      ];
+      mapChild = GoogleDriverTripJourneyMap(
+        tripId: widget.tripId ??
+            'trip-detail-${pickup.latitude}-${pickup.longitude}-'
+                '${destination.latitude}-${destination.longitude}',
+        active: true,
+        driverPoint: null,
+        headingDegrees: null,
+        targetPoint: destination,
+        targetLabel: widget.destinationLabel,
+        pickupPoint: pickup,
+        destinationPoint: destination,
+        pickupLabel: widget.pickupLabel,
+        destinationLabel: widget.destinationLabel,
+        stops: journeyStops,
+        routeGeometry: effectiveGeometry,
+        routeColor: const Color(0xFF625BF6),
+        myLocationEnabled: false,
+        recenterTrigger: 0,
+        mapPadding: const EdgeInsets.all(18),
+        interactive: false,
+      );
+    } else {
+      mapChild = CustomPaint(
+        painter: _HeritageTripDetailsMapPainter(
+          palette: palette,
+          stopsCount: widget.stopsCount.clamp(0, 3),
+        ),
+        size: Size.infinite,
+      );
+    }
 
     return Semantics(
-      label: semanticLabel,
+      label: widget.semanticLabel,
       image: true,
       child: Container(
         width: double.infinity,
-        height: height,
+        height: widget.height,
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(16),
           border: Border.all(color: palette.line),
           color: palette.mapBg,
         ),
         clipBehavior: Clip.antiAlias,
-        child: CustomPaint(
-          painter: _HeritageTripDetailsMapPainter(
-            palette: palette,
-            stopsCount: stopsCount.clamp(0, 3),
-          ),
-          size: Size.infinite,
-        ),
+        child: mapChild,
       ),
     );
   }

@@ -89,6 +89,7 @@ RiderAssignedTrip _canonicalTrip({
   String model = 'Camry',
   List<RiderTripPlace>? stops,
   int version = 3,
+  bool awaitingCashCollection = false,
 }) {
   return RiderAssignedTrip(
     tripId: riderTripIdFixture,
@@ -136,6 +137,7 @@ RiderAssignedTrip _canonicalTrip({
     ),
     acceptedAt: DateTime.utc(2026, 12, 26, 0, 10),
     updatedAt: DateTime.utc(2026, 12, 26, 0, 15),
+    awaitingCashCollection: awaitingCashCollection,
   );
 }
 
@@ -485,6 +487,66 @@ void main() {
       await tester.tap(find.text('Book a new ride'));
       await tester.pumpAndSettle();
       expect(find.text('Rider Home'), findsOneWidget);
+    });
+
+    testWidgets(
+        'renders Cash Payment Handoff card and Arrived at destination pill when awaitingCashCollection is true',
+        (tester) async {
+      await _setPhoneSurface(tester);
+      final repo = FakeRiderTripTrackingRepository(
+        trip: _canonicalTrip(
+          status: DriverTripLifecycleStatus.inProgress,
+          awaitingCashCollection: true,
+        ),
+      );
+      final container = ProviderContainer(
+        overrides: [
+          supabaseClientProvider.overrideWithValue(null),
+          sessionControllerProvider.overrideWith(_SessionForTest.new),
+          riderTripTrackingRepositoryProvider.overrideWithValue(repo),
+          riderTripLocationAdapterProvider.overrideWithValue(null),
+        ],
+      );
+      addTearDown(() async {
+        container.dispose();
+        await repo.close();
+      });
+
+      final router = GoRouter(
+        initialLocation: '/rider/trip',
+        routes: [
+          GoRoute(
+            path: '/rider/trip',
+            builder: (_, __) => const CanonicalRiderTripScreen(
+              tripId: riderTripIdFixture,
+              bookingRequestId: riderBookingIdFixture,
+            ),
+          ),
+        ],
+      );
+      addTearDown(router.dispose);
+
+      await tester
+          .pumpWidget(_wrapRouter(container: container, router: router));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+
+      expect(tester.takeException(), isNull);
+      expect(
+        find.byKey(const ValueKey('canonical-trip-cash-handoff-card')),
+        findsOneWidget,
+      );
+      expect(find.text('Pay your driver'), findsWidgets);
+      expect(find.text('Arrived at destination'), findsWidgets);
+      expect(
+        find.text('Please pay 4.25 JOD in cash to Yousuf Ahmad'),
+        findsOneWidget,
+      );
+      expect(
+        find.text('Waiting for driver to confirm cash received…'),
+        findsOneWidget,
+      );
+      expect(find.text('Cash (to driver)'), findsNothing);
     });
 
     testWidgets(

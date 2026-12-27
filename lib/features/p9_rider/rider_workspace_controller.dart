@@ -18,18 +18,27 @@ final riderProfileHelpRepositoryProvider = Provider<RiderProfileHelpRepository>(
   (ref) => const _UnavailableRiderProfileHelpRepository(),
 );
 
-final riderWorkspaceProvider =
-    ChangeNotifierProvider<RiderWorkspaceController>((ref) {
-  final controller = RiderWorkspaceController(
-    ref.watch(riderProfileHelpRepositoryProvider),
-  );
-  controller.switchSession(ref.read(riderWorkspaceSessionProvider));
-  ref.listen<String?>(
+final riderWorkspaceProvider = ChangeNotifierProvider<RiderWorkspaceController>(
+  (ref) {
+    final controller = RiderWorkspaceController(
+      ref.watch(riderProfileHelpRepositoryProvider),
+    );
+    controller.switchSession(
+      ref.read(riderWorkspaceSessionProvider),
+      notify: false,
+      deferLoad: true,
+    );
+    ref.listen<String?>(
+      riderWorkspaceSessionProvider,
+      (_, next) => controller.switchSession(next),
+    );
+    return controller;
+  },
+  dependencies: [
     riderWorkspaceSessionProvider,
-    (_, next) => controller.switchSession(next),
-  );
-  return controller;
-});
+    riderProfileHelpRepositoryProvider,
+  ],
+);
 
 class RiderWorkspaceController extends ChangeNotifier {
   RiderWorkspaceController(
@@ -62,9 +71,13 @@ class RiderWorkspaceController extends ChangeNotifier {
       _session == null ? null : _attempts[_session!];
   bool get helpHistoryIsEmpty => requests.isEmpty && _nextCursor == null;
 
-  void switchSession(String? riderId) {
+  void switchSession(
+    String? riderId, {
+    bool notify = true,
+    bool deferLoad = false,
+  }) {
     if (_disposed) return;
-    _epoch++;
+    final epoch = ++_epoch;
     _session = riderId;
     profile = null;
     requests = const [];
@@ -80,8 +93,16 @@ class RiderWorkspaceController extends ChangeNotifier {
     phase = riderId == null
         ? RiderWorkspacePhase.signedOut
         : RiderWorkspacePhase.loading;
-    notifyListeners();
-    if (riderId != null) load();
+    if (notify) notifyListeners();
+    if (riderId != null) {
+      if (deferLoad) {
+        Future.microtask(() {
+          if (_owns(epoch, riderId)) load();
+        });
+      } else {
+        load();
+      }
+    }
   }
 
   bool _owns(int epoch, String riderId) =>
@@ -264,9 +285,8 @@ class RiderWorkspaceController extends ChangeNotifier {
     if (draft.subjectError != null ||
         draft.messageError != null ||
         draft.referenceError != null) {
-      actionError = draft.subjectError ??
-          draft.messageError ??
-          draft.referenceError;
+      actionError =
+          draft.subjectError ?? draft.messageError ?? draft.referenceError;
       notifyListeners();
       return false;
     }
@@ -439,7 +459,8 @@ String _newIdempotencyKey() {
   final bytes = List<int>.generate(16, (_) => random.nextInt(256));
   bytes[6] = (bytes[6] & 0x0f) | 0x40;
   bytes[8] = (bytes[8] & 0x3f) | 0x80;
-  final hex = bytes.map((byte) => byte.toRadixString(16).padLeft(2, '0')).join();
+  final hex =
+      bytes.map((byte) => byte.toRadixString(16).padLeft(2, '0')).join();
   return '${hex.substring(0, 8)}-${hex.substring(8, 12)}-'
       '${hex.substring(12, 16)}-${hex.substring(16, 20)}-${hex.substring(20)}';
 }

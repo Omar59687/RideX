@@ -26,7 +26,8 @@ Future<void> _route(
   Brightness brightness = Brightness.light,
   JourneySession? session,
 }) async {
-  final container = ProviderContainer(overrides: fixture.overrides(session: session));
+  final container =
+      ProviderContainer(overrides: fixture.overrides(session: session));
   final router = container.read(appRouterProvider);
   try {
     router.go(path);
@@ -35,7 +36,9 @@ Future<void> _route(
       child: MaterialApp.router(
         routerConfig: router,
         locale: locale,
-        theme: brightness == Brightness.dark ? AppTheme.dark(locale: locale) : AppTheme.light(locale: locale),
+        theme: brightness == Brightness.dark
+            ? AppTheme.dark(locale: locale)
+            : AppTheme.light(locale: locale),
         localizationsDelegates: AppLocalizations.localizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
       ),
@@ -57,7 +60,8 @@ class _DelayedReceiptFixture extends DriverFinanceFixture {
 }
 
 void main() {
-  test('Jordan midnight, Saturday week and December month boundaries are UTC', () {
+  test('Jordan midnight, Saturday week and December month boundaries are UTC',
+      () {
     final now = DateTime.utc(2026, 12, 18, 21);
     expect(DriverEarningsWindow(DriverEarningsPeriod.today, now).start, now);
     expect(DriverEarningsWindow(DriverEarningsPeriod.week, now).start, now);
@@ -65,7 +69,8 @@ void main() {
         DateTime.utc(2026, 11, 30, 21));
   });
 
-  testWidgets('production earnings sums verified fils and changes date ranges', (tester) async {
+  testWidgets('production earnings sums verified fils and changes date ranges',
+      (tester) async {
     final fixture = DriverFinanceFixture();
     await _route(tester, '/driver/earnings', fixture, (_) async {
       expect(find.byType(DriverEarningsScreen), findsOneWidget);
@@ -75,31 +80,64 @@ void main() {
         await tester.pumpAndSettle();
       }
       expect(fixture.dates.map((window) => window.period), [
-        DriverEarningsPeriod.week, DriverEarningsPeriod.today, DriverEarningsPeriod.month,
+        DriverEarningsPeriod.week,
+        DriverEarningsPeriod.today,
+        DriverEarningsPeriod.month,
       ]);
     });
   });
 
-  testWidgets('missing receipt is unavailable without treating it as zero', (tester) async {
-    await _route(tester, '/driver/earnings', DriverFinanceFixture(withReceipt: false), (_) async {
+  testWidgets('missing receipt is unavailable without treating it as zero',
+      (tester) async {
+    await _route(
+        tester, '/driver/earnings', DriverFinanceFixture(withReceipt: false),
+        (_) async {
       expect(find.text('Unavailable'), findsOneWidget);
       expect(find.text('0.00 JOD'), findsNothing);
       expect(find.textContaining('Some receipts'), findsOneWidget);
     });
   });
 
-  testWidgets('empty Cash period explicitly has no completed trips', (tester) async {
-    await _route(tester, '/driver/earnings', DriverFinanceFixture(empty: true), (_) async {
-      expect(find.text('No completed Cash trips in this period.'), findsOneWidget);
+  testWidgets('empty Cash period explicitly has no completed trips',
+      (tester) async {
+    await _route(tester, '/driver/earnings', DriverFinanceFixture(empty: true),
+        (_) async {
+      expect(
+          find.text('No completed Cash trips in this period.'), findsOneWidget);
+      expect(find.text('Go to Driver Home'), findsOneWidget);
     });
   });
 
-  testWidgets('production history filters and loads the next canonical page', (tester) async {
+  testWidgets('week view shows all 7 Jordan days Sat-Fri and month shows W1-W5',
+      (tester) async {
+    final fixture = DriverFinanceFixture();
+    await _route(tester, '/driver/earnings', fixture, (_) async {
+      for (final day in ['Sat', 'Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri']) {
+        expect(find.text(day), findsOneWidget);
+      }
+      await tester.ensureVisible(find.text('Sat'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Sat'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('0.00 JOD'), findsOneWidget);
+      await tester.drag(find.byType(ListView), const Offset(0, 400));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Month'));
+      await tester.pumpAndSettle();
+      for (final week in ['W1', 'W2', 'W3', 'W4', 'W5']) {
+        expect(find.text(week), findsOneWidget);
+      }
+    });
+  });
+
+  testWidgets('production history filters and loads the next canonical page',
+      (tester) async {
     final fixture = DriverFinanceFixture(paginate: true);
     await _route(tester, '/history', fixture, (_) async {
       expect(find.byType(DriverCanonicalHistoryScreen), findsOneWidget);
       expect(find.text('Abdali Mall'), findsOneWidget);
-      await tester.tap(find.widgetWithText(ChoiceChip, 'Cancelled'));
+      await tester
+          .tap(find.byKey(const ValueKey('driver-history-filter-cancelled')));
       await tester.pumpAndSettle();
       expect(find.text('Abdali Mall'), findsNothing);
       await tester.tap(find.text('Load more'));
@@ -109,17 +147,22 @@ void main() {
     });
   });
 
-  testWidgets('completed status and owned detail use matching receipt evidence', (tester) async {
+  testWidgets('completed status and owned detail use matching receipt evidence',
+      (tester) async {
     final fixture = DriverFinanceFixture();
-    await _route(tester, '/driver/completed?trip=$driverFinanceCompletedId', fixture, (_) async {
+    await _route(
+        tester, '/driver/completed?trip=$driverFinanceCompletedId', fixture,
+        (_) async {
       expect(find.byType(DriverHeritageCashScreen), findsOneWidget);
       expect(find.text('Trip completed'), findsOneWidget);
       expect(find.textContaining('RX-5200'), findsOneWidget);
       expect(find.text('Confirm cash received'), findsNothing);
     });
-    await _route(tester, '/history/$driverFinanceCancelledId', fixture, (_) async {
+    await _route(tester, '/history/$driverFinanceCancelledId', fixture,
+        (_) async {
       expect(find.textContaining('RX-5200'), findsNothing);
-      expect(find.text('Trip status: Cancelled'), findsOneWidget);
+      expect(find.text('Cancelled'), findsOneWidget);
+      expect(find.text('Get help with this ride'), findsNothing);
     });
   });
 
@@ -129,7 +172,9 @@ void main() {
     final container = ProviderContainer(overrides: [
       ...fixture.overrides(session: session),
       driverCashRecordsProvider.overrideWith((ref) =>
-          ref.watch(sessionControllerProvider).user?.id == ids.driverId ? fixture : null),
+          ref.watch(sessionControllerProvider).user?.id == ids.driverId
+              ? fixture
+              : null),
     ]);
     final provider = driverCashReceiptProvider(driverFinanceCompletedId);
     final subscription = container.listen(provider, (_, __) {});
@@ -137,7 +182,10 @@ void main() {
       final old = container.read(provider.future);
       session.replace();
       fixture.response.complete(DriverCashReceipt(
-        tripId: driverFinanceCompletedId, number: 'RX-5200', amountFils: 5200, issuedAt: driverFinanceNow,
+        tripId: driverFinanceCompletedId,
+        number: 'RX-5200',
+        amountFils: 5200,
+        issuedAt: driverFinanceNow,
       ));
       expect(await old, isNull);
     } finally {
@@ -148,11 +196,15 @@ void main() {
 
   for (final locale in [const Locale('en'), const Locale('ar')]) {
     for (final mode in Brightness.values) {
-      testWidgets('production earnings ${locale.languageCode} ${mode.name}', (tester) async {
-        await _route(tester, '/driver/earnings', DriverFinanceFixture(), (_) async {
+      testWidgets('production earnings ${locale.languageCode} ${mode.name}',
+          (tester) async {
+        await _route(tester, '/driver/earnings', DriverFinanceFixture(),
+            (_) async {
           final localeArabic = locale.languageCode == 'ar';
-          final ctx = tester.element(find.text(localeArabic ? 'الأرباح' : 'Earnings').first);
-          expect(Directionality.of(ctx), localeArabic ? TextDirection.rtl : TextDirection.ltr);
+          final ctx = tester
+              .element(find.text(localeArabic ? 'الأرباح' : 'Earnings').first);
+          expect(Directionality.of(ctx),
+              localeArabic ? TextDirection.rtl : TextDirection.ltr);
           expect(Theme.of(ctx).brightness, mode);
         }, locale: locale, brightness: mode);
       });

@@ -45,6 +45,7 @@ class GoogleDriverTripJourneyMap extends StatefulWidget {
     this.mapPadding = EdgeInsets.zero,
     this.pickupPoint,
     this.destinationPoint,
+    this.interactive = true,
   });
 
   final String tripId;
@@ -64,6 +65,7 @@ class GoogleDriverTripJourneyMap extends StatefulWidget {
   final EdgeInsets mapPadding;
   final LocationPoint? pickupPoint;
   final LocationPoint? destinationPoint;
+  final bool interactive;
 
   @override
   State<GoogleDriverTripJourneyMap> createState() =>
@@ -281,11 +283,13 @@ class _GoogleDriverTripJourneyMapState
 
     return Listener(
       behavior: HitTestBehavior.translucent,
-      onPointerDown: (_) {
-        _followCamera = false;
-        _programmaticMove = false;
-        _programmaticMoveTimer?.cancel();
-      },
+      onPointerDown: widget.interactive
+          ? (_) {
+              _followCamera = false;
+              _programmaticMove = false;
+              _programmaticMoveTimer?.cancel();
+            }
+          : null,
       child: GoogleMap(
         key: ValueKey('driver-journey-google-map-${widget.tripId}'),
         initialCameraPosition: CameraPosition(
@@ -297,9 +301,17 @@ class _GoogleDriverTripJourneyMapState
               : 12,
         ),
         style: isDark ? kHeritageMidnightMapStyle : null,
-        gestureRecognizers: <Factory<OneSequenceGestureRecognizer>>{
-          Factory<OneSequenceGestureRecognizer>(EagerGestureRecognizer.new),
-        },
+        gestureRecognizers: widget.interactive
+            ? <Factory<OneSequenceGestureRecognizer>>{
+                Factory<OneSequenceGestureRecognizer>(
+                  EagerGestureRecognizer.new,
+                ),
+              }
+            : const {},
+        scrollGesturesEnabled: widget.interactive,
+        zoomGesturesEnabled: widget.interactive,
+        tiltGesturesEnabled: widget.interactive,
+        rotateGesturesEnabled: widget.interactive,
         markers: markers,
         polylines: polylines,
         padding: widget.mapPadding,

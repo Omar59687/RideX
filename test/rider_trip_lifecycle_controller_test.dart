@@ -1646,6 +1646,9 @@ class _ForgedAssignedTrip extends Equatable implements RiderAssignedTrip {
       paymentMethodOverride ?? source.paymentMethod;
 
   @override
+  bool get awaitingCashCollection => false;
+
+  @override
   RiderTripPlace get pickup => source.pickup;
 
   @override

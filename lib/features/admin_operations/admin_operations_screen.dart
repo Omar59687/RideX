@@ -366,7 +366,7 @@ class _AdminSurfaceState extends ConsumerState<_AdminSurface>
       Text(t('Quick access', 'وصول سريع'),
           style: Theme.of(context).textTheme.titleMedium),
       TextButton(
-          onPressed: () => context.push('/admin/payments'),
+          onPressed: () => context.push('/admin/finances'),
           child: Text(t('Cash payment summaries', 'ملخصات المدفوعات النقدية'))),
     ];
   }

@@ -11,6 +11,7 @@ import 'package:ridex/core/models/place_selection_state.dart';
 import 'package:ridex/core/services/diagnostics/app_error_reporter.dart';
 import 'package:ridex/core/services/maps/ride_map_service.dart';
 import 'package:ridex/core/widgets/heritage_map_markers.dart';
+import 'package:ridex/features/rider_home/presentation/widgets/heritage_home_tokens.dart';
 
 class GoogleLocationSelectionMap extends StatefulWidget {
   const GoogleLocationSelectionMap({
@@ -25,6 +26,9 @@ class GoogleLocationSelectionMap extends StatefulWidget {
     this.selectOnCameraIdle = false,
     this.onCameraDragStart,
     this.onCameraDragEnd,
+    this.routeColor,
+    this.interactive = true,
+    this.mapPadding = EdgeInsets.zero,
   });
 
   final LocationEndpoint activeEndpoint;
@@ -37,6 +41,9 @@ class GoogleLocationSelectionMap extends StatefulWidget {
   final bool selectOnCameraIdle;
   final VoidCallback? onCameraDragStart;
   final VoidCallback? onCameraDragEnd;
+  final Color? routeColor;
+  final bool interactive;
+  final EdgeInsets mapPadding;
 
   @override
   State<GoogleLocationSelectionMap> createState() =>
@@ -117,6 +124,8 @@ class _GoogleLocationSelectionMapState
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final palette = HeritageHomePalette.of(context);
     final initialPoint = _activePoint ?? widget.currentLocation;
     final initialTarget = initialPoint == null
         ? const LatLng(31.9539, 35.9106)
@@ -127,23 +136,27 @@ class _GoogleLocationSelectionMapState
         target: initialTarget,
         zoom: initialPoint == null ? 8 : 16,
       ),
+      style: isDark ? kHeritageMidnightMapStyle : null,
+      padding: widget.mapPadding,
       markers: _markers,
       circles: _circles,
       polylines: buildRoutePolylines(
         geometry: widget.routeGeometry,
-        routeColor: context.rideXTheme.routeLive,
+        routeColor: widget.routeColor ?? palette.iris,
         haloColor: context.rideXTheme.mapRouteHalo,
       ),
-      onTap: (position) {
-        final point = LocationPoint(
-          latitude: position.latitude,
-          longitude: position.longitude,
-        );
-        if (widget.selectOnCameraIdle) {
-          _moveTo(point);
-        }
-        widget.onPointSelected(point);
-      },
+      onTap: widget.interactive
+          ? (position) {
+              final point = LocationPoint(
+                latitude: position.latitude,
+                longitude: position.longitude,
+              );
+              if (widget.selectOnCameraIdle) {
+                _moveTo(point);
+              }
+              widget.onPointSelected(point);
+            }
+          : null,
       onCameraMoveStarted: widget.selectOnCameraIdle
           ? () {
               if (!_isProgrammaticMove) {
@@ -263,14 +276,15 @@ class _GoogleLocationSelectionMapState
     required bool active,
     required BitmapDescriptor icon,
   }) {
+    final draggable = widget.interactive && active;
     return Marker(
       markerId: MarkerId(id),
       position: _latLng(location.point),
-      draggable: active,
+      draggable: draggable,
       icon: icon,
       anchor: const Offset(0.5, 1.0),
       infoWindow: InfoWindow(title: location.label),
-      onDragEnd: active
+      onDragEnd: draggable
           ? (position) => widget.onPointSelected(
                 LocationPoint(
                   latitude: position.latitude,

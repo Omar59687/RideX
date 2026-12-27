@@ -17,7 +17,7 @@ final class RiderTripLocationAdapter {
     required RiderTripLocationSource locations,
     DateTime Function()? clock,
     RiderTripLocationDelay? delay,
-    this.maximumLocationAge = const Duration(seconds: 45),
+    this.maximumLocationAge = const Duration(seconds: 60),
   })  : _trips = trips,
         _locations = locations,
         _clock = clock ?? DateTime.now,
@@ -284,13 +284,14 @@ final class RiderTripLocationAdapter {
                   expectedDriverId.toLowerCase()) {
             return;
           }
+          const maxFutureClockSkew = Duration(seconds: 10);
           final now = _clock().toUtc();
-          final age = now.difference(location.receivedAt);
-          if (location.receivedAt.isAfter(now) ||
-              location.recordedAt.isAfter(now) ||
-              age > maximumLocationAge ||
-              now.difference(location.recordedAt) > maximumLocationAge ||
-              age.isNegative) {
+          final receivedAge = now.difference(location.receivedAt);
+          final recordedAge = now.difference(location.recordedAt);
+          if (receivedAge < -maxFutureClockSkew ||
+              recordedAge < -maxFutureClockSkew ||
+              receivedAge > maximumLocationAge ||
+              recordedAge > maximumLocationAge) {
             clearStaleLocation();
             return;
           }

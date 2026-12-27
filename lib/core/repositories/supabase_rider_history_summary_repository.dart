@@ -1,5 +1,6 @@
 import 'package:ridex/core/models/driver_trip_completion.dart';
 import 'package:ridex/core/models/fare_quote.dart';
+import 'package:ridex/core/models/location_point.dart';
 import 'package:ridex/core/models/payment_method.dart';
 import 'package:ridex/core/models/ride_role.dart';
 import 'package:ridex/core/models/session_status.dart';
@@ -133,6 +134,10 @@ final class SupabaseRiderHistorySummaryRepository
           pickupLabel: _locationLabel(extra['pickup']) ?? row.pickupLabel,
           destinationLabel:
               _locationLabel(extra['destination']) ?? row.destinationLabel,
+          pickupPoint: _locationPoint(extra['pickup']) ?? row.pickupPoint,
+          destinationPoint:
+              _locationPoint(extra['destination']) ?? row.destinationPoint,
+          stopPoints: row.stopPoints,
           fareFils: _nonNegativeIntOrNull(extra['current_fare_fils']),
           currency: _nonEmptyStringOrNull(extra['currency']),
           completedAt: _optionalTimestamp(extra['completed_at']) ??
@@ -169,7 +174,7 @@ final class SupabaseRiderHistorySummaryRepository
     }
 
     // Participant-RLS read of ordered intermediate stops (`public.trip_stops`).
-    final stopLabels = await _readTripStopLabels(tripId);
+    final stops = await _readTripStops(tripId);
 
     // Participant-RLS read of locked quote (`public.fare_quotes`) for vehicle
     // category and authoritative itemized fare breakdown.
@@ -197,12 +202,17 @@ final class SupabaseRiderHistorySummaryRepository
       completedAt: _optionalTimestamp(row['completed_at']) ??
           _optionalTimestamp(row['terminated_at']),
       vehicleTypeCode: quoteMeta?.vehicleTypeCode,
-      stopLabels: stopLabels,
+      stopLabels: stops.labels,
+      pickupPoint: _locationPoint(row['pickup']),
+      destinationPoint: _locationPoint(row['destination']),
+      stopPoints: stops.points,
       fareBreakdown: quoteMeta?.breakdown,
     );
   }
 
-  Future<List<String>> _readTripStopLabels(String tripId) async {
+  Future<({List<String> labels, List<LocationPoint> points})> _readTripStops(
+    String tripId,
+  ) async {
     try {
       final dynamic rows = await client
           .from('trip_stops')
@@ -210,17 +220,31 @@ final class SupabaseRiderHistorySummaryRepository
           .eq('trip_id', tripId)
           .order('sequence', ascending: true)
           .timeout(_timeout);
-      if (!_authorized || rows is! List) return const [];
-      final labels = <String>[];
-      for (final raw in rows) {
-        if (raw is! Map) continue;
-        final label = _nonEmptyStringOrNull(raw['label']) ??
-            _locationLabel(raw['location']);
-        if (label != null) labels.add(label);
+      if (!_authorized || rows is! List) {
+        return (
+          labels: const <String>[],
+          points: const <LocationPoint>[],
+        );
       }
-      return labels;
+      final labels = <String>[];
+      final points = <LocationPoint>[];
+      for (var index = 0; index < rows.length; index++) {
+        final raw = rows[index];
+        if (raw is! Map) continue;
+        final point = _locationPoint(raw['location']);
+        if (point == null) continue;
+        final label = _nonEmptyStringOrNull(raw['label']) ??
+            _locationLabel(raw['location']) ??
+            'Stop ${index + 1}';
+        points.add(point);
+        labels.add(label);
+      }
+      return (labels: labels, points: points);
     } on Object {
-      return const [];
+      return (
+        labels: const <String>[],
+        points: const <LocationPoint>[],
+      );
     }
   }
 
@@ -308,6 +332,24 @@ String? _locationLabel(Object? value) {
     return null;
   }
   return label.trim();
+}
+
+LocationPoint? _locationPoint(Object? value) {
+  if (value is! Map) return null;
+  final lat = value['latitude'] ?? value['lat'];
+  final lng = value['longitude'] ?? value['lng'];
+  if (lat is! num || lng is! num) return null;
+  final latitude = lat.toDouble();
+  final longitude = lng.toDouble();
+  if (!latitude.isFinite ||
+      !longitude.isFinite ||
+      latitude < -90 ||
+      latitude > 90 ||
+      longitude < -180 ||
+      longitude > 180) {
+    return null;
+  }
+  return LocationPoint(latitude: latitude, longitude: longitude);
 }
 
 bool _isRider(SessionState state, String riderId) =>

@@ -120,13 +120,14 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(reader.exactIds, [_trip]);
-    expect(find.text('Trip status: Completed'), findsOneWidget);
+    expect(find.text('Completed'), findsOneWidget);
     expect(find.text('Exact saved pickup'), findsOneWidget);
     expect(find.text('Exact saved stop'), findsOneWidget);
     expect(find.text('31.96, 35.94'), findsOneWidget);
     expect(find.textContaining('JOD'), findsNothing);
     expect(find.textContaining('Payment'), findsNothing);
     expect(find.textContaining('Receipt'), findsNothing);
+    expect(find.text('Get help with this ride'), findsNothing);
 
     await tester.tap(find.byTooltip('Trip history'));
     await tester.pumpAndSettle();

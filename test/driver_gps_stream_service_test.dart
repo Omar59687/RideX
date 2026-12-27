@@ -286,9 +286,9 @@ void main() {
       final sub = service
           .foregroundFixes(DriverGpsTrackingConfig.available)
           .listen(fixes.add);
-      for (var tick = 1; tick <= 9; tick++) {
-        now = timestamp.add(Duration(seconds: tick * 20));
-        time.elapse(const Duration(seconds: 20));
+      for (var tick = 1; tick <= 18; tick++) {
+        now = timestamp.add(Duration(seconds: tick * 10));
+        time.elapse(GeolocatorDriverGpsStreamService.refreshInterval);
         expect(fixes.length, tick);
         expect(fixes.last.recordedAt, now);
       }
@@ -296,7 +296,7 @@ void main() {
       sub.cancel();
       time.flushMicrotasks();
       time.elapse(const Duration(seconds: 40));
-      expect(calls, 9);
+      expect(calls, 18);
       source.close();
       time.flushMicrotasks();
       expect(time.pendingTimers, isEmpty);
@@ -330,8 +330,8 @@ void main() {
           .foregroundFixes(DriverGpsTrackingConfig.available)
           .listen(fixes.add);
       for (var tick = 1; tick <= 4; tick++) {
-        now = timestamp.add(Duration(seconds: tick * 20));
-        time.elapse(const Duration(seconds: 20));
+        now = timestamp.add(Duration(seconds: tick * 10));
+        time.elapse(GeolocatorDriverGpsStreamService.refreshInterval);
         expect(fixes.length, tick == 4 ? 1 : 0);
       }
       expect(reporter.reports.length, 1);
@@ -364,7 +364,7 @@ void main() {
       final sub = service
           .foregroundFixes(DriverGpsTrackingConfig.available)
           .listen(fixes.add);
-      time.elapse(const Duration(seconds: 20));
+      time.elapse(GeolocatorDriverGpsStreamService.refreshInterval);
       expect(calls, 1);
       time.elapse(const Duration(seconds: 5));
       expect(calls, 1);
@@ -406,7 +406,7 @@ void main() {
       final sub = service
           .foregroundFixes(DriverGpsTrackingConfig.available)
           .listen(fixes.add);
-      time.elapse(const Duration(seconds: 20));
+      time.elapse(GeolocatorDriverGpsStreamService.refreshInterval);
       sub.pause();
       first.complete(position(observedAt: now));
       time.flushMicrotasks();
@@ -415,7 +415,7 @@ void main() {
       expect(fixes, isEmpty);
       now = timestamp.add(const Duration(seconds: 100));
       sub.resume();
-      time.elapse(const Duration(seconds: 20));
+      time.elapse(GeolocatorDriverGpsStreamService.refreshInterval);
       expect(calls, 2);
       expect(fixes.length, 1);
       sub.cancel();
@@ -461,7 +461,7 @@ void main() {
           .foregroundFixes(DriverGpsTrackingConfig.available)
           .listen(fixes.add);
       time.flushMicrotasks();
-      time.elapse(const Duration(seconds: 20));
+      time.elapse(GeolocatorDriverGpsStreamService.refreshInterval);
       expect(platform.requestedSettings.length, 2);
       for (final settings in platform.requestedSettings) {
         expect(settings, isA<AndroidSettings>());

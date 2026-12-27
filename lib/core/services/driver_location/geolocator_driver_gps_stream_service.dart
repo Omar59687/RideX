@@ -23,7 +23,7 @@ class GeolocatorDriverGpsStreamService implements DriverGpsStreamService {
   final AppErrorReporter _errorReporter;
   final Future<Position> Function(LocationSettings settings) _currentPosition;
   final DateTime Function() _clock;
-  static const refreshInterval = Duration(seconds: 20);
+  static const refreshInterval = Duration(seconds: 10);
   static const observationTimeout = Duration(seconds: 10);
 
   static LocationSettings _settings({

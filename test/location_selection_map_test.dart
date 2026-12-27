@@ -37,6 +37,9 @@ void main() {
             selectOnCameraIdle = false,
             onCameraDragStart,
             onCameraDragEnd,
+            Color? routeColor,
+            bool interactive = true,
+            EdgeInsets mapPadding = EdgeInsets.zero,
           }) {
             return TextButton(
               key: const ValueKey('fake-selection-map'),

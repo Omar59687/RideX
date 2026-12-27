@@ -140,6 +140,7 @@ class RiderAssignedTrip extends Equatable {
     required this.vehicle,
     required DateTime acceptedAt,
     required DateTime updatedAt,
+    this.awaitingCashCollection = false,
   })  : tripId = _canonicalId(tripId, 'tripId'),
         bookingRequestId = _canonicalId(bookingRequestId, 'bookingRequestId'),
         riderId = _canonicalId(riderId, 'riderId'),
@@ -219,6 +220,7 @@ class RiderAssignedTrip extends Equatable {
   final RiderVehicleSummary vehicle;
   final DateTime acceptedAt;
   final DateTime updatedAt;
+  final bool awaitingCashCollection;
 
   bool get isTerminal => switch (status) {
         DriverTripLifecycleStatus.completed ||
@@ -255,6 +257,7 @@ class RiderAssignedTrip extends Equatable {
         vehicle,
         acceptedAt,
         updatedAt,
+        awaitingCashCollection,
       ];
 }
 
