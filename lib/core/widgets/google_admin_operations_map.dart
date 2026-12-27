@@ -12,12 +12,16 @@ final class AdminMapPin {
     this.onTap, {
     this.pickup = false,
     this.driver = false,
+    this.title,
+    this.snippet,
   });
 
   final String id;
   final LocationPoint point;
   final VoidCallback onTap;
   final bool pickup, driver;
+  final String? title;
+  final String? snippet;
 }
 
 class GoogleAdminOperationsMap extends StatefulWidget {
@@ -64,8 +68,11 @@ class _GoogleAdminOperationsMapState extends State<GoogleAdminOperationsMap> {
         ? _latLng(widget.pins.first.point)
         : const LatLng(31.9539, 35.9106);
 
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+
     return GoogleMap(
       initialCameraPosition: CameraPosition(target: initialPoint, zoom: 12),
+      style: isDark ? kHeritageMidnightMapStyle : null,
       myLocationEnabled: false,
       myLocationButtonEnabled: false,
       zoomControlsEnabled: false,
@@ -75,8 +82,11 @@ class _GoogleAdminOperationsMapState extends State<GoogleAdminOperationsMap> {
           Marker(
             markerId: MarkerId(pin.id),
             position: _latLng(pin.point),
-            consumeTapEvents: true,
+            consumeTapEvents: pin.title == null && pin.snippet == null,
             onTap: pin.onTap,
+            infoWindow: pin.title == null && pin.snippet == null
+                ? InfoWindow.noText
+                : InfoWindow(title: pin.title, snippet: pin.snippet),
             anchor:
                 pin.driver ? const Offset(0.5, 0.5) : const Offset(0.5, 1.0),
             flat: pin.driver,

@@ -59,6 +59,8 @@ class _HeritageTripDetailsMapState
   List<LocationPoint> _fetchedGeometry = const [];
   String? _fetchedRouteKey;
   int _fetchGeneration = 0;
+  bool _loadingRoute = false;
+  bool _routeFailed = false;
 
   bool get _canRenderRealMap =>
       EnvConfig.hasMapsConfig &&
@@ -79,6 +81,7 @@ class _HeritageTripDetailsMapState
   void initState() {
     super.initState();
     if (_canRenderRealMap && widget.routeGeometry.length < 2) {
+      _loadingRoute = true;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) unawaited(_fetchRouteGeometry());
       });
@@ -92,10 +95,17 @@ class _HeritageTripDetailsMapState
     if (widget.routeGeometry.length >= 2) {
       _fetchedGeometry = const [];
       _fetchedRouteKey = null;
+      _loadingRoute = false;
+      _routeFailed = false;
       return;
     }
     if (_routeKey() != _fetchedRouteKey) {
-      unawaited(_fetchRouteGeometry());
+      _fetchedGeometry = const [];
+      _loadingRoute = true;
+      _routeFailed = false;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) unawaited(_fetchRouteGeometry());
+      });
     }
   }
 
@@ -116,9 +126,23 @@ class _HeritageTripDetailsMapState
       destination: destination,
       intermediatePoints: widget.stopPoints,
     );
-    if (!request.hasDistinctEndpoints) return;
+    if (!request.hasDistinctEndpoints) {
+      if (mounted && (_loadingRoute || !_routeFailed)) {
+        setState(() {
+          _loadingRoute = false;
+          _routeFailed = true;
+        });
+      }
+      return;
+    }
     final generation = ++_fetchGeneration;
     _fetchedRouteKey = key;
+    if (mounted && (!_loadingRoute || _routeFailed)) {
+      setState(() {
+        _loadingRoute = true;
+        _routeFailed = false;
+      });
+    }
     try {
       final result = await ref.read(routeRepositoryProvider).calculateRoute(
             request,
@@ -127,15 +151,29 @@ class _HeritageTripDetailsMapState
         return;
       }
       if (result.geometry.length >= 2) {
-        setState(() => _fetchedGeometry = result.geometry);
+        setState(() {
+          _fetchedGeometry = result.geometry;
+          _loadingRoute = false;
+          _routeFailed = false;
+        });
       } else {
         _fetchedRouteKey = null;
+        setState(() {
+          _loadingRoute = false;
+          _routeFailed = true;
+        });
       }
     } on Object {
       // Keep direct waypoint fallback cleanly if route lookup is unavailable
       // and allow transient failures to retry on the next rebuild/update.
       if (generation == _fetchGeneration && _routeKey() == key) {
         _fetchedRouteKey = null;
+        if (mounted) {
+          setState(() {
+            _loadingRoute = false;
+            _routeFailed = true;
+          });
+        }
       }
     }
   }
@@ -152,11 +190,13 @@ class _HeritageTripDetailsMapState
           ? widget.routeGeometry
           : (_fetchedGeometry.length >= 2
               ? _fetchedGeometry
-              : <LocationPoint>[
-                  pickup,
-                  ...widget.stopPoints,
-                  destination,
-                ]);
+              : (_loadingRoute || !_routeFailed
+                  ? const <LocationPoint>[]
+                  : <LocationPoint>[
+                      pickup,
+                      ...widget.stopPoints,
+                      destination,
+                    ]));
       final journeyStops = <GoogleDriverJourneyStop>[
         for (var i = 0; i < widget.stopPoints.length; i++)
           GoogleDriverJourneyStop(

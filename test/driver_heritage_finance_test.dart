@@ -5,11 +5,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ridex/app/router/app_router.dart';
 import 'package:ridex/app/theme/app_theme.dart';
+import 'package:ridex/core/models/driver_trip_completion.dart';
 import 'package:ridex/core/providers/session_providers.dart';
 import 'package:ridex/features/driver_finance/driver_earnings_screen.dart';
 import 'package:ridex/features/driver_finance/driver_finance_providers.dart';
 import 'package:ridex/features/driver_finance/driver_heritage_cash_screen.dart';
 import 'package:ridex/features/history/data/driver_cash_records.dart';
+import 'package:ridex/features/history/data/driver_trip_history_contract.dart';
 import 'package:ridex/features/history/presentation/screens/driver_canonical_history_screens.dart';
 import 'package:ridex/l10n/generated/app_localizations.dart';
 
@@ -57,6 +59,67 @@ class _DelayedReceiptFixture extends DriverFinanceFixture {
   final response = Completer<DriverCashReceipt?>();
   @override
   Future<DriverCashReceipt?> readCashReceipt(String tripId) => response.future;
+}
+
+class _MultiTripFinanceFixture extends DriverFinanceFixture {
+  static const secondTripId = 'a8100000-0000-0000-0000-000000000099';
+
+  DriverTripHistoryTrip secondCompletedTrip() {
+    final created = driverFinanceNow.subtract(const Duration(hours: 2));
+    return DriverTripHistoryTrip(
+      tripId: secondTripId,
+      driverId: ids.driverId,
+      version: 4,
+      status: DriverTripLifecycleStatus.completed,
+      createdAt: created,
+      updatedAt: created.add(const Duration(minutes: 15)),
+      pickup: DriverFinanceFixture.pickup,
+      destination: const DriverHistoryLocation(
+          latitude: 31.97, longitude: 35.90, label: 'Taj Mall'),
+      cashFareFils: 3800,
+    );
+  }
+
+  @override
+  Future<List<DriverCompletedCashTrip>> readCompletedCashPage(
+    DriverEarningsWindow window, {
+    String? afterTripId,
+  }) async {
+    dates.add(window);
+    if (afterTripId != null) return [];
+    final first = trip(driverFinanceCompletedId);
+    final second = secondCompletedTrip();
+    final rows = [
+      DriverCompletedCashTrip(first, first.updatedAt),
+      DriverCompletedCashTrip(second, second.updatedAt),
+    ]..sort((a, b) => a.trip.tripId.compareTo(b.trip.tripId));
+    return rows
+        .where((r) =>
+            !r.completedAt.isBefore(window.start) &&
+            !r.completedAt.isAfter(window.asOf))
+        .toList();
+  }
+
+  @override
+  Future<DriverCashReceipt?> readCashReceipt(String tripId) async {
+    if (tripId == driverFinanceCompletedId) {
+      return DriverCashReceipt(
+        tripId: tripId,
+        number: 'RX-5200',
+        amountFils: 5200,
+        issuedAt: driverFinanceNow.subtract(const Duration(minutes: 39)),
+      );
+    }
+    if (tripId == secondTripId) {
+      return DriverCashReceipt(
+        tripId: tripId,
+        number: 'RX-3800',
+        amountFils: 3800,
+        issuedAt: driverFinanceNow.subtract(const Duration(hours: 1)),
+      );
+    }
+    return null;
+  }
 }
 
 void main() {
@@ -192,6 +255,42 @@ void main() {
       subscription.close();
       container.dispose();
     }
+  });
+
+  testWidgets('2+ completed trips sum cleanly and cancelled trips render',
+      (tester) async {
+    final fixture = _MultiTripFinanceFixture();
+    await _route(tester, '/driver/earnings', fixture, (_) async {
+      expect(find.byType(DriverEarningsScreen), findsOneWidget);
+      expect(find.text('9.00 JOD'), findsOneWidget);
+      expect(find.text('4.50 JOD'), findsOneWidget);
+      expect(find.text('2'), findsOneWidget);
+      expect(find.text('Cancelled trips'), findsWidgets);
+      await tester.ensureVisible(find.text('University of Jordan'));
+      await tester.pumpAndSettle();
+      expect(find.text('University of Jordan'), findsOneWidget);
+      expect(find.text('Cancelled'), findsOneWidget);
+      await tester.tap(find.text('University of Jordan'));
+      await tester.pumpAndSettle();
+      expect(find.text('Cancelled'), findsOneWidget);
+    });
+  });
+
+  testWidgets('Arabic RTL renders cancelled trips cleanly at 360dp',
+      (tester) async {
+    tester.view.physicalSize = const Size(360, 800);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
+    await _route(tester, '/driver/earnings', _MultiTripFinanceFixture(),
+        (_) async {
+      expect(find.text('الرحلات الملغاة'), findsOneWidget);
+      expect(find.text('ملغاة'), findsOneWidget);
+      expect(find.text('9.00 د.أ'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    }, locale: const Locale('ar'));
   });
 
   for (final locale in [const Locale('en'), const Locale('ar')]) {

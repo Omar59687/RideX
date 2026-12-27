@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:ridex/app/router/route_names.dart';
 import 'package:ridex/app/theme/app_spacing.dart';
+import 'package:ridex/app/theme/app_text_styles.dart';
 import 'package:ridex/core/models/booking_draft.dart';
 import 'package:ridex/core/models/booking_handoff.dart';
 import 'package:ridex/core/models/fare_quote.dart';
@@ -1525,10 +1526,14 @@ class _AuthoritativeFareCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = HeritageHomePalette.of(context);
+    final isArabic = Localizations.localeOf(context).languageCode == 'ar';
+    final fontFamily = isArabic ? AppTextStyles.arabicFontFamily : null;
     final breakdown = quote.breakdown;
     return Semantics(
       container: true,
-      label: 'Upfront fare, total ${formatFareFils(quote.fixedFareFils)}',
+      label: isArabic
+          ? 'الأجرة المسبقة، الإجمالي ${formatFareFils(quote.fixedFareFils)}'
+          : 'Upfront fare, total ${formatFareFils(quote.fixedFareFils)}',
       child: Container(
         padding: const EdgeInsets.all(12),
         decoration: BoxDecoration(
@@ -1540,8 +1545,9 @@ class _AuthoritativeFareCard extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              'Upfront fare',
+              isArabic ? 'الأجرة المسبقة' : 'Upfront fare',
               style: TextStyle(
+                fontFamily: fontFamily,
                 fontSize: 15.5,
                 fontWeight: FontWeight.w800,
                 color: palette.ink,
@@ -1549,30 +1555,32 @@ class _AuthoritativeFareCard extends StatelessWidget {
             ),
             const SizedBox(height: 8),
             _FareFilsRow(
-                label: 'Base fare',
+                label: isArabic ? 'الأجرة الأساسية' : 'Base fare',
                 value: formatFareFils(breakdown.baseFareFils)),
             const SizedBox(height: 4),
             _FareFilsRow(
-                label: 'Distance',
+                label: isArabic ? 'المسافة' : 'Distance',
                 value: formatFareFils(breakdown.distanceFils)),
             const SizedBox(height: 4),
             _FareFilsRow(
-                label: 'Duration',
+                label: isArabic ? 'المدة' : 'Duration',
                 value: formatFareFils(breakdown.durationFils)),
             const SizedBox(height: 4),
             _FareFilsRow(
-                label: 'Stops', value: formatFareFils(breakdown.stopsFils)),
+                label: isArabic ? 'التوقفات' : 'Stops',
+                value: formatFareFils(breakdown.stopsFils)),
             const SizedBox(height: 4),
             _FareFilsRow(
-                label: 'Subtotal',
+                label: isArabic ? 'المجموع الفرعي' : 'Subtotal',
                 value: formatFareFils(breakdown.subtotalFils)),
             Divider(color: palette.line, height: 14),
             Row(
               children: [
                 Expanded(
                   child: Text(
-                    'Total',
+                    isArabic ? 'الإجمالي' : 'Total',
                     style: TextStyle(
+                      fontFamily: fontFamily,
                       fontSize: 15,
                       fontWeight: FontWeight.w700,
                       color: palette.ink,
@@ -1582,6 +1590,7 @@ class _AuthoritativeFareCard extends StatelessWidget {
                 Text(
                   formatFareFils(quote.fixedFareFils),
                   style: TextStyle(
+                    fontFamily: fontFamily,
                     fontSize: 22,
                     fontWeight: FontWeight.w800,
                     color: palette.iris,
@@ -1592,12 +1601,19 @@ class _AuthoritativeFareCard extends StatelessWidget {
             ),
             const SizedBox(height: 8),
             Text(
-              'Fixed fare · Quote v${quote.quoteVersion} · '
-              'Pricing v${quote.pricingVersion} · '
-              '${quote.status == FareQuoteStatus.locked ? 'Locked' : 'Expires ${_expiryLabel(quote.expiresAt)}'}'
-              '${breakdown.minimumApplied ? ' · Minimum fare applied' : ''} · '
-              'Rounded to the nearest ${breakdown.roundingIncrementFils} fils.',
+              isArabic
+                  ? 'أجرة ثابتة · عرض v${quote.quoteVersion} · '
+                      'تسعير v${quote.pricingVersion} · '
+                      '${quote.status == FareQuoteStatus.locked ? 'مثبّت' : 'ينتهي ${_expiryLabel(quote.expiresAt)}'}'
+                      '${breakdown.minimumApplied ? ' · طُبّقت الأجرة الدنيا' : ''} · '
+                      'مقرّبة لأقرب ${breakdown.roundingIncrementFils} فلس.'
+                  : 'Fixed fare · Quote v${quote.quoteVersion} · '
+                      'Pricing v${quote.pricingVersion} · '
+                      '${quote.status == FareQuoteStatus.locked ? 'Locked' : 'Expires ${_expiryLabel(quote.expiresAt)}'}'
+                      '${breakdown.minimumApplied ? ' · Minimum fare applied' : ''} · '
+                      'Rounded to the nearest ${breakdown.roundingIncrementFils} fils.',
               style: TextStyle(
+                fontFamily: fontFamily,
                 fontSize: 12,
                 height: 1.4,
                 color: palette.secondary,
@@ -1861,12 +1877,15 @@ class _FareFilsRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = HeritageHomePalette.of(context);
+    final isArabic = Localizations.localeOf(context).languageCode == 'ar';
+    final fontFamily = isArabic ? AppTextStyles.arabicFontFamily : null;
     return Row(
       children: [
         Expanded(
           child: Text(
             label,
             style: TextStyle(
+              fontFamily: fontFamily,
               fontSize: 13,
               color: palette.secondary,
             ),
@@ -1875,6 +1894,7 @@ class _FareFilsRow extends StatelessWidget {
         Text(
           value,
           style: TextStyle(
+            fontFamily: fontFamily,
             fontSize: 13,
             fontWeight: FontWeight.w600,
             color: palette.ink,

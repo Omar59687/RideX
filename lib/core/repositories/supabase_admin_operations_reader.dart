@@ -84,17 +84,37 @@ final class SupabaseAdminOperationsReader implements AdminOperationsReader {
         longitude: (point['longitude'] as num).toDouble());
   }
 
+  static String? _optionalText(Object? value) {
+    if (value is! String) return null;
+    final trimmed = value.trim();
+    return trimmed.isEmpty ? null : trimmed;
+  }
+
+  static int? _optionalCount(Object? value) {
+    if (value is! int || value < 0) return null;
+    return value;
+  }
+
   static AdminDriverPosition _driver(Map<String, dynamic> row) {
     final state = DriverAvailabilityStateX.fromDatabase(row['state'] as String);
     final gps = AdminGps.values.byName(row['gps'] as String);
     if (gps == AdminGps.fresh && state == DriverAvailabilityState.offline) {
       throw const FormatException('Offline driver position.');
     }
-    return AdminDriverPosition(_id(row['id']), state, gps,
-        gps == AdminGps.fresh ? _point(row['position']) : null,
-        positionUntil: gps == AdminGps.fresh
-            ? DateTime.parse(row['position_until'] as String).toUtc()
-            : null);
+    return AdminDriverPosition(
+      _id(row['id']),
+      state,
+      gps,
+      gps == AdminGps.fresh ? _point(row['position']) : null,
+      positionUntil: gps == AdminGps.fresh
+          ? DateTime.parse(row['position_until'] as String).toUtc()
+          : null,
+      displayName: _optionalText(row['display_name']),
+      vehicleMake: _optionalText(row['vehicle_make']),
+      vehicleModel: _optionalText(row['vehicle_model']),
+      vehicleColor: _optionalText(row['vehicle_color']),
+      vehiclePlate: _optionalText(row['vehicle_plate']),
+    );
   }
 
   static AdminActiveTrip _trip(Map<String, dynamic> row) {
@@ -108,7 +128,17 @@ final class SupabaseAdminOperationsReader implements AdminOperationsReader {
     }.contains(status)) {
       throw const FormatException('Inactive trip.');
     }
-    return AdminActiveTrip(_id(row['id']), status, _point(row['pickup']),
-        _point(row['destination']));
+    return AdminActiveTrip(
+      _id(row['id']),
+      status,
+      _point(row['pickup']),
+      _point(row['destination']),
+      riderName: _optionalText(row['rider_name']),
+      driverName: _optionalText(row['driver_name']),
+      pickupLabel: _optionalText(row['pickup_label']),
+      destinationLabel: _optionalText(row['destination_label']),
+      fareFils: _optionalCount(row['fare_fils']),
+      currency: _optionalText(row['currency']),
+    );
   }
 }

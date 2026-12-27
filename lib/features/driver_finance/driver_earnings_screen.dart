@@ -5,6 +5,7 @@ import 'package:intl/intl.dart';
 import 'package:ridex/app/theme/app_text_styles.dart';
 import 'package:ridex/core/providers/session_providers.dart';
 import 'package:ridex/features/history/data/driver_cash_records.dart';
+import 'package:ridex/features/history/data/driver_trip_history_contract.dart';
 import 'package:ridex/features/rider_home/presentation/widgets/heritage_home_tokens.dart';
 
 import 'driver_finance_providers.dart';
@@ -23,6 +24,10 @@ class _DriverEarningsState extends ConsumerState<DriverEarningsScreen> {
   @override
   Widget build(BuildContext context) {
     final result = ref.watch(driverCashEarningsProvider(_period));
+    final cancelledResult =
+        ref.watch(driverPeriodCancelledTripsProvider(_period));
+    final cancelledTrips =
+        cancelledResult.valueOrNull ?? const <DriverTripHistoryTrip>[];
     final palette = HeritageHomePalette.of(context);
     final locale = Localizations.localeOf(context);
     final fontFamily = AppTextStyles.fontFamilyFor(locale);
@@ -49,7 +54,11 @@ class _DriverEarningsState extends ConsumerState<DriverEarningsScreen> {
           backgroundColor: palette.surface,
           onRefresh: () async {
             ref.invalidate(driverCashEarningsProvider(_period));
-            await ref.read(driverCashEarningsProvider(_period).future);
+            ref.invalidate(driverPeriodCancelledTripsProvider(_period));
+            await Future.wait([
+              ref.read(driverCashEarningsProvider(_period).future),
+              ref.read(driverPeriodCancelledTripsProvider(_period).future),
+            ]);
           },
           child: ListView(
             physics: const AlwaysScrollableScrollPhysics(),
@@ -157,6 +166,7 @@ class _DriverEarningsState extends ConsumerState<DriverEarningsScreen> {
                     '${identityHashCode(ref.watch(sessionControllerProvider))}-${_period.name}',
                   ),
                   data: result.valueOrNull!,
+                  cancelledTrips: cancelledTrips,
                   window: window,
                   range: start == end ? start : '$start – $end',
                 ),
@@ -185,12 +195,14 @@ class _ChartBucket {
 class _EarningsContent extends StatefulWidget {
   const _EarningsContent({
     required this.data,
+    required this.cancelledTrips,
     required this.window,
     required this.range,
     super.key,
   });
 
   final DriverCashEarnings data;
+  final List<DriverTripHistoryTrip> cancelledTrips;
   final DriverEarningsWindow window;
   final String range;
 
@@ -445,7 +457,7 @@ class _EarningsContentState extends State<_EarningsContent> {
         ),
         const SizedBox(height: 12),
 
-        // 2-column summary metrics row
+        // Balanced 2+1 summary metrics (Completed, Cancelled, Avg per trip)
         Row(
           children: [
             Expanded(
@@ -460,16 +472,24 @@ class _EarningsContentState extends State<_EarningsContent> {
             const SizedBox(width: 10),
             Expanded(
               child: _MetricCard(
-                icon: Icons.trending_up_rounded,
-                iconColor: palette.iris,
-                label: driverText(context, 'Avg per trip', 'المتوسط للرحلة'),
-                value: missingAllReceipts || data.trips.isEmpty
-                    ? '—'
-                    : driverCashLabel(context, avgFils),
+                icon: Icons.cancel_outlined,
+                iconColor: palette.coral,
+                label: driverText(context, 'Cancelled trips', 'رحلات ملغاة'),
+                value: '${widget.cancelledTrips.length}',
                 fontFamily: fontFamily,
               ),
             ),
           ],
+        ),
+        const SizedBox(height: 10),
+        _CompactMetricRow(
+          icon: Icons.trending_up_rounded,
+          iconColor: palette.iris,
+          label: driverText(context, 'Avg per trip', 'المتوسط للرحلة'),
+          value: missingAllReceipts || data.trips.isEmpty
+              ? '—'
+              : driverCashLabel(context, avgFils),
+          fontFamily: fontFamily,
         ),
         const SizedBox(height: 14),
 
@@ -678,7 +698,158 @@ class _EarningsContentState extends State<_EarningsContent> {
               ),
             ),
         ],
+        if (widget.cancelledTrips.isNotEmpty) ...[
+          const SizedBox(height: 16),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  driverText(context, 'Cancelled trips', 'الرحلات الملغاة'),
+                  style: headingStyle,
+                ),
+              ),
+              Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                decoration: BoxDecoration(
+                  color: palette.coral.withValues(alpha: 0.14),
+                  borderRadius: BorderRadius.circular(999),
+                ),
+                child: Text(
+                  '${widget.cancelledTrips.length}',
+                  style: TextStyle(
+                    fontFamily: fontFamily,
+                    color: palette.coral,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          for (final trip in widget.cancelledTrips)
+            DriverFinanceCard(
+              onTap: () => context.push('/history/${trip.tripId}'),
+              child: ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: Container(
+                  width: 40,
+                  height: 40,
+                  decoration: BoxDecoration(
+                    color: palette.coral.withValues(alpha: 0.14),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Icon(
+                    Icons.cancel_outlined,
+                    color: palette.coral,
+                    size: 20,
+                  ),
+                ),
+                title: Text(
+                  trip.destination.displayValue,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontFamily: fontFamily,
+                    color: palette.ink,
+                    fontWeight: FontWeight.w600,
+                    fontSize: 14,
+                  ),
+                ),
+                subtitle: Text(
+                  '${trip.pickup.displayValue} · ${date.format(trip.updatedAt.add(DriverEarningsWindow.jordanOffset))}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontFamily: fontFamily,
+                    color: palette.secondary,
+                    fontSize: 12,
+                  ),
+                ),
+                trailing: Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: palette.coral.withValues(alpha: 0.14),
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: Text(
+                    driverText(context, 'Cancelled', 'ملغاة'),
+                    style: TextStyle(
+                      fontFamily: fontFamily,
+                      color: palette.coral,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+        ],
       ],
+    );
+  }
+}
+
+class _CompactMetricRow extends StatelessWidget {
+  const _CompactMetricRow({
+    required this.icon,
+    required this.iconColor,
+    required this.label,
+    required this.value,
+    required this.fontFamily,
+  });
+
+  final IconData icon;
+  final Color iconColor;
+  final String label;
+  final String value;
+  final String fontFamily;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = HeritageHomePalette.of(context);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      decoration: BoxDecoration(
+        color: palette.surface,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: palette.line),
+      ),
+      child: Row(
+        children: [
+          Icon(icon, size: 18, color: iconColor),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontFamily: fontFamily,
+                color: palette.secondary,
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+          const SizedBox(width: 12),
+          Text(
+            value,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontFamily: fontFamily,
+              color: palette.ink,
+              fontSize: 16,
+              fontWeight: FontWeight.w800,
+              fontFeatures: const [FontFeature.tabularFigures()],
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

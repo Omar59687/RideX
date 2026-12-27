@@ -86,8 +86,9 @@ void main() {
     final reader = _HistoryReader();
     var attempts = 0;
     reader.page = (passed) async {
-      if (passed == null)
+      if (passed == null) {
         return DriverTripHistoryPage(trips: [trip], nextCursor: cursor);
+      }
       expect(passed, same(cursor));
       if (++attempts == 1) throw StateError('transport unavailable');
       return DriverTripHistoryPage(trips: [], nextCursor: null);
@@ -124,6 +125,11 @@ void main() {
     expect(find.text('Exact saved pickup'), findsOneWidget);
     expect(find.text('Exact saved stop'), findsOneWidget);
     expect(find.text('31.96, 35.94'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('trip-details-open-google-maps')),
+      findsOneWidget,
+    );
+    expect(find.text('Open in Google Maps'), findsOneWidget);
     expect(find.textContaining('JOD'), findsNothing);
     expect(find.textContaining('Payment'), findsNothing);
     expect(find.textContaining('Receipt'), findsNothing);

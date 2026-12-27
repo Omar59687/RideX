@@ -462,4 +462,144 @@ void main() {
     expect(navigated, ['/rider/fare']);
     expect(find.text('Fare Details Screen'), findsOneWidget);
   });
+
+  testWidgets(
+      'displays Jordan tiered cash rate hint and integer-fils fare across tiers',
+      (tester) async {
+    final fareRepo = _OneTapFareRepository();
+    final lockStore = _MemoryLockStore();
+    final container = await _createSignedInRiderContainer(
+      fareRepo: fareRepo,
+      lockStore: lockStore,
+    );
+    addTearDown(container.dispose);
+
+    final navigated = <String>[];
+    await tester.pumpWidget(
+      _buildRoutedApp(container, navigatedLocations: navigated),
+    );
+    await tester.pumpAndSettle();
+
+    // Economy is selected initially.
+    expect(find.byKey(const ValueKey('fare-formula-hint')), findsOneWidget);
+    expect(
+      find.text('0.50 JOD base · 0.30/km · 0.05/min · +0.20/stop'),
+      findsOneWidget,
+    );
+
+    final draft = container.read(bookingControllerProvider);
+    final routeResult =
+        container.read(routeControllerProvider).resultFor(draft)!;
+    String expectedJod({
+      required int baseFils,
+      required int perKmFils,
+      required int perMinFils,
+      required int perStopFils,
+      required int minFareFils,
+      required int stops,
+    }) {
+      final d = (routeResult.distanceMeters * perKmFils + 500) ~/ 1000;
+      final t = (routeResult.durationSeconds * perMinFils + 30) ~/ 60;
+      final sub = baseFils + d + t + (stops * perStopFils);
+      final clamped = sub > minFareFils ? sub : minFareFils;
+      final rounded = ((clamped + 25) ~/ 50) * 50;
+      return (rounded / 1000).toStringAsFixed(2);
+    }
+
+    final economyExpected = expectedJod(
+      baseFils: 500,
+      perKmFils: 300,
+      perMinFils: 50,
+      perStopFils: 200,
+      minFareFils: 1000,
+      stops: draft.stops.length,
+    );
+    expect(find.text('Request Economy · JOD $economyExpected'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('vehicle-standard')));
+    await tester.pumpAndSettle();
+    expect(
+      find.text('0.75 JOD base · 0.40/km · 0.07/min · +0.25/stop'),
+      findsOneWidget,
+    );
+    final standardExpected = expectedJod(
+      baseFils: 750,
+      perKmFils: 400,
+      perMinFils: 70,
+      perStopFils: 250,
+      minFareFils: 1500,
+      stops: draft.stops.length,
+    );
+    expect(
+      find.text('Request Standard · JOD $standardExpected'),
+      findsOneWidget,
+    );
+
+    await tester.ensureVisible(find.byKey(const ValueKey('vehicle-premium')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('vehicle-premium')));
+    await tester.pumpAndSettle();
+    expect(
+      find.text('1.20 JOD base · 0.55/km · 0.10/min · +0.35/stop'),
+      findsOneWidget,
+    );
+    final premiumExpected = expectedJod(
+      baseFils: 1200,
+      perKmFils: 550,
+      perMinFils: 100,
+      perStopFils: 350,
+      minFareFils: 2500,
+      stops: draft.stops.length,
+    );
+    expect(
+      find.text('Request Premium · JOD $premiumExpected'),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('fare formula hint renders in Arabic locale', (tester) async {
+    final fareRepo = _OneTapFareRepository();
+    final lockStore = _MemoryLockStore();
+    final container = await _createSignedInRiderContainer(
+      fareRepo: fareRepo,
+      lockStore: lockStore,
+    );
+    addTearDown(container.dispose);
+
+    final router = GoRouter(
+      initialLocation: '/rider/vehicles',
+      routes: [
+        GoRoute(
+          path: '/rider/vehicles',
+          builder: (_, __) => const VehicleTypeSelectionScreen(
+            enableDirectCashRequestInTest: true,
+          ),
+        ),
+      ],
+    );
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: MaterialApp.router(
+          theme: AppTheme.light(),
+          locale: const Locale('ar'),
+          supportedLocales: AppLocalizations.supportedLocales,
+          localizationsDelegates: const [
+            AppLocalizations.delegate,
+            GlobalMaterialLocalizations.delegate,
+            GlobalWidgetsLocalizations.delegate,
+            GlobalCupertinoLocalizations.delegate,
+          ],
+          routerConfig: router,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(
+      find.text('بداية 0.50 د.أ · 0.30/كم · 0.05/د · +0.20/توقف'),
+      findsOneWidget,
+    );
+    expect(tester.takeException(), isNull);
+  });
 }

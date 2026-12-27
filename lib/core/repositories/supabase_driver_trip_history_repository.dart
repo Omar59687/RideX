@@ -339,7 +339,7 @@ final class SupabaseDriverTripHistoryRepository
           .gte('completed_at', window.start.toIso8601String())
           .lte('completed_at', upperBound.toIso8601String());
       if (afterTripId != null) query = query.gt('id', afterTripId);
-      return await query.order('id').limit(driverCashPageSize);
+      return await query.order('id', ascending: true).limit(driverCashPageSize);
     });
     var previous = afterTripId;
     final verified = <DriverCompletedCashTrip>[];

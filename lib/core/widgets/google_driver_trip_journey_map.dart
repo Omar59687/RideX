@@ -82,6 +82,7 @@ class _GoogleDriverTripJourneyMapState
   bool _programmaticMove = false;
   Timer? _programmaticMoveTimer;
   bool _hasFittedForCurrentLeg = false;
+  bool _hasFittedCurvedRoute = false;
 
   bool _sameStopSequences(
     List<GoogleDriverJourneyStop> a,
@@ -126,6 +127,7 @@ class _GoogleDriverTripJourneyMapState
       _programmaticMove = false;
       _programmaticMoveTimer?.cancel();
       _hasFittedForCurrentLeg = false;
+      _hasFittedCurvedRoute = false;
     } else if (oldWidget.recenterTrigger != widget.recenterTrigger) {
       _followCamera = true;
       unawaited(_fitCameraToJourney(force: true));
@@ -133,11 +135,19 @@ class _GoogleDriverTripJourneyMapState
         !_sameStopSequences(oldWidget.stops, widget.stops)) {
       _followCamera = true;
       _hasFittedForCurrentLeg = widget.routeGeometry.length >= 2;
+      _hasFittedCurvedRoute = widget.routeGeometry.length > 2;
       unawaited(_fitCameraToJourney(force: true));
     } else if (!_hasFittedForCurrentLeg &&
         _followCamera &&
         widget.routeGeometry.length >= 2) {
       _hasFittedForCurrentLeg = true;
+      _hasFittedCurvedRoute = widget.routeGeometry.length > 2;
+      unawaited(_fitCameraToJourney());
+    } else if (!_hasFittedCurvedRoute &&
+        _followCamera &&
+        widget.routeGeometry.length > 2) {
+      _hasFittedForCurrentLeg = true;
+      _hasFittedCurvedRoute = true;
       unawaited(_fitCameraToJourney());
     }
   }
@@ -340,6 +350,7 @@ class _GoogleDriverTripJourneyMapState
           _controller = controller;
           _followCamera = true;
           _hasFittedForCurrentLeg = widget.routeGeometry.length >= 2;
+          _hasFittedCurvedRoute = widget.routeGeometry.length > 2;
           unawaited(_fitCameraToJourney(force: true));
         },
       ),

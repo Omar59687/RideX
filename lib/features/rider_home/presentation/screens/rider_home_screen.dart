@@ -56,15 +56,14 @@ class _RiderHomeScreenState extends ConsumerState<RiderHomeScreen>
   int _restorationGeneration = 0;
   bool _navigatedToRecovery = false;
   bool _mapExpanded = false;
+  int _recenterTrigger = 0;
   final TransformationController _mapTransformController =
       TransformationController();
-  double _zoomScale = 1.0;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    _mapTransformController.addListener(_handleTransformChanged);
     WidgetsBinding.instance.addPostFrameCallback((_) => _restoreActiveTrip());
   }
 
@@ -73,9 +72,7 @@ class _RiderHomeScreenState extends ConsumerState<RiderHomeScreen>
     _restorationGeneration++;
     _retryTimer?.cancel();
     WidgetsBinding.instance.removeObserver(this);
-    _mapTransformController
-      ..removeListener(_handleTransformChanged)
-      ..dispose();
+    _mapTransformController.dispose();
     super.dispose();
   }
 
@@ -308,13 +305,6 @@ class _RiderHomeScreenState extends ConsumerState<RiderHomeScreen>
     });
   }
 
-  void _handleTransformChanged() {
-    final scale = _mapTransformController.value.getMaxScaleOnAxis();
-    if ((scale - _zoomScale).abs() > 0.01) {
-      setState(() => _zoomScale = scale.clamp(0.8, 2.5));
-    }
-  }
-
   void _startNewBooking() {
     _retryTimer?.cancel();
     _retryTimer = null;
@@ -332,24 +322,13 @@ class _RiderHomeScreenState extends ConsumerState<RiderHomeScreen>
 
   void _recenterMap() {
     _mapTransformController.value = Matrix4.identity();
-    if (_zoomScale != 1.0) {
-      setState(() => _zoomScale = 1.0);
-    }
+    setState(() => _recenterTrigger++);
     ref.read(currentLocationControllerProvider.notifier).refresh();
-  }
-
-  void _zoomBy(double delta) {
-    final next = (_zoomScale + delta).clamp(0.9, 2.2);
-    _mapTransformController.value = Matrix4.diagonal3Values(next, next, 1.0);
-    setState(() => _zoomScale = next);
   }
 
   void _openExpandedMap() {
     _mapTransformController.value = Matrix4.identity();
-    setState(() {
-      _zoomScale = 1.0;
-      _mapExpanded = true;
-    });
+    setState(() => _mapExpanded = true);
   }
 
   void _closeExpandedMap() {
@@ -705,6 +684,7 @@ class _RiderHomeScreenState extends ConsumerState<RiderHomeScreen>
                                     semanticLabel:
                                         'Rider map showing current location',
                                     showConfigurationFallbackNotice: false,
+                                    recenterTrigger: _recenterTrigger,
                                     fallbackBuilder: (_) =>
                                         const HeritageAmmanMap(expanded: false),
                                   ),
@@ -827,15 +807,29 @@ class _RiderHomeScreenState extends ConsumerState<RiderHomeScreen>
           Positioned.fill(
             child: _ExpandedMapOverlay(
               pickupLabel: booking.pickup == null
-                  ? l10n.pickupNotSelected
+                  ? (isArabic ? 'موقعك الحالي' : 'Your current location')
                   : localizedLocationLabel(booking.pickup!, locale),
-              zoomPercent: (_zoomScale * 100).round(),
+              recenterTrigger: _recenterTrigger,
               transformController: _mapTransformController,
               onClose: _closeExpandedMap,
-              onZoomIn: () => _zoomBy(0.25),
-              onZoomOut: () => _zoomBy(-0.25),
               onRecenter: _recenterMap,
               onSetPickup: () {
+                final currentPoint =
+                    ref.read(currentLocationControllerProvider).point;
+                if (booking.pickup == null && currentPoint != null) {
+                  ref.read(bookingControllerProvider.notifier).setPickup(
+                        RideLocation(
+                          point: currentPoint,
+                          label: isArabic
+                              ? 'موقعك الحالي'
+                              : 'Your current location',
+                          address: isArabic
+                              ? 'موقعك الحالي'
+                              : 'Your current location',
+                          source: LocationSelectionSource.gps,
+                        ),
+                      );
+                }
                 _closeExpandedMap();
                 context.push('/rider/pickup');
               },
@@ -850,27 +844,22 @@ class _RiderHomeScreenState extends ConsumerState<RiderHomeScreen>
 class _ExpandedMapOverlay extends StatelessWidget {
   const _ExpandedMapOverlay({
     required this.pickupLabel,
-    required this.zoomPercent,
+    required this.recenterTrigger,
     required this.transformController,
     required this.onClose,
-    required this.onZoomIn,
-    required this.onZoomOut,
     required this.onRecenter,
     required this.onSetPickup,
   });
 
   final String pickupLabel;
-  final int zoomPercent;
+  final int recenterTrigger;
   final TransformationController transformController;
   final VoidCallback onClose;
-  final VoidCallback onZoomIn;
-  final VoidCallback onZoomOut;
   final VoidCallback onRecenter;
   final VoidCallback onSetPickup;
 
   @override
   Widget build(BuildContext context) {
-    final l10n = context.l10n;
     final theme = Theme.of(context);
     final palette = HeritageHomePalette.of(context);
     final locale = Localizations.localeOf(context);
@@ -878,9 +867,9 @@ class _ExpandedMapOverlay extends StatelessWidget {
     final safePadding = MediaQuery.paddingOf(context);
 
     final collapseText = isArabic ? 'تصغير' : 'Collapse';
-    final zoomHint = isArabic
-        ? 'اسحب للتحريك · قرّب أو +/- للتكبير · $zoomPercent%'
-        : 'Drag to pan · Pinch or +/- to zoom · $zoomPercent%';
+    final mapHint = isArabic
+        ? 'اسحب للتحريك · قرّب بإصبعيك للتكبير'
+        : 'Drag to pan · Pinch to zoom';
     final setPickupText =
         isArabic ? 'تعيين نقطة الانطلاق هنا' : 'Set pickup here';
 
@@ -894,6 +883,7 @@ class _ExpandedMapOverlay extends StatelessWidget {
               borderRadius: 0,
               semanticLabel: 'Expanded rider map showing current area',
               showConfigurationFallbackNotice: false,
+              recenterTrigger: recenterTrigger,
               fallbackBuilder: (_) => InteractiveViewer(
                 transformationController: transformController,
                 minScale: 0.9,
@@ -966,35 +956,13 @@ class _ExpandedMapOverlay extends StatelessWidget {
           PositionedDirectional(
             end: 16,
             bottom: safePadding.bottom + 148,
-            child: Column(
-              children: [
-                _MapOverlayControlButton(
-                  key: const ValueKey('rider-home-map-zoom-in'),
-                  icon: Icons.add_rounded,
-                  color: palette.ink,
-                  palette: palette,
-                  tooltip: isArabic ? 'تكبير' : 'Zoom in',
-                  onTap: onZoomIn,
-                ),
-                const SizedBox(height: 8),
-                _MapOverlayControlButton(
-                  key: const ValueKey('rider-home-map-zoom-out'),
-                  icon: Icons.remove_rounded,
-                  color: palette.ink,
-                  palette: palette,
-                  tooltip: isArabic ? 'تصغير' : 'Zoom out',
-                  onTap: onZoomOut,
-                ),
-                const SizedBox(height: 8),
-                _MapOverlayControlButton(
-                  key: const ValueKey('rider-home-map-overlay-recenter'),
-                  icon: Icons.my_location_rounded,
-                  color: palette.iris,
-                  palette: palette,
-                  tooltip: isArabic ? 'إعادة التمركز' : 'Recenter',
-                  onTap: onRecenter,
-                ),
-              ],
+            child: _MapOverlayControlButton(
+              key: const ValueKey('rider-home-map-overlay-recenter'),
+              icon: Icons.my_location_rounded,
+              color: palette.iris,
+              palette: palette,
+              tooltip: isArabic ? 'إعادة التمركز' : 'Recenter',
+              onTap: onRecenter,
             ),
           ),
           Positioned(
@@ -1033,7 +1001,7 @@ class _ExpandedMapOverlay extends StatelessWidget {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              '${l10n.yourArea} · $pickupLabel',
+                              pickupLabel,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: theme.textTheme.titleSmall?.copyWith(
@@ -1045,7 +1013,7 @@ class _ExpandedMapOverlay extends StatelessWidget {
                             ),
                             const SizedBox(height: 2),
                             Text(
-                              zoomHint,
+                              mapHint,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: theme.textTheme.bodySmall?.copyWith(

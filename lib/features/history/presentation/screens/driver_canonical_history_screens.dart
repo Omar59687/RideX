@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import 'package:ridex/app/theme/app_text_styles.dart';
 import 'package:ridex/core/models/driver_trip_completion.dart';
@@ -1003,6 +1004,13 @@ class _DriverTripDetailContent extends ConsumerWidget {
                     'خريطة مسار الرحلة',
                   ),
                 ),
+                const SizedBox(height: 10),
+                _DriverOpenInGoogleMapsPill(
+                  pickupPoint: pickupPoint,
+                  destinationPoint: destinationPoint,
+                  stopPoints: stopPoints,
+                  palette: palette,
+                ),
                 const SizedBox(height: 18),
 
                 // Your journey card
@@ -1229,6 +1237,104 @@ class _DriverTripDetailContent extends ConsumerWidget {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _DriverOpenInGoogleMapsPill extends StatelessWidget {
+  const _DriverOpenInGoogleMapsPill({
+    required this.pickupPoint,
+    required this.destinationPoint,
+    required this.stopPoints,
+    required this.palette,
+  });
+
+  final LocationPoint pickupPoint;
+  final LocationPoint destinationPoint;
+  final List<LocationPoint> stopPoints;
+  final HeritageHomePalette palette;
+
+  Uri _buildDirectionsUri() {
+    final queryParameters = <String, String>{
+      'api': '1',
+      'origin': '${pickupPoint.latitude},${pickupPoint.longitude}',
+      'destination':
+          '${destinationPoint.latitude},${destinationPoint.longitude}',
+      'travelmode': 'driving',
+      if (stopPoints.isNotEmpty)
+        'waypoints': stopPoints
+            .map((point) => '${point.latitude},${point.longitude}')
+            .join('|'),
+    };
+    return Uri.https('www.google.com', '/maps/dir/', queryParameters);
+  }
+
+  Future<void> _launchGoogleMaps(BuildContext context) async {
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    final fallbackMessage = driverText(
+      context,
+      'Could not open Google Maps on this device.',
+      'تعذّر فتح خرائط جوجل على هذا الجهاز.',
+    );
+    try {
+      final launched = await launchUrl(
+        _buildDirectionsUri(),
+        mode: LaunchMode.externalApplication,
+      );
+      if (!launched) {
+        messenger?.showSnackBar(SnackBar(content: Text(fallbackMessage)));
+      }
+    } on Object {
+      messenger?.showSnackBar(SnackBar(content: Text(fallbackMessage)));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Align(
+      alignment: AlignmentDirectional.centerStart,
+      child: Material(
+        color: palette.surface,
+        shape: StadiumBorder(side: BorderSide(color: palette.line)),
+        child: InkWell(
+          key: const ValueKey('trip-details-open-google-maps'),
+          onTap: () => _launchGoogleMaps(context),
+          customBorder: const StadiumBorder(),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  Icons.map_outlined,
+                  size: 16,
+                  color: palette.iris,
+                ),
+                const SizedBox(width: 6),
+                Text(
+                  driverText(
+                    context,
+                    'Open in Google Maps',
+                    'فتح في خرائط جوجل',
+                  ),
+                  style: _driverTextStyle(
+                    context,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                    color: palette.ink,
+                  ),
+                ),
+                const SizedBox(width: 6),
+                Icon(
+                  Icons.open_in_new_rounded,
+                  size: 14,
+                  color: palette.secondary,
+                ),
+              ],
+            ),
+          ),
+        ),
       ),
     );
   }

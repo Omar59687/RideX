@@ -7,7 +7,9 @@ import 'package:intl/intl.dart' hide TextDirection;
 import 'package:ridex/core/models/cash_payment.dart';
 import 'package:ridex/core/models/driver_trip_completion.dart';
 import 'package:ridex/core/models/fare_quote.dart';
+import 'package:ridex/core/models/location_point.dart';
 import 'package:ridex/core/models/payment_method.dart';
+import 'package:url_launcher/url_launcher.dart';
 import 'package:ridex/core/models/ride_role.dart';
 import 'package:ridex/core/providers/session_providers.dart';
 import 'package:ridex/core/repositories/rider_canonical_trip_detail_repository.dart';
@@ -1521,6 +1523,17 @@ class _RiderCanonicalHistoryDetailScreenState
                         ? 'خريطة مسار الرحلة'
                         : 'Trip route overview map',
                   ),
+                  if (trip.pickupPoint != null &&
+                      trip.destinationPoint != null) ...[
+                    const SizedBox(height: 10),
+                    _OpenInGoogleMapsPill(
+                      pickupPoint: trip.pickupPoint!,
+                      destinationPoint: trip.destinationPoint!,
+                      stopPoints: trip.stopPoints,
+                      isArabic: isArabic,
+                      palette: palette,
+                    ),
+                  ],
                   const SizedBox(height: 18),
 
                   // .td-section-title
@@ -1955,6 +1968,99 @@ class _FareBreakdownCard extends StatelessWidget {
             ),
           ],
         ],
+      ),
+    );
+  }
+}
+
+class _OpenInGoogleMapsPill extends StatelessWidget {
+  const _OpenInGoogleMapsPill({
+    required this.pickupPoint,
+    required this.destinationPoint,
+    required this.stopPoints,
+    required this.isArabic,
+    required this.palette,
+  });
+
+  final LocationPoint pickupPoint;
+  final LocationPoint destinationPoint;
+  final List<LocationPoint> stopPoints;
+  final bool isArabic;
+  final _HistoryPalette palette;
+
+  Uri _buildDirectionsUri() {
+    final queryParameters = <String, String>{
+      'api': '1',
+      'origin': '${pickupPoint.latitude},${pickupPoint.longitude}',
+      'destination':
+          '${destinationPoint.latitude},${destinationPoint.longitude}',
+      'travelmode': 'driving',
+      if (stopPoints.isNotEmpty)
+        'waypoints': stopPoints
+            .map((point) => '${point.latitude},${point.longitude}')
+            .join('|'),
+    };
+    return Uri.https('www.google.com', '/maps/dir/', queryParameters);
+  }
+
+  Future<void> _launchGoogleMaps(BuildContext context) async {
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    final fallbackMessage = isArabic
+        ? 'تعذّر فتح خرائط جوجل على هذا الجهاز.'
+        : 'Could not open Google Maps on this device.';
+    try {
+      final launched = await launchUrl(
+        _buildDirectionsUri(),
+        mode: LaunchMode.externalApplication,
+      );
+      if (!launched) {
+        messenger?.showSnackBar(SnackBar(content: Text(fallbackMessage)));
+      }
+    } on Object {
+      messenger?.showSnackBar(SnackBar(content: Text(fallbackMessage)));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Align(
+      alignment: AlignmentDirectional.centerStart,
+      child: Material(
+        color: palette.surface,
+        shape: StadiumBorder(side: BorderSide(color: palette.line)),
+        child: InkWell(
+          key: const ValueKey('trip-details-open-google-maps'),
+          onTap: () => _launchGoogleMaps(context),
+          customBorder: const StadiumBorder(),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  Icons.map_outlined,
+                  size: 16,
+                  color: palette.iris,
+                ),
+                const SizedBox(width: 6),
+                Text(
+                  isArabic ? 'فتح في خرائط جوجل' : 'Open in Google Maps',
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                    color: palette.ink,
+                  ),
+                ),
+                const SizedBox(width: 6),
+                Icon(
+                  Icons.open_in_new_rounded,
+                  size: 14,
+                  color: palette.secondary,
+                ),
+              ],
+            ),
+          ),
+        ),
       ),
     );
   }

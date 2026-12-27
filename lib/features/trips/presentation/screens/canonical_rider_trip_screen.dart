@@ -970,11 +970,12 @@ class _CanonicalRiderTripScreenState
             child: DraggableScrollableSheet(
               controller: _sheetController,
               initialChildSize: defaultSheetSize,
-              minChildSize: 0.21,
+              minChildSize: 0.15,
               maxChildSize: 0.78,
               snap: true,
-              snapSizes: [0.21, defaultSheetSize, 0.78],
+              snapSizes: [0.15, defaultSheetSize, 0.78],
               builder: (context, scrollController) {
+                final isMinimized = effectiveSheetSize < 0.24;
                 return Container(
                   key: ValueKey('canonical-trip-verified-${trip.tripId}'),
                   decoration: BoxDecoration(
@@ -994,11 +995,14 @@ class _CanonicalRiderTripScreenState
                   child: Column(
                     children: [
                       GestureDetector(
+                        key: const ValueKey('canonical-trip-sheet-toggle'),
                         behavior: HitTestBehavior.opaque,
                         onTap: () {
-                          final target = _sheetController.size < 0.30
-                              ? defaultSheetSize
-                              : 0.21;
+                          final currentSize = _sheetController.isAttached
+                              ? _sheetController.size
+                              : effectiveSheetSize;
+                          final target =
+                              currentSize < 0.24 ? defaultSheetSize : 0.15;
                           _sheetController.animateTo(
                             target,
                             duration: const Duration(milliseconds: 220),
@@ -1006,16 +1010,99 @@ class _CanonicalRiderTripScreenState
                           );
                         },
                         child: Padding(
-                          padding: const EdgeInsets.only(top: 10, bottom: 6),
-                          child: Center(
-                            child: Container(
-                              width: 40,
-                              height: 4,
-                              decoration: BoxDecoration(
-                                color: palette.line,
-                                borderRadius: BorderRadius.circular(999),
+                          padding: const EdgeInsetsDirectional.fromSTEB(
+                            20,
+                            8,
+                            20,
+                            6,
+                          ),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Center(
+                                child: Container(
+                                  width: 36,
+                                  height: 4,
+                                  decoration: BoxDecoration(
+                                    color: palette.line,
+                                    borderRadius: BorderRadius.circular(999),
+                                  ),
+                                ),
                               ),
-                            ),
+                              const SizedBox(height: 6),
+                              Row(
+                                children: [
+                                  if (isMinimized) ...[
+                                    _LiveTripStatusPill(
+                                      label: statusPillLabel,
+                                      color: statusPillColor,
+                                      isDark: isDark,
+                                    ),
+                                    const SizedBox(width: 8),
+                                    Expanded(
+                                      child: Text(
+                                        driverName,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          fontSize: 13.5,
+                                          fontWeight: FontWeight.w700,
+                                          color: palette.ink,
+                                        ),
+                                      ),
+                                    ),
+                                  ] else
+                                    const Spacer(),
+                                  Semantics(
+                                    button: true,
+                                    label: isMinimized
+                                        ? (isArabic ? 'التفاصيل' : 'Expand')
+                                        : (isArabic ? 'تصغير' : 'Minimize'),
+                                    child: Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 8,
+                                        vertical: 3,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: palette.chipBg,
+                                        borderRadius:
+                                            BorderRadius.circular(999),
+                                        border: Border.all(color: palette.line),
+                                      ),
+                                      child: Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          Text(
+                                            isMinimized
+                                                ? (isArabic
+                                                    ? 'التفاصيل'
+                                                    : 'Expand')
+                                                : (isArabic
+                                                    ? 'تصغير'
+                                                    : 'Minimize'),
+                                            style: TextStyle(
+                                              fontSize: 11.5,
+                                              fontWeight: FontWeight.w700,
+                                              color: palette.secondary,
+                                            ),
+                                          ),
+                                          const SizedBox(width: 2),
+                                          Icon(
+                                            isMinimized
+                                                ? Icons
+                                                    .keyboard_arrow_up_rounded
+                                                : Icons
+                                                    .keyboard_arrow_down_rounded,
+                                            size: 16,
+                                            color: palette.secondary,
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ],
                           ),
                         ),
                       ),
@@ -1026,13 +1113,15 @@ class _CanonicalRiderTripScreenState
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              // Live status pill badge
-                              _LiveTripStatusPill(
-                                label: statusPillLabel,
-                                color: statusPillColor,
-                                isDark: isDark,
-                              ),
-                              const SizedBox(height: 8),
+                              // Live status pill badge (hidden here when shown in minimized header)
+                              if (!isMinimized) ...[
+                                _LiveTripStatusPill(
+                                  label: statusPillLabel,
+                                  color: statusPillColor,
+                                  isDark: isDark,
+                                ),
+                                const SizedBox(height: 8),
+                              ],
                               Text(
                                 sheetTitle,
                                 style: TextStyle(

@@ -805,13 +805,16 @@ class _JourneyState extends ConsumerState<DriverTripJourneyScreen>
                         },
                         onTap: () => setState(() => _collapsed = !_collapsed),
                         child: Padding(
-                          padding: const EdgeInsetsDirectional.fromSTEB(
-                              20, 8, 20, 6),
+                          padding: _collapsed
+                              ? const EdgeInsetsDirectional.fromSTEB(
+                                  16, 6, 16, 8)
+                              : const EdgeInsetsDirectional.fromSTEB(
+                                  20, 8, 20, 6),
                           child: Column(
                             mainAxisSize: MainAxisSize.min,
                             children: [
                               Container(
-                                width: 42,
+                                width: 36,
                                 height: 4,
                                 decoration: BoxDecoration(
                                   color: palette.line,
@@ -819,59 +822,161 @@ class _JourneyState extends ConsumerState<DriverTripJourneyScreen>
                                 ),
                               ),
                               const SizedBox(height: 6),
-                              Row(
-                                children: [
-                                  Icon(
-                                    _collapsed
-                                        ? Icons.keyboard_arrow_up_rounded
-                                        : Icons.keyboard_arrow_down_rounded,
-                                    size: 18,
-                                    color: palette.secondary,
-                                  ),
-                                  const SizedBox(width: 4),
-                                  Semantics(
-                                    button: true,
-                                    label: _collapsed
-                                        ? _t('Expand ride options',
-                                            'عرض خيارات الرحلة')
-                                        : _t('Collapse ride options',
-                                            'طي خيارات الرحلة'),
-                                    child: Text(
-                                      _collapsed
-                                          ? _t('Show details', 'إظهار التفاصيل')
-                                          : _t(
-                                              'Hide details', 'إخفاء التفاصيل'),
-                                      style: TextStyle(
-                                        fontFamily: _fontFamily,
-                                        fontFamilyFallback:
-                                            AppTextStyles.fontFamilyFallback,
-                                        fontSize: 12.5,
-                                        fontWeight: FontWeight.w600,
-                                        color: palette.secondary,
+                              if (_collapsed)
+                                Row(
+                                  children: [
+                                    if (path != null) ...[
+                                      Container(
+                                        width: 32,
+                                        height: 32,
+                                        decoration: BoxDecoration(
+                                          shape: BoxShape.circle,
+                                          color: palette.soft,
+                                          border: Border.all(
+                                            color: palette.iris
+                                                .withValues(alpha: 0.16),
+                                          ),
+                                        ),
+                                        alignment: Alignment.center,
+                                        child: passengerName != null
+                                            ? Text(
+                                                _initials(passengerName),
+                                                style: TextStyle(
+                                                  fontFamily: _fontFamily,
+                                                  fontFamilyFallback:
+                                                      AppTextStyles
+                                                          .fontFamilyFallback,
+                                                  fontSize: 12,
+                                                  fontWeight: FontWeight.w800,
+                                                  color: palette.iris,
+                                                ),
+                                              )
+                                            : Icon(
+                                                Icons.person_outline_rounded,
+                                                size: 16,
+                                                color: palette.iris,
+                                              ),
                                       ),
-                                    ),
-                                  ),
-                                  if (_collapsed && path != null) ...[
-                                    const SizedBox(width: 10),
-                                    Expanded(
-                                      child: Text(
-                                        '${passengerName ?? _t('Passenger', 'الراكب')} · $fareBadgeText',
-                                        textAlign: TextAlign.end,
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: TextStyle(
-                                          fontFamily: _fontFamily,
-                                          fontFamilyFallback:
-                                              AppTextStyles.fontFamilyFallback,
-                                          fontSize: 13,
-                                          fontWeight: FontWeight.w700,
-                                          color: palette.ink,
+                                      const SizedBox(width: 9),
+                                      Expanded(
+                                        child: Text(
+                                          passengerName ??
+                                              _t('Passenger', 'الراكب'),
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(
+                                            fontFamily: _fontFamily,
+                                            fontFamilyFallback: AppTextStyles
+                                                .fontFamilyFallback,
+                                            fontSize: 14,
+                                            fontWeight: FontWeight.w700,
+                                            color: palette.ink,
+                                          ),
+                                        ),
+                                      ),
+                                      const SizedBox(width: 8),
+                                      Container(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 9,
+                                          vertical: 4,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: palette.aqua.withValues(
+                                            alpha: isDark ? 0.18 : 0.13,
+                                          ),
+                                          borderRadius:
+                                              BorderRadius.circular(10),
+                                          border: Border.all(
+                                            color: palette.aqua
+                                                .withValues(alpha: 0.24),
+                                          ),
+                                        ),
+                                        child: Text(
+                                          fareBadgeText,
+                                          maxLines: 1,
+                                          style: TextStyle(
+                                            fontFamily: _fontFamily,
+                                            fontFamilyFallback: AppTextStyles
+                                                .fontFamilyFallback,
+                                            color: aquaText,
+                                            fontSize: 12,
+                                            fontWeight: FontWeight.w700,
+                                          ),
+                                        ),
+                                      ),
+                                      const SizedBox(width: 8),
+                                    ] else
+                                      const Spacer(),
+                                    Semantics(
+                                      button: true,
+                                      label: _t('Expand ride options',
+                                          'عرض خيارات الرحلة'),
+                                      child: Container(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 9,
+                                          vertical: 5,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: palette.chipBg,
+                                          borderRadius:
+                                              BorderRadius.circular(999),
+                                          border:
+                                              Border.all(color: palette.line),
+                                        ),
+                                        child: Row(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            Text(
+                                              _t('Expand', 'التفاصيل'),
+                                              style: TextStyle(
+                                                fontFamily: _fontFamily,
+                                                fontFamilyFallback:
+                                                    AppTextStyles
+                                                        .fontFamilyFallback,
+                                                fontSize: 11.5,
+                                                fontWeight: FontWeight.w700,
+                                                color: palette.secondary,
+                                              ),
+                                            ),
+                                            const SizedBox(width: 2),
+                                            Icon(
+                                              Icons.keyboard_arrow_up_rounded,
+                                              size: 16,
+                                              color: palette.secondary,
+                                            ),
+                                          ],
                                         ),
                                       ),
                                     ),
                                   ],
-                                ],
-                              ),
+                                )
+                              else
+                                Row(
+                                  children: [
+                                    Icon(
+                                      Icons.keyboard_arrow_down_rounded,
+                                      size: 18,
+                                      color: palette.secondary,
+                                    ),
+                                    const SizedBox(width: 4),
+                                    Semantics(
+                                      button: true,
+                                      label: _t('Collapse ride options',
+                                          'طي خيارات الرحلة'),
+                                      child: Text(
+                                        _t('Hide details', 'إخفاء التفاصيل'),
+                                        style: TextStyle(
+                                          fontFamily: _fontFamily,
+                                          fontFamilyFallback:
+                                              AppTextStyles.fontFamilyFallback,
+                                          fontSize: 12.5,
+                                          fontWeight: FontWeight.w600,
+                                          color: palette.secondary,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
                             ],
                           ),
                         ),
@@ -1317,12 +1422,16 @@ class _JourneyState extends ConsumerState<DriverTripJourneyScreen>
                         ),
                       if (showFooter)
                         Container(
-                          padding: const EdgeInsetsDirectional.fromSTEB(
-                              20, 10, 20, 14),
+                          padding: _collapsed
+                              ? const EdgeInsetsDirectional.fromSTEB(
+                                  16, 0, 16, 12)
+                              : const EdgeInsetsDirectional.fromSTEB(
+                                  20, 10, 20, 14),
                           decoration: BoxDecoration(
                             color: palette.bg,
-                            border:
-                                Border(top: BorderSide(color: palette.line)),
+                            border: _collapsed
+                                ? null
+                                : Border(top: BorderSide(color: palette.line)),
                           ),
                           child: Column(
                             mainAxisSize: MainAxisSize.min,
@@ -1330,7 +1439,7 @@ class _JourneyState extends ConsumerState<DriverTripJourneyScreen>
                             children: [
                               if (showStopPrimary) ...[
                                 Container(
-                                  height: 54,
+                                  height: _collapsed ? 50 : 54,
                                   decoration: BoxDecoration(
                                     borderRadius: BorderRadius.circular(999),
                                     boxShadow: !_confirmingStop &&
@@ -1355,7 +1464,8 @@ class _JourneyState extends ConsumerState<DriverTripJourneyScreen>
                                               ),
                                             ),
                                     style: FilledButton.styleFrom(
-                                      minimumSize: const Size(0, 54),
+                                      minimumSize:
+                                          Size(0, _collapsed ? 50 : 54),
                                       elevation: 0,
                                       backgroundColor: palette.iris,
                                       disabledBackgroundColor:
@@ -1392,50 +1502,52 @@ class _JourneyState extends ConsumerState<DriverTripJourneyScreen>
                                     ),
                                   ),
                                 ),
-                                const SizedBox(height: 8),
+                                if (!_collapsed) const SizedBox(height: 8),
                               ],
                               if (action != null && journey != null) ...[
-                                if (showStopPrimary)
-                                  OutlinedButton(
-                                    key: const ValueKey(
-                                        'driver-journey-primary'),
-                                    onPressed: active &&
-                                            cashEnabled &&
-                                            progression != null &&
-                                            !progression.unverified &&
-                                            !progression.busy &&
-                                            trip != null
-                                        ? () {
-                                            if (_current(journey)) {
-                                              context.push(
-                                                '/driver/canonical-trip',
-                                                extra: DriverCompletionHandoff(
-                                                    trip.id),
-                                              );
+                                if (showStopPrimary) ...[
+                                  if (!_collapsed)
+                                    OutlinedButton(
+                                      key: const ValueKey(
+                                          'driver-journey-primary'),
+                                      onPressed: active &&
+                                              cashEnabled &&
+                                              progression != null &&
+                                              !progression.unverified &&
+                                              !progression.busy &&
+                                              trip != null
+                                          ? () {
+                                              if (_current(journey)) {
+                                                context.push(
+                                                  '/driver/canonical-trip',
+                                                  extra:
+                                                      DriverCompletionHandoff(
+                                                          trip.id),
+                                                );
+                                              }
                                             }
-                                          }
-                                        : null,
-                                    style: OutlinedButton.styleFrom(
-                                      minimumSize: const Size(0, 46),
-                                      foregroundColor: palette.ink,
-                                      backgroundColor: palette.surface,
-                                      side: BorderSide(color: palette.line),
-                                      shape: const StadiumBorder(),
-                                    ),
-                                    child: Text(
-                                      action,
-                                      style: TextStyle(
-                                        fontFamily: _fontFamily,
-                                        fontFamilyFallback:
-                                            AppTextStyles.fontFamilyFallback,
-                                        fontSize: 14.5,
-                                        fontWeight: FontWeight.w700,
+                                          : null,
+                                      style: OutlinedButton.styleFrom(
+                                        minimumSize: const Size(0, 46),
+                                        foregroundColor: palette.ink,
+                                        backgroundColor: palette.surface,
+                                        side: BorderSide(color: palette.line),
+                                        shape: const StadiumBorder(),
+                                      ),
+                                      child: Text(
+                                        action,
+                                        style: TextStyle(
+                                          fontFamily: _fontFamily,
+                                          fontFamilyFallback:
+                                              AppTextStyles.fontFamilyFallback,
+                                          fontSize: 14.5,
+                                          fontWeight: FontWeight.w700,
+                                        ),
                                       ),
                                     ),
-                                  )
-                                else
+                                ] else
                                   Container(
-                                    height: 54,
+                                    height: _collapsed ? 50 : 54,
                                     decoration: BoxDecoration(
                                       borderRadius: BorderRadius.circular(999),
                                       boxShadow: primaryEnabled
@@ -1472,7 +1584,8 @@ class _JourneyState extends ConsumerState<DriverTripJourneyScreen>
                                                 }
                                               : null,
                                       style: FilledButton.styleFrom(
-                                        minimumSize: const Size(0, 54),
+                                        minimumSize:
+                                            Size(0, _collapsed ? 50 : 54),
                                         elevation: 0,
                                         backgroundColor: palette.iris,
                                         disabledBackgroundColor: palette.iris

@@ -210,6 +210,31 @@ void main() {
   });
 
   test(
+      'Cash earnings orders by id ascending and succeeds with 2+ trips in a period',
+      () async {
+    backend.pageRows = [
+      {
+        ..._trip(
+            id: _trip1, driverId: _driver, createdAt: '2026-12-18T06:00:00Z'),
+        'completed_at': '2026-12-18T06:20:00Z',
+        'payment_method': 'cash',
+      },
+      {
+        ..._trip(
+            id: _trip2, driverId: _driver, createdAt: '2026-12-18T07:00:00Z'),
+        'completed_at': '2026-12-18T07:20:00Z',
+        'payment_method': 'cash',
+      },
+    ];
+    final window = DriverEarningsWindow(
+        DriverEarningsPeriod.today, DateTime.utc(2026, 12, 18, 12));
+    final page = await repository().readCompletedCashPage(window);
+    expect(page.map((record) => record.trip.tripId), [_trip1, _trip2]);
+    final order = backend.requests.last.$2.queryParameters['order'];
+    expect(order, contains('id.asc'));
+  });
+
+  test(
       'Cash earnings tolerates minor server clock skew and empty location label',
       () async {
     final now = DateTime.utc(2026, 12, 18, 12);

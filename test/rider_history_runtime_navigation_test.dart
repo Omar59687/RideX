@@ -261,6 +261,10 @@ void main() {
       );
       expect(find.byKey(const ValueKey('td-help-link')), findsNothing);
       expect(find.text('Get help with this trip'), findsNothing);
+      expect(
+        find.byKey(const ValueKey('trip-details-open-google-maps')),
+        findsNothing,
+      );
     },
   );
 }

@@ -1,7 +1,10 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:ridex/app/l10n/l10n_extensions.dart';
+import 'package:ridex/app/theme/app_text_styles.dart';
 import 'package:ridex/core/mocks/mock_data.dart';
 import 'package:ridex/core/models/booking_draft.dart';
 import 'package:ridex/core/models/fare_quote.dart';
@@ -39,6 +42,85 @@ String _backendVehicleTypeCode(String id) {
     'premium' => 'xl',
     _ => id,
   };
+}
+
+/// Jordan tiered cash pricing rates matching
+/// `supabase/migrations/20261227120000_jordan_tiered_vehicle_pricing.sql`
+/// and `public.backend_calculate_fare_quote` integer-fils arithmetic.
+class _JordanVehicleRate {
+  const _JordanVehicleRate({
+    required this.baseFils,
+    required this.perKmFils,
+    required this.perMinFils,
+    required this.perStopFils,
+    required this.minFareFils,
+  });
+
+  final int baseFils;
+  final int perKmFils;
+  final int perMinFils;
+  final int perStopFils;
+  final int minFareFils;
+
+  static const int roundingIncrementFils = 50;
+
+  static _JordanVehicleRate forVehicleId(String id) {
+    return switch (id) {
+      'economy' => const _JordanVehicleRate(
+          baseFils: 500,
+          perKmFils: 300,
+          perMinFils: 50,
+          perStopFils: 200,
+          minFareFils: 1000,
+        ),
+      'standard' || 'comfort' => const _JordanVehicleRate(
+          baseFils: 750,
+          perKmFils: 400,
+          perMinFils: 70,
+          perStopFils: 250,
+          minFareFils: 1500,
+        ),
+      'premium' || 'xl' => const _JordanVehicleRate(
+          baseFils: 1200,
+          perKmFils: 550,
+          perMinFils: 100,
+          perStopFils: 350,
+          minFareFils: 2500,
+        ),
+      _ => const _JordanVehicleRate(
+          baseFils: 500,
+          perKmFils: 300,
+          perMinFils: 50,
+          perStopFils: 200,
+          minFareFils: 1000,
+        ),
+    };
+  }
+
+  int estimateFils({
+    required int distanceMeters,
+    required int durationSeconds,
+    required int stopCount,
+  }) {
+    final distanceFils = (distanceMeters * perKmFils + 500) ~/ 1000;
+    final durationFils = (durationSeconds * perMinFils + 30) ~/ 60;
+    final stopsFils = stopCount * perStopFils;
+    final subtotalFils = baseFils + distanceFils + durationFils + stopsFils;
+    final beforeRounding = math.max(subtotalFils, minFareFils);
+    return ((beforeRounding + roundingIncrementFils ~/ 2) ~/
+            roundingIncrementFils) *
+        roundingIncrementFils;
+  }
+
+  String formattedHint({required bool isArabic}) {
+    String jod(int fils) => (fils / 1000).toStringAsFixed(2);
+    if (isArabic) {
+      return 'بداية ${jod(baseFils)} د.أ · ${jod(perKmFils)}/كم · '
+          '${jod(perMinFils)}/د · +${jod(perStopFils)}/توقف';
+    }
+    return '${jod(baseFils)} JOD base · ${jod(perKmFils)}/km · '
+        '${jod(perMinFils)}/min · +${jod(perStopFils)}/stop';
+  }
 }
 
 class VehicleTypeSelectionScreen extends ConsumerStatefulWidget {
@@ -421,18 +503,21 @@ class _VehicleTypeSelectionScreenState
     }
   }
 
-  double _estimatedFare(VehicleType vehicle, RouteResult? routeResult) {
-    if (routeResult == null) return vehicle.baseFare;
-    final km = routeResult.distanceMeters / 1000.0;
-    final mins = routeResult.durationSeconds / 60.0;
-    final rateMultiplier = switch (vehicle.id) {
-      'economy' => 0.28,
-      'standard' || 'comfort' => 0.36,
-      'premium' || 'xl' => 0.52,
-      _ => 0.34,
-    };
-    final computed = vehicle.baseFare + (km * rateMultiplier) + (mins * 0.04);
-    return double.parse(computed.toStringAsFixed(2));
+  double _estimatedFare(
+    VehicleType vehicle,
+    RouteResult? routeResult, {
+    required int stopCount,
+  }) {
+    final rate = _JordanVehicleRate.forVehicleId(vehicle.id);
+    if (routeResult == null) {
+      return rate.minFareFils / 1000.0;
+    }
+    final fils = rate.estimateFils(
+      distanceMeters: routeResult.distanceMeters,
+      durationSeconds: routeResult.durationSeconds,
+      stopCount: stopCount,
+    );
+    return fils / 1000.0;
   }
 
   @override
@@ -471,8 +556,10 @@ class _VehicleTypeSelectionScreenState
         paymentSelection == PaymentMethod.cash &&
         !hasPendingLock &&
         !_submitting;
-    final estimatedFare =
-        vehicle != null ? _estimatedFare(vehicle, routeResult) : null;
+    final stopCount = draft.stops.length;
+    final estimatedFare = vehicle != null
+        ? _estimatedFare(vehicle, routeResult, stopCount: stopCount)
+        : null;
 
     return Scaffold(
       backgroundColor: palette.bg,
@@ -636,8 +723,11 @@ class _VehicleTypeSelectionScreenState
                                 selected: vehicle?.id == item.id,
                                 compact:
                                     MediaQuery.sizeOf(context).height < 700,
-                                estimatedFareJod:
-                                    _estimatedFare(item, routeResult),
+                                estimatedFareJod: _estimatedFare(
+                                  item,
+                                  routeResult,
+                                  stopCount: stopCount,
+                                ),
                                 onTap: () {
                                   if (_submitting) return;
                                   ref
@@ -647,6 +737,47 @@ class _VehicleTypeSelectionScreenState
                                 },
                               ),
                               const SizedBox(height: 6),
+                            ],
+                            if (vehicle != null) ...[
+                              Container(
+                                key: const ValueKey('fare-formula-hint'),
+                                width: double.infinity,
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 11,
+                                  vertical: 7,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: palette.surface,
+                                  borderRadius: BorderRadius.circular(11),
+                                  border: Border.all(color: palette.line),
+                                ),
+                                child: Row(
+                                  children: [
+                                    Icon(
+                                      Icons.info_outline_rounded,
+                                      size: 14,
+                                      color: palette.iris,
+                                    ),
+                                    const SizedBox(width: 7),
+                                    Expanded(
+                                      child: Text(
+                                        _JordanVehicleRate.forVehicleId(
+                                          vehicle.id,
+                                        ).formattedHint(isArabic: isArabic),
+                                        style: TextStyle(
+                                          fontFamily: isArabic
+                                              ? AppTextStyles.arabicFontFamily
+                                              : null,
+                                          fontSize: 11,
+                                          fontWeight: FontWeight.w600,
+                                          color: palette.secondary,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              const SizedBox(height: 4),
                             ],
                             const SizedBox(height: 4),
                             const Center(child: GoogleMapsAttribution()),

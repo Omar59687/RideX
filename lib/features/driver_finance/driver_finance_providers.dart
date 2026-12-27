@@ -116,3 +116,55 @@ final driverFinanceTripProvider = FutureProvider.autoDispose
       ? trip
       : null;
 });
+
+const _cancelledTripStatuses = {
+  DriverTripLifecycleStatus.cancelledByRider,
+  DriverTripLifecycleStatus.cancelledByDriver,
+  DriverTripLifecycleStatus.cancelledByAdmin,
+};
+
+final driverPeriodCancelledTripsProvider = FutureProvider.autoDispose
+    .family<List<DriverTripHistoryTrip>, DriverEarningsPeriod>(
+  (ref, period) async {
+    final session = ref.watch(sessionControllerProvider);
+    final source = ref.watch(driverTripHistoryRepositoryProvider);
+    final driver = session.user?.id;
+    if (source == null || driver == null) return const [];
+    var alive = true;
+    ref.onDispose(() => alive = false);
+    bool current() =>
+        alive && identical(session, ref.read(sessionControllerProvider));
+    final window =
+        DriverEarningsWindow(period, ref.watch(driverCashClockProvider)());
+    final upperBound = window.asOf.add(driverCashClockSkewTolerance);
+    final cancelled = <DriverTripHistoryTrip>[];
+    try {
+      DriverTripHistoryCursor? cursor;
+      for (var pageIndex = 0; pageIndex < 4 && current(); pageIndex++) {
+        final page = await source.readPage(limit: 50, cursor: cursor);
+        if (!current()) return const [];
+        for (final trip in page.trips) {
+          if (trip.driverId != driver) continue;
+          if (!_cancelledTripStatuses.contains(trip.status)) continue;
+          final timestamp = trip.updatedAt;
+          if (!timestamp.isBefore(window.start) &&
+              !timestamp.isAfter(upperBound)) {
+            cancelled.add(trip);
+          }
+        }
+        final nextCursor = page.nextCursor;
+        if (nextCursor == null || page.trips.isEmpty) break;
+        final oldest = page.trips.reduce(
+          (a, b) => a.createdAt.isBefore(b.createdAt) ? a : b,
+        );
+        if (oldest.createdAt.isBefore(window.start)) break;
+        cursor = nextCursor;
+      }
+      cancelled
+          .sort((left, right) => right.updatedAt.compareTo(left.updatedAt));
+      return current() ? cancelled : const [];
+    } on Object {
+      return const [];
+    }
+  },
+);
