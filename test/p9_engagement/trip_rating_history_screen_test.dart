@@ -108,4 +108,45 @@ void main() {
       findsNothing,
     );
   });
+
+  testWidgets(
+      'Extracts tags alongside custom comment and shortens UUID trip ID',
+      (tester) async {
+    const uuid = 'a1b2c3d4-e5f6-7890-abcd-ef1234567890';
+    final uuidRepo = FakeTripRatingRepository(
+      currentRiderId: 'rider-1',
+      completedTrips: const {
+        uuid: FakeCompletedTrip(
+          riderId: 'rider-1',
+          driverId: 'driver-1',
+        ),
+      },
+      seed: [
+        TripRating(
+          id: 'r-mixed',
+          tripId: uuid,
+          riderId: 'rider-1',
+          driverId: 'driver-1',
+          stars: 5,
+          comment: 'professional, clean_car, Great music on the way',
+          createdAt: DateTime.utc(2026, 12, 20, 12, 0),
+        ),
+      ],
+    );
+    final uuidController = TripRatingController(repository: uuidRepo);
+    addTearDown(uuidController.dispose);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: TripRatingHistoryScreen(controller: uuidController),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Trip #A1B2C3D4'), findsOneWidget);
+    expect(find.textContaining(uuid), findsNothing);
+    expect(find.text('Professional'), findsOneWidget);
+    expect(find.text('Clean car'), findsOneWidget);
+    expect(find.text('Great music on the way'), findsOneWidget);
+  });
 }

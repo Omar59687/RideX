@@ -36,3 +36,10 @@ abstract interface class RiderTripTrackingRepository {
   /// fields supplied by the event models.
   Stream<RiderTripTrackingEvent> watch({required String tripId});
 }
+
+/// Optional participant-scoped discovery used only by authenticated startup.
+/// A null result means the canonical owner has no active Trip; read failures
+/// must throw so callers never treat an offline session as an empty account.
+abstract interface class RiderActiveTripDiscoveryRepository {
+  Future<RiderAssignedTrip?> findActiveTrip();
+}

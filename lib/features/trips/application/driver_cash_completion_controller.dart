@@ -40,6 +40,7 @@ final class DriverCashCompletionController extends ChangeNotifier {
   bool _preparing = false;
   bool _interactionRetired = false;
   DriverCompletionInteraction? _interaction;
+  String? _operationTripId;
 
   /// Bind exactly once before preparation. Shared providers remain unchanged;
   /// only reviewed Driver-owned composition supplies this default-off gate.
@@ -87,6 +88,20 @@ final class DriverCashCompletionController extends ChangeNotifier {
 
   DriverCashCompletionState get state =>
       isCurrent() ? _state : DriverCashCompletionState.authorizationLost;
+
+  /// Completion state belongs to the command's exact Trip. A retained
+  /// controller can outlive the Trip panel that first used it.
+  DriverCashCompletionState stateForTrip(String? tripId) {
+    if (tripId == null || _operationTripId == null) return state;
+    return tripId.toLowerCase() == _operationTripId!.toLowerCase()
+        ? state
+        : DriverCashCompletionState.unavailable;
+  }
+
+  bool belongsToDifferentTrip(String? tripId) =>
+      tripId != null &&
+      _operationTripId != null &&
+      tripId.toLowerCase() != _operationTripId!.toLowerCase();
 
   void _publish(DriverCashCompletionState value) {
     if (_disposed) return;
@@ -141,13 +156,21 @@ final class DriverCashCompletionController extends ChangeNotifier {
       );
       final command = switch (outcome) {
         CoordinatorCompleted(:final stagedCommand) => stagedCommand,
+        CoordinatorRejected(:final stagedCommand) => stagedCommand,
+        CoordinatorStaleVersion(:final stagedCommand) => stagedCommand,
+        CoordinatorUnresolved(:final stagedCommand) => stagedCommand,
+        _ => null,
+      };
+      final completedCommand = switch (outcome) {
+        CoordinatorCompleted(:final stagedCommand) => stagedCommand,
         CoordinatorUnresolved(:final stagedCommand, :final attempt)
             when attempt?.confirmedTrip?.isCompleted == true =>
           stagedCommand,
         _ => null,
       };
-      if (command != null &&
-          (!await interaction.confirmCompleted(command) ||
+      if (command != null) _operationTripId = command.tripId;
+      if (completedCommand != null &&
+          (!await interaction.confirmCompleted(completedCommand) ||
               _disposed ||
               _interactionRetired ||
               !interaction.isCurrent)) {

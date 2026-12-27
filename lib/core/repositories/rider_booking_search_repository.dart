@@ -20,6 +20,12 @@ abstract interface class RiderBookingSearchRepository {
   });
 }
 
+/// Authenticated startup discovery. The implementation must scope the query to
+/// the SDK Rider and return only canonical nonterminal Cash bookings.
+abstract interface class RiderActiveBookingDiscoveryRepository {
+  Future<RiderBookingSearchSnapshot?> findActiveBooking();
+}
+
 /// Default for an unintegrated feature: never falls back to demo data.
 class UnavailableRiderBookingSearchRepository
     implements RiderBookingSearchRepository {

@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
-import 'package:ridex/app/theme/app_spacing.dart';
+import 'package:ridex/app/l10n/l10n_extensions.dart';
 import 'package:ridex/core/models/ride_role.dart';
 
 class RideXBottomNavigation extends StatelessWidget {
@@ -15,6 +15,15 @@ class RideXBottomNavigation extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    final surface = isDark ? const Color(0xFF231F3D) : const Color(0xFFFFFFFF);
+    final line = isDark ? const Color(0xFF3C365C) : const Color(0xFFE4E0EB);
+    final iris = isDark ? const Color(0xFF7C76FF) : const Color(0xFF625BF6);
+    final secondary =
+        isDark ? const Color(0xFFBDB9CF) : const Color(0xFF686578);
+
     final homePath = switch (role) {
       RideRole.rider => '/rider/home',
       RideRole.driver => '/driver/home',
@@ -25,42 +34,95 @@ class RideXBottomNavigation extends StatelessWidget {
       RideRole.driver => '/driver/profile',
       RideRole.admin => '/admin',
     };
-    final paths = [homePath, '/history', profilePath, '/settings'];
+    final rider = role == RideRole.rider;
+    final paths = rider
+        ? [homePath, '/history', '/rider/saved-places', profilePath]
+        : [homePath, '/history', profilePath, '/settings'];
 
-    return SafeArea(
-      top: false,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(
-          AppSpacing.md,
-          0,
-          AppSpacing.md,
-          AppSpacing.sm,
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: surface,
+        border: Border(
+          top: BorderSide(color: line),
         ),
-        child: NavigationBar(
-          selectedIndex: currentIndex.clamp(0, paths.length - 1),
-          onDestinationSelected: (index) => context.go(paths[index]),
-          destinations: const [
-            NavigationDestination(
-              icon: Icon(Icons.home_outlined),
-              selectedIcon: Icon(Icons.home_rounded),
-              label: 'Home',
-            ),
-            NavigationDestination(
-              icon: Icon(Icons.receipt_long_outlined),
-              selectedIcon: Icon(Icons.receipt_long_rounded),
-              label: 'History',
-            ),
-            NavigationDestination(
-              icon: Icon(Icons.person_outline_rounded),
-              selectedIcon: Icon(Icons.person_rounded),
-              label: 'Profile',
-            ),
-            NavigationDestination(
-              icon: Icon(Icons.tune_outlined),
-              selectedIcon: Icon(Icons.tune_rounded),
-              label: 'Settings',
-            ),
-          ],
+      ),
+      child: SafeArea(
+        top: false,
+        child: NavigationBarTheme(
+          data: NavigationBarThemeData(
+            height: 62,
+            backgroundColor: surface,
+            surfaceTintColor: Colors.transparent,
+            indicatorColor: Colors.transparent,
+            overlayColor: WidgetStatePropertyAll(iris.withValues(alpha: 0.08)),
+            iconTheme: WidgetStateProperty.resolveWith((states) {
+              final selected = states.contains(WidgetState.selected);
+              return IconThemeData(
+                size: 23,
+                color: selected ? iris : secondary,
+              );
+            }),
+            labelTextStyle: WidgetStateProperty.resolveWith((states) {
+              final selected = states.contains(WidgetState.selected);
+              return theme.textTheme.labelSmall?.copyWith(
+                fontSize: 11.5,
+                fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
+                letterSpacing: 0,
+                height: 1.15,
+                color: selected ? iris : secondary,
+              );
+            }),
+          ),
+          child: NavigationBar(
+            elevation: 0,
+            selectedIndex: currentIndex.clamp(0, paths.length - 1),
+            onDestinationSelected: (index) {
+              if (index == currentIndex) return;
+              context.go(paths[index]);
+            },
+            destinations: [
+              NavigationDestination(
+                icon: const Icon(Icons.home_outlined),
+                selectedIcon: const Icon(Icons.home_outlined),
+                label: l10n.navHome,
+              ),
+              NavigationDestination(
+                icon: Icon(
+                  rider ? Icons.access_time_rounded : Icons.history_rounded,
+                ),
+                selectedIcon: Icon(
+                  rider ? Icons.access_time_rounded : Icons.history_rounded,
+                ),
+                label: rider ? l10n.navActivity : l10n.navHistory,
+              ),
+              NavigationDestination(
+                icon: Icon(
+                  rider
+                      ? Icons.bookmark_border_rounded
+                      : Icons.person_outline_rounded,
+                ),
+                selectedIcon: Icon(
+                  rider
+                      ? Icons.bookmark_border_rounded
+                      : Icons.person_outline_rounded,
+                ),
+                label: rider ? l10n.navSaved : l10n.navProfile,
+              ),
+              NavigationDestination(
+                icon: Icon(
+                  rider
+                      ? Icons.person_outline_rounded
+                      : Icons.settings_outlined,
+                ),
+                selectedIcon: Icon(
+                  rider
+                      ? Icons.person_outline_rounded
+                      : Icons.settings_outlined,
+                ),
+                label: rider ? l10n.navAccount : l10n.navSettings,
+              ),
+            ],
+          ),
         ),
       ),
     );

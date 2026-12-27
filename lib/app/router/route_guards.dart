@@ -1,10 +1,12 @@
 import 'package:go_router/go_router.dart';
+import 'package:ridex/app/config/env_config.dart';
 import 'package:ridex/core/models/ride_role.dart';
 import 'package:ridex/core/models/session_status.dart';
 import 'package:ridex/core/providers/session_providers.dart';
 
 enum _RoutePolicy {
   public,
+  passwordRecovery,
   rider,
   driver,
   admin,
@@ -15,12 +17,33 @@ enum _RoutePolicy {
   unknown,
 }
 
-String? redirectForSession(GoRouterState state, SessionState session) {
-  return redirectForLocation(state.matchedLocation, session);
+String? redirectForSession(
+  GoRouterState state,
+  SessionState session, {
+  bool hasVerifiedRecoveryAuthority = false,
+}) {
+  return redirectForLocation(
+    state.matchedLocation,
+    session,
+    hasVerifiedRecoveryAuthority: hasVerifiedRecoveryAuthority,
+  );
 }
 
-String? redirectForLocation(String location, SessionState session) {
+String? redirectForLocation(
+  String location,
+  SessionState session, {
+  bool? backendConfigured,
+  bool hasVerifiedRecoveryAuthority = false,
+}) {
   final policy = _policyForLocation(location);
+
+  if (policy == _RoutePolicy.passwordRecovery) {
+    if (hasVerifiedRecoveryAuthority) return null;
+    if (session.status == SessionStatus.authenticated && session.role != null) {
+      return locationForRole(session.role!);
+    }
+    return '/sign-in';
+  }
 
   if (session.status == SessionStatus.loading) {
     // Keep public auth forms mounted during a submission so errors can render.
@@ -50,8 +73,20 @@ String? redirectForLocation(String location, SessionState session) {
   if (role == null) return '/profile-error';
   final home = locationForRole(role);
 
+  if (role == RideRole.rider &&
+      (backendConfigured ?? EnvConfig.hasBackendConfig)) {
+    if (location == '/notifications') return '/rider/notifications';
+    if (location == '/rider/searching' || location == '/rider/trip') {
+      return home;
+    }
+    if (location == '/rider/completed' || location == '/rider/rating') {
+      return '/history';
+    }
+  }
+
   return switch (policy) {
     _RoutePolicy.public ||
+    _RoutePolicy.passwordRecovery ||
     _RoutePolicy.applicationStatus ||
     _RoutePolicy.blocked ||
     _RoutePolicy.profileError ||
@@ -65,6 +100,7 @@ String? redirectForLocation(String location, SessionState session) {
 }
 
 _RoutePolicy _policyForLocation(String location) {
+  if (location == '/reset-password') return _RoutePolicy.passwordRecovery;
   if (_publicLocations.contains(location)) return _RoutePolicy.public;
   if (_riderLocations.contains(location)) return _RoutePolicy.rider;
   if (_driverLocations.contains(location)) return _RoutePolicy.driver;
@@ -76,17 +112,42 @@ _RoutePolicy _policyForLocation(String location) {
   if (_sharedLocations.contains(location) || _isTripDetailsLocation(location)) {
     return _RoutePolicy.shared;
   }
+  if (_isAdminSupportDetail(location)) return _RoutePolicy.admin;
   if (_isRiderPaymentStatusLocation(location)) return _RoutePolicy.rider;
 
   return switch (location) {
-    '/admin' => _RoutePolicy.admin,
-    '/admin/driver-admin' => _RoutePolicy.admin,
+    '/admin' ||
+    '/admin/operations' ||
+    '/admin/payments' ||
+    '/admin/trips' ||
+    '/admin/finances' =>
+      _RoutePolicy.admin,
+    '/admin/driver-admin' ||
+    '/admin/manage' ||
+    '/admin/riders' ||
+    '/admin/drivers' ||
+    '/admin/applications' ||
+    '/admin/account' ||
+    '/admin/support' ||
+    '/admin/reports' ||
+    '/admin/settings' ||
+    '/admin/audit' =>
+      _RoutePolicy.admin,
     '/driver/admin' => _RoutePolicy.driver,
     '/driver/application' => _RoutePolicy.applicationStatus,
     '/account-blocked' => _RoutePolicy.blocked,
     '/profile-error' => _RoutePolicy.profileError,
     _ => _RoutePolicy.unknown,
   };
+}
+
+bool _isAdminSupportDetail(String location) {
+  const prefix = '/admin/support/';
+  final id =
+      location.startsWith(prefix) ? location.substring(prefix.length) : '';
+  return RegExp(
+          r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$')
+      .hasMatch(id);
 }
 
 bool _isTripDetailsLocation(String location) {
@@ -109,6 +170,7 @@ bool _isP9RatingSubmissionLocation(String location) {
 const _publicLocations = {
   '/',
   '/onboarding',
+  '/welcome',
   '/sign-in',
   '/sign-up',
   '/forgot-password',
@@ -117,6 +179,7 @@ const _publicLocations = {
 
 const _riderLocations = {
   '/rider/home',
+  '/rider/saved-places',
   '/rider/canonical-payment',
   '/rider/pickup',
   '/rider/destination',
@@ -132,17 +195,21 @@ const _riderLocations = {
   '/rider/rating',
   '/rider/profile',
   '/rider/profile-help',
+  '/rider/become-driver',
 };
 
 const _driverLocations = {
   '/driver/canonical-discovery',
   '/driver/home',
   '/driver/profile',
+  '/driver/settings',
+  '/driver/support',
   '/driver/request',
   '/driver/arrival',
   '/driver/trip',
   '/driver/canonical-trip',
   '/driver/completed',
+  '/driver/earnings',
 };
 
 const _riderP9Locations = {

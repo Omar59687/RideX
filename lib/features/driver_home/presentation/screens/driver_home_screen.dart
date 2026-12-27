@@ -1,4 +1,6 @@
 import 'dart:async';
+import 'package:ridex/features/driver_flow/presentation/providers/driver_home_runtime.dart';
+import 'driver_heritage_home_screen.dart';
 import 'package:ridex/features/driver_flow/presentation/providers/controlled_driver_runtime.dart';
 import 'package:ridex/features/driver_flow/presentation/screens/driver_incoming_offer_screen.dart';
 import 'package:ridex/features/driver_flow/presentation/screens/driver_trip_preview_screen.dart';
@@ -21,14 +23,25 @@ import 'package:ridex/core/widgets/mock_bottom_nav_bar.dart';
 import 'package:ridex/core/widgets/ride_current_location_map.dart';
 import 'package:ridex/core/widgets/status_chip.dart';
 
-class DriverHomeScreen extends ConsumerStatefulWidget {
+class DriverHomeScreen extends ConsumerWidget {
   const DriverHomeScreen({super.key});
 
   @override
-  ConsumerState<DriverHomeScreen> createState() => _DriverHomeScreenState();
+  Widget build(BuildContext context, WidgetRef ref) =>
+      ref.watch(driverHeritageHomeEnabledProvider)
+          ? const DriverHeritageHomeScreen()
+          : const _OfflineDriverDemoHome();
 }
 
-class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen> {
+class _OfflineDriverDemoHome extends ConsumerStatefulWidget {
+  const _OfflineDriverDemoHome();
+
+  @override
+  ConsumerState<_OfflineDriverDemoHome> createState() =>
+      _DriverHomeScreenState();
+}
+
+class _DriverHomeScreenState extends ConsumerState<_OfflineDriverDemoHome> {
   bool _permissionRequestRunning = false;
   String? _permissionMessage;
 
@@ -201,7 +214,17 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen> {
                           child: AppButton(
                               label: 'Decline',
                               variant: AppButtonVariant.secondary,
-                              onPressed: online ? () {} : null)),
+                              onPressed: online
+                                  ? () {
+                                      ScaffoldMessenger.of(context)
+                                          .showSnackBar(
+                                        const SnackBar(
+                                          content:
+                                              Text('Demo request declined.'),
+                                        ),
+                                      );
+                                    }
+                                  : null)),
                       const SizedBox(width: AppSpacing.md),
                       Expanded(
                           child: AppButton(
@@ -233,13 +256,13 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen> {
                   child: AppButton(
                       label: 'History',
                       variant: AppButtonVariant.secondary,
-                      onPressed: () => context.push('/history'))),
+                      onPressed: () => context.go('/history'))),
               const SizedBox(width: AppSpacing.md),
               Expanded(
                   child: AppButton(
                       label: 'Profile',
                       variant: AppButtonVariant.secondary,
-                      onPressed: () => context.push('/driver/profile'))),
+                      onPressed: () => context.go('/driver/profile'))),
             ],
           ),
           const SizedBox(height: AppSpacing.md),

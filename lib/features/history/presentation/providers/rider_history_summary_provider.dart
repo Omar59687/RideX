@@ -49,3 +49,11 @@ final riderHistorySummaryRepositoryProvider =
     isCurrent: isCurrent,
   );
 });
+
+final latestRiderHistorySummaryProvider =
+    FutureProvider.autoDispose<RiderHistorySummary?>((ref) async {
+  final repository = ref.watch(riderHistorySummaryRepositoryProvider);
+  if (repository == null) return null;
+  final page = await repository.readPage(limit: 1);
+  return page.rows.firstOrNull;
+});

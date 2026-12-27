@@ -33,7 +33,14 @@ void main() {
             required destination,
             required currentLocation,
             required routeGeometry,
+            stops = const [],
             required onPointSelected,
+            selectOnCameraIdle = false,
+            onCameraDragStart,
+            onCameraDragEnd,
+            Color? routeColor,
+            bool interactive = true,
+            EdgeInsets mapPadding = EdgeInsets.zero,
           }) {
             return TextButton(
               key: const ValueKey('fake-selection-map'),
@@ -42,7 +49,8 @@ void main() {
               ),
               child: Text(
                 '${activeEndpoint.name}:${pickup?.point.latitude}:'
-                '${destination?.point.latitude}:${routeGeometry.length}',
+                '${destination?.point.latitude}:${routeGeometry.length}:'
+                '$selectOnCameraIdle',
               ),
             );
           }),
@@ -64,7 +72,7 @@ void main() {
     );
     await tester.pump();
 
-    expect(find.text('pickup:31.95:31.96:2'), findsOneWidget);
+    expect(find.text('pickup:31.95:31.96:2:false'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('fake-selection-map')));
     expect(tappedPoint, LocationPoint(latitude: 32, longitude: 36));
   });
@@ -96,7 +104,7 @@ void main() {
     await tester.pump();
 
     expect(
-      find.text('Map selection is unavailable. Search still works.'),
+      find.text('Map unavailable · Search still works'),
       findsOneWidget,
     );
     expect(tester.takeException(), isNull);

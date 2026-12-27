@@ -15,3 +15,23 @@ abstract class TripsRepository {
   /// transition to completed only. Never marks any payment state.
   Future<MockTrip> completeTrip(MockTrip trip);
 }
+
+/// Production fallback that never presents local mock trips as canonical.
+class UnavailableTripsRepository implements TripsRepository {
+  const UnavailableTripsRepository();
+
+  StateError get _unavailable =>
+      StateError('Canonical Trip service is unavailable.');
+
+  @override
+  Future<MockTrip> createTrip(BookingDraft draft) => Future.error(_unavailable);
+
+  @override
+  Future<List<MockTrip>> getTripHistory() => Future.error(_unavailable);
+
+  @override
+  Future<MockTrip?> getTripById(String id) => Future.error(_unavailable);
+
+  @override
+  Future<MockTrip> completeTrip(MockTrip trip) => Future.error(_unavailable);
+}

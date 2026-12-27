@@ -1,3 +1,16 @@
+import 'package:ridex/features/admin_console/admin_account_screen.dart';
+import 'package:ridex/features/admin_console/admin_audit_screen.dart';
+import 'package:ridex/features/admin_console/admin_reports_screen.dart';
+import 'package:ridex/features/admin_console/admin_support_screen.dart';
+import 'package:ridex/features/admin_trip_finance/admin_trip_finance_screen.dart';
+import 'package:ridex/features/admin_directory/admin_heritage_shell.dart';
+import 'package:ridex/features/admin_directory/admin_directory_screen.dart';
+import 'package:ridex/features/admin_operations/admin_operations_screen.dart';
+import 'package:ridex/features/driver_account/driver_settings_screen.dart';
+import 'package:ridex/features/driver_account/driver_support_screen.dart';
+import 'package:ridex/features/driver_finance/driver_earnings_screen.dart';
+import 'package:ridex/features/driver_flow/presentation/screens/driver_trip_journey_screen.dart';
+import 'package:ridex/features/driver_flow/presentation/providers/driver_home_runtime.dart';
 import 'package:ridex/features/driver_flow/presentation/screens/controlled_driver_runtime_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -8,13 +21,16 @@ import 'package:ridex/app/theme/app_motion.dart';
 import 'package:ridex/core/providers/diagnostics_providers.dart';
 import 'package:ridex/core/services/diagnostics/app_error_reporter.dart';
 import 'package:ridex/core/providers/session_providers.dart';
+import 'package:ridex/core/services/supabase/password_recovery_service.dart';
 import 'package:ridex/features/auth/presentation/screens/forgot_password_screen.dart';
+import 'package:ridex/features/auth/presentation/screens/reset_password_screen.dart';
 import 'package:ridex/features/auth/presentation/screens/account_blocked_screen.dart';
 import 'package:ridex/features/auth/presentation/screens/admin_placeholder_screen.dart';
 import 'package:ridex/features/auth/presentation/screens/profile_error_screen.dart';
 import 'package:ridex/features/auth/presentation/screens/sign_in_screen.dart';
 import 'package:ridex/features/auth/presentation/screens/sign_up_screen.dart';
 import 'package:ridex/features/auth/presentation/screens/verify_otp_screen.dart';
+import 'package:ridex/features/auth/presentation/screens/welcome_screen.dart';
 import 'package:ridex/features/booking/presentation/screens/destination_selection_screen.dart';
 import 'package:ridex/features/booking/presentation/screens/fare_estimate_screen.dart';
 import 'package:ridex/features/booking/presentation/screens/payment_method_screen.dart';
@@ -24,6 +40,7 @@ import 'package:ridex/features/booking/application/rider_booking_integration_gat
 import 'package:ridex/features/booking/presentation/screens/pickup_selection_screen.dart';
 import 'package:ridex/features/booking/presentation/screens/ride_request_searching_screen.dart';
 import 'package:ridex/features/booking/presentation/screens/vehicle_type_selection_screen.dart';
+import 'package:ridex/features/driver_application/presentation/screens/become_driver_screen.dart';
 import 'package:ridex/features/driver_application/presentation/screens/driver_application_status_screen.dart';
 import 'package:ridex/features/driver_flow/presentation/screens/driver_completion_status_screen.dart';
 import 'package:ridex/features/driver_home/presentation/screens/driver_home_screen.dart';
@@ -36,6 +53,7 @@ import 'package:ridex/features/profile/presentation/screens/rider_profile_screen
 import 'package:ridex/features/rider_payments/presentation/screens/rider_payment_status_screen.dart';
 import 'package:ridex/features/ratings/presentation/screens/rating_screen.dart';
 import 'package:ridex/features/rider_home/presentation/screens/rider_home_screen.dart';
+import 'package:ridex/features/rider_home/presentation/screens/saved_places_screen.dart';
 import 'package:ridex/features/settings/presentation/screens/settings_screen.dart';
 import 'package:ridex/features/splash/presentation/screens/splash_screen.dart';
 import 'package:ridex/features/trips/presentation/screens/driver_active_trip_screen.dart';
@@ -51,11 +69,20 @@ import 'package:ridex/features/p9_backend/p9_engagement_routes.dart';
 import 'package:ridex/core/models/ride_role.dart';
 
 final appRouterProvider = Provider<GoRouter>((ref) {
-  return GoRouter(
+  final router = GoRouter(
     initialLocation: '/',
     refreshListenable: RouterRefresh(ref),
-    redirect: (context, state) =>
-        redirectForSession(state, ref.read(sessionControllerProvider)),
+    redirect: (context, state) {
+      final session = ref.read(sessionControllerProvider);
+      final hasRecoveryAuthority = ref
+          .read(passwordRecoveryAuthorityProvider.notifier)
+          .hasValidAuthorityFor(session);
+      return redirectForSession(
+        state,
+        session,
+        hasVerifiedRecoveryAuthority: hasRecoveryAuthority,
+      );
+    },
     routes: [
       GoRoute(
           path: '/',
@@ -65,6 +92,10 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           path: '/onboarding',
           name: RouteNames.onboarding,
           builder: (_, __) => const OnboardingScreen()),
+      GoRoute(
+          path: '/welcome',
+          name: RouteNames.welcome,
+          builder: (_, __) => const WelcomeScreen()),
       GoRoute(
           path: '/sign-in',
           name: RouteNames.signIn,
@@ -77,6 +108,10 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           path: '/forgot-password',
           name: RouteNames.forgotPassword,
           builder: (_, __) => const ForgotPasswordScreen()),
+      GoRoute(
+          path: '/reset-password',
+          name: RouteNames.resetPassword,
+          builder: (_, __) => const ResetPasswordScreen()),
       GoRoute(
         path: '/verify-otp',
         name: RouteNames.verifyOtp,
@@ -93,9 +128,73 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           name: RouteNames.profileError,
           builder: (_, __) => const ProfileErrorScreen()),
       GoRoute(
-          path: '/admin',
-          name: RouteNames.admin,
-          builder: (_, __) => const AdminPlaceholderScreen()),
+        path: '/admin',
+        name: RouteNames.admin,
+        pageBuilder: (_, state) => NoTransitionPage(
+          key: state.pageKey,
+          child: const AdminOperationsScreen(),
+        ),
+      ),
+      GoRoute(
+        path: '/admin/operations',
+        pageBuilder: (_, state) => NoTransitionPage(
+          key: state.pageKey,
+          child: const AdminOperationsScreen(operations: true),
+        ),
+      ),
+      GoRoute(
+        path: '/admin/manage',
+        pageBuilder: (_, state) => NoTransitionPage(
+          key: state.pageKey,
+          child: const AdminManageScreen(),
+        ),
+      ),
+      GoRoute(
+          path: '/admin/riders',
+          builder: (_, __) => const AdminDirectoryScreen(
+              section: AdminDirectorySection.riders)),
+      GoRoute(
+          path: '/admin/drivers',
+          builder: (_, __) => const AdminDirectoryScreen(
+              section: AdminDirectorySection.drivers)),
+      GoRoute(
+          path: '/admin/applications',
+          builder: (_, __) => const AdminDirectoryScreen(
+              section: AdminDirectorySection.applications)),
+      GoRoute(
+        path: '/admin/account',
+        pageBuilder: (_, state) => NoTransitionPage(
+          key: state.pageKey,
+          child: const AdminAccountScreen(),
+        ),
+      ),
+      GoRoute(
+          path: '/admin/settings',
+          builder: (_, __) => const AdminSettingsScreen()),
+      GoRoute(
+          path: '/admin/audit', builder: (_, __) => const AdminAuditScreen()),
+      GoRoute(
+          path: '/admin/support',
+          builder: (_, __) => const AdminSupportScreen()),
+      GoRoute(
+          path: '/admin/support/:requestId',
+          builder: (_, state) =>
+              AdminSupportDetailScreen(id: state.pathParameters['requestId']!)),
+      GoRoute(
+          path: '/admin/reports',
+          builder: (_, __) => const AdminReportsScreen()),
+      GoRoute(
+          path: '/admin/trips',
+          builder: (_, __) => const AdminTripFinanceScreen(
+              section: AdminTripFinanceSection.trips)),
+      GoRoute(
+          path: '/admin/finances',
+          builder: (_, __) => const AdminTripFinanceScreen(
+              section: AdminTripFinanceSection.finances)),
+      GoRoute(
+        path: '/admin/payments',
+        builder: (_, __) => const AdminPlaceholderScreen(),
+      ),
       GoRoute(
         path: '/admin/driver-admin',
         name: RouteNames.adminDriverAdminWorkspace,
@@ -136,9 +235,21 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         ),
       ),
       GoRoute(
-          path: '/rider/home',
-          name: RouteNames.riderHome,
-          builder: (_, __) => const RiderHomeScreen()),
+        path: '/rider/home',
+        name: RouteNames.riderHome,
+        pageBuilder: (_, state) => NoTransitionPage(
+          key: state.pageKey,
+          child: const RiderHomeScreen(),
+        ),
+      ),
+      GoRoute(
+        path: '/rider/saved-places',
+        name: RouteNames.riderSavedPlaces,
+        pageBuilder: (_, state) => NoTransitionPage(
+          key: state.pageKey,
+          child: const SavedPlacesScreen(),
+        ),
+      ),
       GoRoute(
           path: '/rider/canonical-payment',
           name: RouteNames.riderCanonicalPayment,
@@ -214,22 +325,51 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           name: RouteNames.rating,
           builder: (_, __) => const RatingScreen()),
       GoRoute(
-          path: '/rider/profile',
-          name: RouteNames.riderProfile,
-          builder: (_, __) => const RiderProfileScreen()),
+        path: '/rider/profile',
+        name: RouteNames.riderProfile,
+        pageBuilder: (_, state) => NoTransitionPage(
+          key: state.pageKey,
+          child: const RiderProfileScreen(),
+        ),
+      ),
       GoRoute(
         path: '/rider/profile-help',
         name: RouteNames.riderProfileHelp,
-        builder: (_, __) => const P9RiderProfileHelpRoute(),
+        builder: (_, state) => P9RiderProfileHelpRoute(
+          initialTripId: state.uri.queryParameters['tripId'],
+        ),
       ),
       GoRoute(
-          path: '/driver/profile',
-          name: RouteNames.driverProfile,
-          builder: (_, __) => const DriverProfileScreen()),
+        path: '/rider/become-driver',
+        builder: (_, __) => const BecomeDriverScreen(),
+      ),
       GoRoute(
-          path: '/history',
-          name: RouteNames.tripHistory,
-          builder: (_, __) => const RoleAwareHistoryRoute()),
+        path: '/driver/settings',
+        builder: (_, __) => const DriverSettingsScreen(),
+      ),
+      GoRoute(
+        path: '/driver/support',
+        builder: (_, state) => DriverSupportScreen(
+          tripId: state.uri.queryParameters['trip'],
+          paymentTopic: state.uri.queryParameters['topic'] == 'payment',
+        ),
+      ),
+      GoRoute(
+        path: '/driver/profile',
+        name: RouteNames.driverProfile,
+        pageBuilder: (_, state) => NoTransitionPage(
+          key: state.pageKey,
+          child: const DriverProfileScreen(),
+        ),
+      ),
+      GoRoute(
+        path: '/history',
+        name: RouteNames.tripHistory,
+        pageBuilder: (_, state) => NoTransitionPage(
+          key: state.pageKey,
+          child: const RoleAwareHistoryRoute(),
+        ),
+      ),
       GoRoute(
         path: '/history/:tripId',
         name: RouteNames.tripDetails,
@@ -249,9 +389,13 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           path: '/driver/canonical-discovery',
           builder: (_, __) => const ControlledDriverRuntimeScreen()),
       GoRoute(
-          path: '/driver/home',
-          name: RouteNames.driverHome,
-          builder: (_, __) => const DriverHomeScreen()),
+        path: '/driver/home',
+        name: RouteNames.driverHome,
+        pageBuilder: (_, state) => NoTransitionPage(
+          key: state.pageKey,
+          child: const DriverHomeScreen(),
+        ),
+      ),
       GoRoute(
         path: '/driver/admin',
         name: RouteNames.driverAdminWorkspace,
@@ -265,19 +409,37 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(
           path: '/driver/request',
           name: RouteNames.driverTripRequest,
+          redirect: (_, __) => ref.read(driverHeritageHomeEnabledProvider)
+              ? '/driver/home'
+              : null,
           builder: (_, __) => const DriverTripRequestScreen()),
       GoRoute(
           path: '/driver/arrival',
           name: RouteNames.driverArrival,
-          builder: (_, __) => const DriverArrivalScreen()),
+          builder: (_, __) => ref.read(driverHeritageHomeEnabledProvider)
+              ? const DriverTripJourneyScreen()
+              : const DriverArrivalScreen()),
       GoRoute(
           path: '/driver/trip',
           name: RouteNames.driverTrip,
-          builder: (_, __) => const DriverActiveTripScreen()),
+          builder: (_, __) => ref.read(driverHeritageHomeEnabledProvider)
+              ? const DriverTripJourneyScreen()
+              : const DriverActiveTripScreen()),
       GoRoute(
           path: '/driver/canonical-trip',
           name: RouteNames.driverCanonicalTrip,
-          builder: (_, __) => const DriverCanonicalTripScreen()),
+          builder: (_, state) => DriverCanonicalTripScreen(
+                expectedTripId: state.extra is DriverCompletionHandoff
+                    ? (state.extra! as DriverCompletionHandoff).tripId
+                    : null,
+              )),
+      GoRoute(
+        path: '/driver/earnings',
+        pageBuilder: (_, state) => NoTransitionPage(
+          key: state.pageKey,
+          child: const DriverEarningsScreen(),
+        ),
+      ),
       GoRoute(
           path: '/driver/completed',
           builder: (_, state) => DriverCompletionStatusScreen(
@@ -289,6 +451,20 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       errorReporter: ref.read(appErrorReporterProvider),
     ),
   );
+
+  ref.listen<VerifiedPasswordRecoveryContext?>(
+    passwordRecoveryAuthorityProvider,
+    (previous, next) {
+      if (next != null &&
+          previous?.sessionFingerprint != next.sessionFingerprint) {
+        router.go('/reset-password');
+      }
+    },
+  );
+  // Ensure the recovery authority listener is active for the router lifetime.
+  ref.read(passwordRecoveryAuthorityProvider);
+
+  return router;
 });
 
 class NavigationErrorScreen extends StatefulWidget {
@@ -360,6 +536,7 @@ String? _otpPhoneFromState(GoRouterState state) {
 class RouterRefresh extends ChangeNotifier {
   RouterRefresh(this.ref) {
     ref.listen(sessionControllerProvider, (_, __) => notifyListeners());
+    ref.listen(passwordRecoveryAuthorityProvider, (_, __) => notifyListeners());
   }
 
   final Ref ref;

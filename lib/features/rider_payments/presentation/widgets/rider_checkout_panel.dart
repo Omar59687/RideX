@@ -29,35 +29,64 @@ class RiderCheckoutPanel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
+    final isArabic = Localizations.maybeLocaleOf(context)?.languageCode == 'ar';
+    final tripTitle = isArabic ? 'الرحلة' : 'Trip';
+    final paymentTitle = isArabic ? 'الدفع' : 'Payment';
     final tripMessage = switch (state.trip) {
-      RiderCheckoutTripUnavailable() => 'Trip is unavailable.',
-      RiderCheckoutTripLoading() => 'Verifying assigned Trip.',
-      RiderCheckoutTripEligible() =>
-        'Assigned Trip verified for Card checkout.',
-      RiderCheckoutTripIneligible() =>
-        'This Trip is not eligible for Card checkout.',
-      RiderCheckoutTripStale() => 'Trip changed; verify its current status.',
-      RiderCheckoutTripTerminal() => 'Trip has ended. Checkout is unavailable.',
-      RiderCheckoutTripReadError() => 'Trip status could not be verified.',
+      RiderCheckoutTripUnavailable() =>
+        isArabic ? 'بيانات الرحلة غير متاحة.' : 'Trip is unavailable.',
+      RiderCheckoutTripLoading() => isArabic
+          ? 'جارٍ التحقق من الرحلة المعينة.'
+          : 'Verifying assigned Trip.',
+      RiderCheckoutTripEligible() => isArabic
+          ? 'تم التحقق من أهلية الرحلة للدفع بالبطاقة.'
+          : 'Assigned Trip verified for Card checkout.',
+      RiderCheckoutTripIneligible() => isArabic
+          ? 'هذه الرحلة غير مؤهلة للدفع بالبطاقة.'
+          : 'This Trip is not eligible for Card checkout.',
+      RiderCheckoutTripStale() => isArabic
+          ? 'تغيّرت حالة الرحلة؛ يرجى التحقق من حالتها الحالية.'
+          : 'Trip changed; verify its current status.',
+      RiderCheckoutTripTerminal() => isArabic
+          ? 'انتهت الرحلة. الدفع الإلكتروني غير متاح.'
+          : 'Trip has ended. Checkout is unavailable.',
+      RiderCheckoutTripReadError() => isArabic
+          ? 'تعذر التحقق من حالة الرحلة.'
+          : 'Trip status could not be verified.',
     };
     final paymentMessage = switch (state.payment) {
-      RiderCheckoutPaymentUnavailable() => 'Payment status unavailable.',
-      RiderCheckoutPaymentLoading() => 'Loading canonical payment status.',
-      RiderCheckoutActionRequired() =>
-        'Card checkout is required but not available in this build.',
-      RiderCheckoutPaymentPending() =>
-        'Payment is pending; it is not confirmed.',
-      RiderCheckoutPaymentUnknown() =>
-        'Payment outcome is unknown. Recheck canonical status before any action.',
-      RiderCheckoutAuthorized() =>
-        'Card authorization is verified; capture is separate.',
-      RiderCheckoutCaptured() =>
-        'Captured status was read from the payment record.',
-      RiderCheckoutPaymentFailed() => 'Card payment failed.',
-      RiderCheckoutPaymentCancelled() => 'Card payment was cancelled.',
-      RiderCheckoutRefundPending() => 'Refund is pending.',
-      RiderCheckoutRefunded() => 'Refund status is verified.',
-      RiderCheckoutPaymentReadError() => 'Payment status could not be read.',
+      RiderCheckoutPaymentUnavailable() =>
+        isArabic ? 'حالة الدفع غير متاحة.' : 'Payment status unavailable.',
+      RiderCheckoutPaymentLoading() => isArabic
+          ? 'جارٍ تحميل حالة الدفع المعتمدة.'
+          : 'Loading canonical payment status.',
+      RiderCheckoutActionRequired() => isArabic
+          ? 'الدفع بالبطاقة مطلوب لكنه غير متاح في هذا الإصدار.'
+          : 'Card checkout is required but not available in this build.',
+      RiderCheckoutPaymentPending() => isArabic
+          ? 'الدفع قيد الانتظار ولم يتم تأكيده بعد.'
+          : 'Payment is pending; it is not confirmed.',
+      RiderCheckoutPaymentUnknown() => isArabic
+          ? 'نتيجة الدفع غير معروفة. أعد التحقق من الحالة المعتمدة قبل أي إجراء.'
+          : 'Payment outcome is unknown. Recheck canonical status before any action.',
+      RiderCheckoutAuthorized() => isArabic
+          ? 'تم التحقق من تفويض البطاقة؛ التحصيل يتم بشكل منفصل.'
+          : 'Card authorization is verified; capture is separate.',
+      RiderCheckoutCaptured() => isArabic
+          ? 'تمت قراءة حالة التحصيل من سجل الدفع المعتمد.'
+          : 'Captured status was read from the payment record.',
+      RiderCheckoutPaymentFailed() =>
+        isArabic ? 'فشل الدفع بالبطاقة.' : 'Card payment failed.',
+      RiderCheckoutPaymentCancelled() =>
+        isArabic ? 'تم إلغاء الدفع بالبطاقة.' : 'Card payment was cancelled.',
+      RiderCheckoutRefundPending() =>
+        isArabic ? 'الاسترداد قيد الانتظار.' : 'Refund is pending.',
+      RiderCheckoutRefunded() => isArabic
+          ? 'تم التحقق من حالة الاسترداد.'
+          : 'Refund status is verified.',
+      RiderCheckoutPaymentReadError() => isArabic
+          ? 'تعذر قراءة حالة الدفع.'
+          : 'Payment status could not be read.',
     };
     final canRetry = onRetry != null &&
         (state.trip is RiderCheckoutTripReadError ||
@@ -86,11 +115,13 @@ class RiderCheckoutPanel extends StatelessWidget {
                 ],
                 Semantics(
                   liveRegion: true,
-                  label: 'Trip status. $tripMessage',
+                  label: isArabic
+                      ? 'حالة الرحلة. $tripMessage'
+                      : 'Trip status. $tripMessage',
                   child: ListTile(
                     contentPadding: EdgeInsets.zero,
                     leading: Icon(Icons.route_outlined, color: colors.primary),
-                    title: const Text('Trip'),
+                    title: Text(tripTitle),
                     subtitle: Text(
                       tripMessage,
                       key: const ValueKey('rider-checkout-trip-status'),
@@ -100,14 +131,16 @@ class RiderCheckoutPanel extends StatelessWidget {
                 const Divider(),
                 Semantics(
                   liveRegion: true,
-                  label: 'Payment status. $paymentMessage',
+                  label: isArabic
+                      ? 'حالة الدفع. $paymentMessage'
+                      : 'Payment status. $paymentMessage',
                   child: ListTile(
                     contentPadding: EdgeInsets.zero,
                     leading: Icon(
                       hasError ? Icons.info_outline : Icons.payment_outlined,
                       color: hasError ? colors.error : colors.primary,
                     ),
-                    title: const Text('Payment'),
+                    title: Text(paymentTitle),
                     subtitle: Text(
                       paymentMessage,
                       key: const ValueKey('rider-checkout-payment-status'),
@@ -125,7 +158,8 @@ class RiderCheckoutPanel extends StatelessWidget {
                   const SizedBox(height: 12),
                   AppButton(
                     key: const ValueKey('rider-checkout-retry'),
-                    label: 'Recheck status',
+                    label:
+                        isArabic ? 'إعادة التحقق من الحالة' : 'Recheck status',
                     onPressed: onRetry,
                   ),
                 ],

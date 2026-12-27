@@ -10,6 +10,9 @@ void main() {
 
     await tester.tap(find.text('Skip'));
     await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Sign in'));
+    await tester.tap(find.text('Sign in'));
+    await tester.pumpAndSettle();
 
     expect(find.text('Continue as Demo Rider'), findsOneWidget);
     expect(find.text('Driver'), findsNothing);

@@ -4,24 +4,36 @@ import 'package:ridex/core/models/location_point.dart';
 import 'package:ridex/core/models/payment_method.dart';
 
 class RiderTripPlace extends Equatable {
-  RiderTripPlace({required this.point, String? label})
-      : label = _optionalText(label, 'label', 200);
+  RiderTripPlace({
+    required this.point,
+    String? label,
+    this.sequence,
+    this.reached = false,
+  }) : label = _optionalText(label, 'label', 200) {
+    if (sequence != null && (sequence! < 1 || sequence! > 3)) {
+      throw ArgumentError.value(sequence, 'sequence', 'Must be from 1 to 3.');
+    }
+  }
 
   final LocationPoint point;
   final String? label;
+  final int? sequence;
+  final bool reached;
 
   @override
-  List<Object?> get props => [point, label];
+  List<Object?> get props => [point, label, sequence, reached];
 }
 
 class RiderDriverSummary extends Equatable {
   RiderDriverSummary({
     required String driverId,
     String? displayName,
+    String? phone,
     this.ratingAverage,
     this.ratingCount,
   })  : driverId = _canonicalId(driverId, 'driverId'),
-        displayName = _optionalText(displayName, 'displayName', 200) {
+        displayName = _optionalText(displayName, 'displayName', 200),
+        phone = _optionalText(phone, 'phone', 40) {
     if (ratingAverage != null &&
         (!ratingAverage!.isFinite ||
             ratingAverage! < 0 ||
@@ -48,6 +60,7 @@ class RiderDriverSummary extends Equatable {
 
   final String driverId;
   final String? displayName;
+  final String? phone;
   final double? ratingAverage;
   final int? ratingCount;
 
@@ -55,6 +68,7 @@ class RiderDriverSummary extends Equatable {
   List<Object?> get props => [
         driverId,
         displayName,
+        phone,
         ratingAverage,
         ratingCount,
       ];
@@ -126,6 +140,7 @@ class RiderAssignedTrip extends Equatable {
     required this.vehicle,
     required DateTime acceptedAt,
     required DateTime updatedAt,
+    this.awaitingCashCollection = false,
   })  : tripId = _canonicalId(tripId, 'tripId'),
         bookingRequestId = _canonicalId(bookingRequestId, 'bookingRequestId'),
         riderId = _canonicalId(riderId, 'riderId'),
@@ -205,6 +220,7 @@ class RiderAssignedTrip extends Equatable {
   final RiderVehicleSummary vehicle;
   final DateTime acceptedAt;
   final DateTime updatedAt;
+  final bool awaitingCashCollection;
 
   bool get isTerminal => switch (status) {
         DriverTripLifecycleStatus.completed ||
@@ -241,6 +257,7 @@ class RiderAssignedTrip extends Equatable {
         vehicle,
         acceptedAt,
         updatedAt,
+        awaitingCashCollection,
       ];
 }
 

@@ -41,14 +41,15 @@ CashPayment _cash({
   String? tripId = 'trip-1',
   String? bookingRequestId = 'booking-1',
   int amountFils = 7350,
-}) => CashPayment(
-  paymentId: paymentId,
-  tripId: tripId,
-  bookingRequestId: bookingRequestId,
-  amountFils: amountFils,
-  status: status,
-  version: 3,
-);
+}) =>
+    CashPayment(
+      paymentId: paymentId,
+      tripId: tripId,
+      bookingRequestId: bookingRequestId,
+      amountFils: amountFils,
+      status: status,
+      version: 3,
+    );
 
 CardPayment _card({
   CardPaymentStatus status = CardPaymentStatus.cardPaymentSucceeded,
@@ -58,16 +59,17 @@ CardPayment _card({
   int amountFils = 7350,
   String? cardBrand,
   String? cardLastFour,
-}) => CardPayment(
-  paymentId: paymentId,
-  tripId: tripId,
-  bookingRequestId: bookingRequestId,
-  amountFils: amountFils,
-  status: status,
-  version: 3,
-  cardBrand: cardBrand,
-  cardLastFour: cardLastFour,
-);
+}) =>
+    CardPayment(
+      paymentId: paymentId,
+      tripId: tripId,
+      bookingRequestId: bookingRequestId,
+      amountFils: amountFils,
+      status: status,
+      version: 3,
+      cardBrand: cardBrand,
+      cardLastFour: cardLastFour,
+    );
 
 /// Recording reader wrapper around the canonical fixture fake.
 ///
@@ -77,7 +79,7 @@ CardPayment _card({
 /// [CashPayment] fixture unchanged.
 class _RecordingCashRepository implements PaymentRepository {
   _RecordingCashRepository([FakePaymentRepository? inner])
-    : inner = inner ?? FakePaymentRepository();
+      : inner = inner ?? FakePaymentRepository();
 
   final FakePaymentRepository inner;
   final List<String> readIds = [];
@@ -106,7 +108,7 @@ class _RecordingCashRepository implements PaymentRepository {
 /// Card-side counterpart of [_RecordingCashRepository].
 class _RecordingCardRepository implements CardPaymentRepository {
   _RecordingCardRepository([FakeCardPaymentRepository? inner])
-    : inner = inner ?? FakeCardPaymentRepository();
+      : inner = inner ?? FakeCardPaymentRepository();
 
   final FakeCardPaymentRepository inner;
   final List<String> readIds = [];
@@ -159,6 +161,7 @@ class _SwitchableAuthRepository implements AuthRepository {
     required String name,
     required String email,
     required String password,
+    String? phone,
   }) async {
     return user ?? _riderA;
   }
@@ -1041,9 +1044,10 @@ void main() {
         expect(find.text('Refunded'), findsNothing);
 
         final canonical = _RecordingCardRepository(
-          FakeCardPaymentRepository()..seedCardPayment(
-            _card(status: CardPaymentStatus.cardPaymentFailed),
-          ),
+          FakeCardPaymentRepository()
+            ..seedCardPayment(
+              _card(status: CardPaymentStatus.cardPaymentFailed),
+            ),
         );
         final canonicalContainer = await _container(cardRepository: canonical);
         await canonicalContainer
@@ -1084,9 +1088,10 @@ void main() {
       expect(cashReady.presentation.issuedReceiptExists, isNull);
 
       final cardRepository = _RecordingCardRepository(
-        FakeCardPaymentRepository()..seedCardPayment(
-          _card(status: CardPaymentStatus.cardPaymentSucceeded),
-        ),
+        FakeCardPaymentRepository()
+          ..seedCardPayment(
+            _card(status: CardPaymentStatus.cardPaymentSucceeded),
+          ),
       );
       final cardContainer = await _container(cardRepository: cardRepository);
       await cardContainer

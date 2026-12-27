@@ -16,8 +16,9 @@ class AdminPlaceholderScreen extends ConsumerWidget {
     final authorized = canReadAdminPayments(
       ref.watch(sessionControllerProvider),
     );
+    final canPop = GoRouter.maybeOf(context)?.canPop() ?? false;
     return AuthShell(
-      showBack: false,
+      showBack: canPop,
       title: 'Admin payments',
       subtitle: authorized
           ? 'Read-only payment summaries for RideX administration.'
@@ -38,6 +39,14 @@ class AdminPlaceholderScreen extends ConsumerWidget {
             variant: AppButtonVariant.secondary,
             onPressed: () => context.push('/admin/driver-admin'),
           ),
+          if (!canPop) ...[
+            const SizedBox(height: AppSpacing.sm),
+            AppButton(
+              label: 'Back to Admin',
+              variant: AppButtonVariant.secondary,
+              onPressed: () => context.go('/admin'),
+            ),
+          ],
           const SizedBox(height: AppSpacing.sm),
           AppButton(
             label: 'Sign out',

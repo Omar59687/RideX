@@ -17,7 +17,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 /// notification is followed by a full RLS read; no payload is projected into
 /// Rider-visible Trip state.
 final class SupabaseRiderTripTrackingRepository
-    implements RiderTripTrackingRepository {
+    implements RiderTripTrackingRepository, RiderActiveTripDiscoveryRepository {
   SupabaseRiderTripTrackingRepository(
     this._client, {
     required TripRealtimeAdapter realtime,
@@ -28,6 +28,38 @@ final class SupabaseRiderTripTrackingRepository
   final SupabaseClient _client;
   final TripRealtimeAdapter _realtime;
   final SessionState Function() _readSession;
+
+  @override
+  Future<RiderAssignedTrip?> findActiveTrip() async {
+    final owner = _captureOwner();
+    try {
+      await _verifyProfile(owner);
+      final rows = await _client
+          .from('trips')
+          .select('id')
+          .eq('rider_id', owner.riderId)
+          .inFilter(
+            'status',
+            const ['accepted', 'driverArriving', 'driverArrived', 'inProgress'],
+          )
+          .order('created_at', ascending: false)
+          .limit(1);
+      _requireCurrent(owner);
+      if (rows.isEmpty) return null;
+      final tripId = rows.first['id'];
+      if (tripId is! String || !isCanonicalTripId(tripId)) {
+        throw const _TripReadFailure();
+      }
+      final trip = await _readTrip(tripId, owner);
+      if (trip == null || trip.isTerminal) return null;
+      return trip;
+    } on _SessionReplaced {
+      rethrow;
+    } on Object {
+      _requireCurrent(owner);
+      rethrow;
+    }
+  }
 
   @override
   Future<RiderAssignedTrip?> findByBooking({
@@ -113,7 +145,7 @@ final class SupabaseRiderTripTrackingRepository
 
     final stopRows = await _client
         .from('trip_stops')
-        .select('id,trip_id,sequence,location,label')
+        .select('id,trip_id,sequence,location,label,reached_at,reached_by')
         .eq('trip_id', tripId)
         .order('sequence');
     _requireCurrent(owner);
@@ -121,7 +153,8 @@ final class SupabaseRiderTripTrackingRepository
 
     final vehicle = await _client
         .from('vehicles')
-        .select('id,driver_id,make,model,color,registration_plate,seat_capacity')
+        .select(
+            'id,driver_id,make,model,color,registration_plate,seat_capacity')
         .eq('id', canonicalVehicleId)
         .eq('driver_id', canonicalDriverId)
         .maybeSingle();
@@ -131,18 +164,100 @@ final class SupabaseRiderTripTrackingRepository
         vehicle['driver_id'] != canonicalDriverId) {
       throw const _TripReadFailure();
     }
+
+    String? driverDisplayName;
+    String? driverPhone;
+    double? driverRatingAverage;
+    int? driverRatingCount;
+    try {
+      final profile = await _client.rpc(
+        'rider_active_trip_driver_profile',
+        params: {'target_trip_id': tripId},
+      );
+      _requireCurrent(owner);
+      final Map<Object?, Object?>? record = switch (profile) {
+        final Map<Object?, Object?> map => map,
+        final List<Object?> list when list.isNotEmpty && list.first is Map =>
+          list.first as Map<Object?, Object?>,
+        _ => null,
+      };
+      if (record != null) {
+        final rawName = record['display_name'];
+        if (rawName is String) {
+          final trimmed = rawName.trim();
+          if (trimmed.isNotEmpty &&
+              trimmed.length <= 200 &&
+              !isCanonicalTripId(trimmed)) {
+            driverDisplayName = trimmed;
+          }
+        }
+        final rawPhone = record['driver_phone'];
+        if (rawPhone is String) {
+          final trimmed = rawPhone.trim();
+          if (trimmed.isNotEmpty && trimmed.length <= 40) {
+            driverPhone = trimmed;
+          }
+        }
+        final rawAverage = record['rating_average'];
+        final rawCount = record['rating_count'];
+        final parsedAverage = rawAverage is num ? rawAverage.toDouble() : null;
+        final parsedCount = rawCount is int ? rawCount : null;
+        if (parsedAverage != null &&
+            parsedAverage.isFinite &&
+            parsedAverage >= 0 &&
+            parsedAverage <= 5 &&
+            parsedCount != null &&
+            parsedCount >= 0) {
+          driverRatingAverage = parsedAverage;
+          driverRatingCount = parsedCount;
+        }
+      }
+    } on _SessionReplaced {
+      rethrow;
+    } on Object {
+      // Degrade gracefully if RPC unavailable.
+    }
+
     await _verifyProfile(owner);
     _requireCurrent(owner);
+
+    final DriverTripLifecycleStatus status;
+    const paymentMethod = PaymentMethod.cash;
+    try {
+      status = DriverTripLifecycleStatus.fromBackendValue(
+        _string(row, 'status'),
+      );
+    } on Object {
+      throw const _TripReadFailure();
+    }
+
+    var awaitingCash = false;
+    if (status == DriverTripLifecycleStatus.inProgress &&
+        paymentMethod == PaymentMethod.cash) {
+      try {
+        final cashRow = await _client
+            .from('trip_cash_collection_requests')
+            .select('trip_id')
+            .eq('trip_id', tripId)
+            .maybeSingle();
+        _requireCurrent(owner);
+        awaitingCash = cashRow != null;
+      } on _SessionReplaced {
+        rethrow;
+      } on Object {
+        awaitingCash = false;
+      }
+    }
+
     try {
       return RiderAssignedTrip(
         tripId: row['id'] as String,
         bookingRequestId: _string(row, 'booking_request_id'),
         riderId: row['rider_id'] as String,
         version: row['version'] as int,
-        status: DriverTripLifecycleStatus.fromBackendValue(
-          _string(row, 'status'),
-        ),
-        paymentMethod: PaymentMethod.cash,
+        status: status,
+        paymentMethod: paymentMethod,
+        awaitingCashCollection: awaitingCash,
         pickup: _place(row['pickup']),
         destination: _place(row['destination']),
         stops: [for (final stop in stopRows) _stop(stop, tripId)],
@@ -152,7 +267,13 @@ final class SupabaseRiderTripTrackingRepository
         originalFareFils: _integer(row, 'original_fare_fils'),
         currentFareFils: _integer(row, 'current_fare_fils'),
         currency: _string(row, 'currency'),
-        driver: RiderDriverSummary(driverId: canonicalDriverId),
+        driver: RiderDriverSummary(
+          driverId: canonicalDriverId,
+          displayName: driverDisplayName,
+          phone: driverPhone,
+          ratingAverage: driverRatingAverage,
+          ratingCount: driverRatingCount,
+        ),
         vehicle: RiderVehicleSummary(
           vehicleId: canonicalVehicleId,
           make: _string(vehicle, 'make'),
@@ -291,7 +412,17 @@ RiderTripPlace _stop(Map<String, dynamic> row, String tripId) {
   }
   final place = _place(row['location']);
   final label = row['label'];
-  return RiderTripPlace(point: place.point, label: label is String ? label : null);
+  final reachedAt = row['reached_at'];
+  final reachedBy = row['reached_by'];
+  if ((reachedAt == null) != (reachedBy == null)) {
+    throw const _TripReadFailure();
+  }
+  return RiderTripPlace(
+    point: place.point,
+    label: label is String ? label : null,
+    sequence: row['sequence'] as int,
+    reached: reachedAt != null,
+  );
 }
 
 String _string(Map<String, dynamic> row, String field) {

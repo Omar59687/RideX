@@ -2,14 +2,15 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:ridex/app/config/env_config.dart';
+import 'package:ridex/app/l10n/l10n_extensions.dart';
 import 'package:ridex/app/theme/app_spacing.dart';
 import 'package:ridex/core/providers/session_providers.dart';
 import 'package:ridex/core/utils/validators.dart';
 import 'package:ridex/core/widgets/app_button.dart';
 import 'package:ridex/core/widgets/app_text_field.dart';
-import 'package:ridex/features/auth/presentation/widgets/auth_method_tabs.dart';
+import 'package:ridex/core/widgets/heritage_language_pill.dart';
+import 'package:ridex/features/auth/presentation/screens/forgot_password_screen.dart';
 import 'package:ridex/features/auth/presentation/widgets/auth_shell.dart';
-import 'package:ridex/features/auth/presentation/widgets/jordan_phone_field.dart';
 
 class SignInScreen extends ConsumerStatefulWidget {
   const SignInScreen({
@@ -25,73 +26,69 @@ class SignInScreen extends ConsumerStatefulWidget {
 
 class _SignInScreenState extends ConsumerState<SignInScreen> {
   final _emailFormKey = GlobalKey<FormState>();
-  final _phoneFormKey = GlobalKey<FormState>();
-  final _emailController = TextEditingController(text: 'demo@ridex.app');
-  final _passwordController = TextEditingController(text: '123456');
-  final _phoneController = TextEditingController(text: '+962 ');
-  AuthMethod _method = AuthMethod.email;
+  late final TextEditingController _emailController;
+  late final TextEditingController _passwordController;
   String? _errorText;
   bool _submitting = false;
+
+  bool get _mockMode =>
+      !(widget.backendConfigured ?? EnvConfig.hasBackendConfig);
+
+  @override
+  void initState() {
+    super.initState();
+    _emailController =
+        TextEditingController(text: _mockMode ? 'demo@ridex.app' : '');
+    _passwordController =
+        TextEditingController(text: _mockMode ? '123456' : '');
+  }
 
   @override
   void dispose() {
     _emailController.dispose();
     _passwordController.dispose();
-    _phoneController.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    final mockMode = !(widget.backendConfigured ?? EnvConfig.hasBackendConfig);
+    final l10n = context.l10n;
+    final mockMode = _mockMode;
 
     return AuthShell(
-      showBack: false,
-      title: 'Welcome back',
-      subtitle: 'Sign in to keep your next RideX journey moving.',
-      footer: AppButton(
-        label: 'Create account',
-        variant: AppButtonVariant.text,
-        isExpanded: false,
-        onPressed: _submitting ? null : () => context.push('/sign-up'),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          AuthMethodTabs(
-            selected: _method,
-            phoneEnabled: mockMode,
-            onSelected: (method) => setState(() {
-              _method = method;
-              _errorText = null;
-            }),
-          ),
-          if (!mockMode) ...[
-            const SizedBox(height: AppSpacing.sm),
-            _InfoBanner(
-              icon: Icons.info_outline_rounded,
-              text:
-                  'Phone sign-in is not available with the production backend yet. Use your email and password.',
+      showBack: true,
+      trailing: const HeritageLanguagePill(),
+      title: l10n.signInTitle,
+      subtitle: l10n.signInSubtitle,
+      footer: FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              l10n.newHerePrompt,
+              style: Theme.of(context).textTheme.bodyMedium,
+            ),
+            TextButton(
+              style: TextButton.styleFrom(
+                minimumSize: const Size(44, 44),
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                visualDensity: VisualDensity.compact,
+              ),
+              onPressed: _submitting ? null : () => context.push('/sign-up'),
+              child: Text(l10n.createAccount),
             ),
           ],
-          const SizedBox(height: AppSpacing.lg),
-          AnimatedSwitcher(
-            duration: MediaQuery.disableAnimationsOf(context)
-                ? Duration.zero
-                : const Duration(milliseconds: 160),
-            child: _method == AuthMethod.email
-                ? _buildEmailForm(context, mockMode)
-                : _buildPhoneForm(context),
-          ),
-        ],
+        ),
       ),
+      child: _buildEmailForm(context, mockMode),
     );
   }
 
-  Widget _buildEmailForm(
-    BuildContext context,
-    bool mockMode,
-  ) {
+  Widget _buildEmailForm(BuildContext context, bool mockMode) {
+    final l10n = context.l10n;
+    final isArabic = Localizations.localeOf(context).languageCode == 'ar';
     return Form(
       key: _emailFormKey,
       child: Column(
@@ -100,85 +97,59 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
         children: [
           AppTextField(
             controller: _emailController,
-            label: 'Email',
-            hint: 'name@example.com',
+            label: isArabic ? 'البريد الإلكتروني' : 'Email address',
+            hint: l10n.emailHint,
             validator: emailValidator,
             keyboardType: TextInputType.emailAddress,
-            prefixIcon: Icons.alternate_email_rounded,
+            textDirection: TextDirection.ltr,
             textInputAction: TextInputAction.next,
             autofillHints: const [AutofillHints.email],
           ),
-          const SizedBox(height: AppSpacing.md),
+          const SizedBox(height: AppSpacing.sm),
           AppTextField(
             controller: _passwordController,
-            label: 'Password',
-            hint: 'Enter your password',
+            label: l10n.passwordLabel,
+            hint: l10n.passwordHint,
             validator: passwordValidator,
             obscureText: true,
-            prefixIcon: Icons.lock_outline_rounded,
             autofillHints: const [AutofillHints.password],
             onFieldSubmitted: (_) => _submitEmail(),
           ),
           Align(
             alignment: AlignmentDirectional.centerEnd,
-            child: AppButton(
-              label: 'Forgot password?',
-              variant: AppButtonVariant.text,
-              isExpanded: false,
-              onPressed:
-                  _submitting ? null : () => context.push('/forgot-password'),
+            child: TextButton(
+              style: TextButton.styleFrom(
+                minimumSize: const Size(44, 44),
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                visualDensity: VisualDensity.compact,
+              ),
+              onPressed: _submitting
+                  ? null
+                  : () => showForgotPasswordBottomSheet(
+                        context,
+                        initialEmail: _emailController.text.trim(),
+                        backendConfigured: widget.backendConfigured,
+                      ),
+              child: Text(l10n.forgotPasswordLink),
             ),
           ),
-          const SizedBox(height: AppSpacing.sm),
+          const SizedBox(height: AppSpacing.xs),
           AppButton(
-            label: 'Sign in',
-            trailing: Icons.arrow_forward_rounded,
+            label: l10n.signIn,
             isLoading: _submitting,
             onPressed: _submitEmail,
           ),
           _buildError(context),
           if (mockMode) ...[
-            const SizedBox(height: AppSpacing.md),
+            const SizedBox(height: AppSpacing.sm),
             AppButton(
-              label: 'Continue as Demo Rider',
+              label: l10n.continueAsDemoRider,
               icon: Icons.local_taxi_rounded,
               variant: AppButtonVariant.secondary,
               onPressed: _submitting ? null : _continueAsDemo,
             ),
           ],
-        ],
-      ),
-    );
-  }
-
-  Widget _buildPhoneForm(BuildContext context) {
-    return Form(
-      key: _phoneFormKey,
-      child: Column(
-        key: const ValueKey('phone-form'),
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            'Use the mock phone journey',
-            style: Theme.of(context).textTheme.titleLarge,
-          ),
-          const SizedBox(height: AppSpacing.xs),
-          Text(
-            'We will take you to a deterministic OTP check. No message is sent.',
-            style: Theme.of(context).textTheme.bodyMedium,
-          ),
-          const SizedBox(height: AppSpacing.lg),
-          JordanPhoneField(
-            controller: _phoneController,
-            onFieldSubmitted: (_) => _continueWithPhone(),
-          ),
-          const SizedBox(height: AppSpacing.xl),
-          AppButton(
-            label: 'Continue with phone',
-            trailing: Icons.arrow_forward_rounded,
-            onPressed: _continueWithPhone,
-          ),
-          _buildError(context),
         ],
       ),
     );
@@ -192,10 +163,9 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
         liveRegion: true,
         child: Text(
           _errorText!,
-          style: Theme.of(context)
-              .textTheme
-              .bodyMedium
-              ?.copyWith(color: Theme.of(context).colorScheme.error),
+          style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                color: Theme.of(context).colorScheme.error,
+              ),
         ),
       ),
     );
@@ -217,39 +187,17 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
     });
   }
 
-  void _continueWithPhone() {
-    if (!_phoneFormKey.currentState!.validate()) return;
-    final phone = JordanPhone.normalize(_phoneController.text);
-    context.push(
-        Uri(path: '/verify-otp', queryParameters: {'phone': phone}).toString());
-  }
-
   Future<void> _continueAsDemo() async {
-    setState(() => _submitting = true);
+    if (_submitting) return;
+    setState(() {
+      _errorText = null;
+      _submitting = true;
+    });
     await ref.read(sessionControllerProvider.notifier).continueAsDemo();
     if (!mounted) return;
-    context.go('/rider/home');
-  }
-}
-
-class _InfoBanner extends StatelessWidget {
-  const _InfoBanner({required this.icon, required this.text});
-
-  final IconData icon;
-  final String text;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Icon(icon, size: 20, color: colors.secondary),
-        const SizedBox(width: AppSpacing.xs),
-        Expanded(
-          child: Text(text, style: Theme.of(context).textTheme.bodySmall),
-        ),
-      ],
-    );
+    setState(() {
+      _submitting = false;
+      _errorText = ref.read(sessionControllerProvider).errorMessage;
+    });
   }
 }

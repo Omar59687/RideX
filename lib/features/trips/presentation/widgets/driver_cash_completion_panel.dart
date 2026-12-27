@@ -7,7 +7,9 @@ import 'package:ridex/features/trips/application/driver_cash_recovery_controller
 /// Canonical-screen panel. Intentionally not mounted on the MockTrip
 /// route. Accepts no Trip ID/version/key or caller-supplied success evidence.
 class DriverCashCompletionPanel extends ConsumerWidget {
-  const DriverCashCompletionPanel({super.key});
+  const DriverCashCompletionPanel({super.key, this.showSessionRecovery = true});
+
+  final bool showSessionRecovery;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -43,7 +45,7 @@ class DriverCashCompletionPanel extends ConsumerWidget {
       DriverCashCompletionState.networkFailure =>
         'Network verification unavailable. Reconciliation required before another attempt.',
     };
-    final recovery = controller?.recovery;
+    final recovery = showSessionRecovery ? controller?.recovery : null;
     final recoveryText = switch (recovery?.state) {
       null => 'Cash recovery is unavailable.',
       DriverCashRecoveryState.noPendingRecovery => 'No pending recovery.',
@@ -76,12 +78,14 @@ class DriverCashCompletionPanel extends ConsumerWidget {
         FilledButton(
             onPressed: controller.canComplete ? controller.complete : null,
             child: const Text('Complete Cash trip')),
-      const Divider(),
-      Text(recoveryText, key: const ValueKey('canonical-cash-recovery-status')),
-      if (recovery != null)
-        TextButton(
-            onPressed: recovery.reconcile,
-            child: const Text('Reconcile Cash completion')),
+      if (showSessionRecovery) ...[
+        const Divider(),
+        Text(recoveryText, key: const ValueKey('canonical-cash-recovery-status')),
+        if (recovery != null)
+          TextButton(
+              onPressed: recovery.reconcile,
+              child: const Text('Reconcile Cash completion')),
+      ],
     ]);
   }
 }

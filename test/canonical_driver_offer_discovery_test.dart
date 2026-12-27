@@ -205,8 +205,8 @@ void main() {
     'missing offered time': (r) => r.remove('offered_at'),
     'malformed timestamp': (r) => r['offered_at'] = 'yesterday',
     'timezone ambiguous': (r) => r['offered_at'] = '2026-11-10T12:00:00',
-    'longer than 15 seconds': (r) => r['expires_at'] =
-        f.now.add(const Duration(seconds: 16)).toIso8601String(),
+    'longer than 60 seconds': (r) => r['expires_at'] =
+        f.now.add(const Duration(seconds: 61)).toIso8601String(),
     'future offer': (r) {
       r['offered_at'] = f.now.add(const Duration(seconds: 1)).toIso8601String();
       r['expires_at'] =
@@ -530,12 +530,12 @@ void main() {
         .decide(h.controller!.view, CanonicalOfferDecision.accept);
     await tester.pump();
     expect(h.controller!.view.phase, CanonicalDriverPresentationPhase.unknown);
-    h.port.beforeRead = null;
     h.port.rows = [];
     await h.advance(tester, const Duration(seconds: 2));
     expect(h.controller!.view.canReconcile, isTrue);
     expect(h.controller!.view.trip, isNull);
     expect(h.port.calls, hasLength(1));
+    h.port.beforeRead = null;
     await h.controller!.reconcile();
     await tester.pump();
     expect(h.controller!.view.phase, CanonicalDriverPresentationPhase.trip);

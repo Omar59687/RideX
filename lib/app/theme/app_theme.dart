@@ -8,23 +8,28 @@ import 'package:ridex/app/theme/ridex_theme.dart';
 class AppTheme {
   const AppTheme._();
 
-  static ThemeData light() => _build(
+  static ThemeData light({Locale? locale}) => _build(
         colorScheme: _lightColorScheme,
         extension: RideXTheme.light,
+        locale: locale,
       );
 
-  static ThemeData dark() => _build(
+  static ThemeData dark({Locale? locale}) => _build(
         colorScheme: _darkColorScheme,
         extension: RideXTheme.dark,
+        locale: locale,
       );
 
   static ThemeData _build({
     required ColorScheme colorScheme,
     required RideXTheme extension,
+    Locale? locale,
   }) {
+    final fontFamily = AppTextStyles.fontFamilyFor(locale);
     final textTheme = AppTextStyles.textTheme(
       textPrimary: colorScheme.onSurface,
       textSecondary: colorScheme.onSurfaceVariant,
+      locale: locale,
     );
     final controlShape = RoundedRectangleBorder(
       borderRadius: BorderRadius.circular(AppRadii.control),
@@ -38,7 +43,7 @@ class AppTheme {
       useMaterial3: true,
       brightness: colorScheme.brightness,
       colorScheme: colorScheme,
-      fontFamily: AppTextStyles.fontFamily,
+      fontFamily: fontFamily,
       textTheme: textTheme,
       primaryTextTheme: textTheme,
       scaffoldBackgroundColor: colorScheme.brightness == Brightness.light

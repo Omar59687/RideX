@@ -42,7 +42,8 @@ export type FetchLike = (
   input: RequestInfo | URL,
   init?: RequestInit,
 ) => Response | Promise<Response>;
-export type Authorize = (request: Request) => Promise<string>;
+export type Authorize = (request: Request, operation?: string) => Promise<string>;
+const requestOperations = new WeakMap<Request, string>();
 type RunLimited = (
   operation: Operation,
   operationCall: () => Promise<JsonRecord>,
@@ -633,20 +634,50 @@ export function createPlacesHandler(
 
       const declaredLength = Number(request.headers.get("content-length"));
       if (Number.isFinite(declaredLength) && declaredLength > MAX_REQUEST_BYTES) {
+        await dependencies.authorize(request);
         throw invalidRequest();
       }
-
-      const callerId = await dependencies.authorize(request);
+      const authorizationHeader = request.headers.get("authorization") ?? "";
+      const hasBearerFormat = /^Bearer [^\s]{20,8192}$/u.test(authorizationHeader);
+      let preAuthorizedCallerId: string | undefined;
+      if (!hasBearerFormat) {
+        preAuthorizedCallerId = await dependencies.authorize(request);
+      }
 
       const text = await request.text();
-      if (new TextEncoder().encode(text).byteLength > MAX_REQUEST_BYTES) throw invalidRequest();
+      if (new TextEncoder().encode(text).byteLength > MAX_REQUEST_BYTES) {
+        if (preAuthorizedCallerId === undefined) {
+          await dependencies.authorize(request);
+        }
+        throw invalidRequest();
+      }
       let body: unknown;
+      let parseError = false;
       try {
         body = JSON.parse(text);
       } catch {
+        parseError = true;
+      }
+      const operation = !parseError && isRecord(body) && typeof body.operation === "string"
+        ? body.operation
+        : undefined;
+      let callerId: string;
+      if (preAuthorizedCallerId !== undefined) {
+        callerId = preAuthorizedCallerId;
+      } else {
+        if (operation !== undefined) {
+          requestOperations.set(request, operation);
+        }
+        try {
+          callerId = await dependencies.authorize(request, operation);
+        } finally {
+          requestOperations.delete(request);
+        }
+      }
+
+      if (parseError || !isRecord(body) || typeof body.operation !== "string") {
         throw invalidRequest();
       }
-      if (!isRecord(body) || typeof body.operation !== "string") throw invalidRequest();
       const apiKey = body.operation === "route"
         ? dependencies.googleRoutesApiKey
         : dependencies.apiKey;
@@ -684,7 +715,9 @@ export function createPlacesHandler(
 export async function authorizeCaller(
   request: Request,
   dependencies: CallerAuthorizationDependencies,
+  operation?: string,
 ): Promise<string> {
+  const effectiveOperation = operation ?? requestOperations.get(request);
   const authorization = request.headers.get("authorization") ?? "";
   if (!/^Bearer [^\s]{20,8192}$/u.test(authorization)) {
     throw new HttpError(401, "unauthorized", "Authentication is required.");
@@ -730,17 +763,30 @@ export async function authorizeCaller(
     throw new HttpError(503, "service_unavailable", "Location service is unavailable.");
   }
   if (!Array.isArray(payload) || payload.length !== 1 || !isRecord(payload[0])) {
-    throw new HttpError(403, "forbidden", "Rider access is required.");
+    throw new HttpError(
+      403,
+      "forbidden",
+      effectiveOperation === "route"
+        ? "Authenticated access is required."
+        : "Rider access is required.",
+    );
   }
   const caller = payload[0];
-  if (
-    typeof caller.id !== "string" ||
-    !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/iu.test(
+  const isValidId = typeof caller.id === "string" &&
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/iu.test(
       caller.id,
-    ) ||
-    caller.role !== "rider" || caller.is_blocked !== false
-  ) {
-    throw new HttpError(403, "forbidden", "Rider access is required.");
+    );
+  const isAllowedRole = effectiveOperation === "route"
+    ? (caller.role === "rider" || caller.role === "driver" || caller.role === "admin")
+    : caller.role === "rider";
+  if (!isValidId || !isAllowedRole || caller.is_blocked !== false) {
+    throw new HttpError(
+      403,
+      "forbidden",
+      effectiveOperation === "route"
+        ? "Authenticated access is required."
+        : "Rider access is required.",
+    );
   }
   return caller.id;
 }

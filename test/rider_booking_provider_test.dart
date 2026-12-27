@@ -65,7 +65,7 @@ void main() {
     expect(container.read(bookingControllerProvider).etaMinutes, 0);
   });
 
-  test('sign out clears session-scoped booking, trip, and preferences',
+  test('sign out clears session-scoped booking, trip, and driver status',
       () async {
     final container = ProviderContainer(
       overrides: [
@@ -80,8 +80,6 @@ void main() {
     container
         .read(activeTripControllerProvider.notifier)
         .setTrip(MockData.sampleTrip());
-    container.read(notificationPreferencesProvider.notifier).state =
-        const NotificationPreferences(push: false, sms: false, email: true);
     container.read(driverOnlineProvider.notifier).state = false;
 
     await container.read(sessionControllerProvider.notifier).continueAsDemo();
@@ -89,7 +87,6 @@ void main() {
 
     expect(container.read(bookingControllerProvider).vehicleType, isNull);
     expect(container.read(activeTripControllerProvider), isNull);
-    expect(container.read(notificationPreferencesProvider).email, isFalse);
     expect(container.read(driverOnlineProvider), isTrue);
   });
 }

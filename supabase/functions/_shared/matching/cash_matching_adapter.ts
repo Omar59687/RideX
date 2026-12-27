@@ -3,14 +3,27 @@
  * The Rider credential reads canonical RLS state; only the trusted backend port
  * may discover/create offers. Driver acceptance remains driver_transition_trip.
  */
+export const MATCHING_RADIUS_TIERS_METERS = [
+  3000,
+  5000,
+  8000,
+  500000,
+  20000000,
+] as const;
 export type Row = Record<string, unknown>;
 export type Owner = { id: string; session: object };
 export interface CashMatchingPort {
   owner(): Promise<Owner>;
   admitRequest(): Promise<void>;
   read(bookingId: string): Promise<Row | null>;
-  candidates(bookingId: string, version: number): Promise<unknown>;
-  offer(bookingId: string, driverId: string, vehicleId: string, version: number): Promise<unknown>;
+  candidates(bookingId: string, version: number, radiusMeters?: number): Promise<unknown>;
+  offer(
+    bookingId: string,
+    driverId: string,
+    vehicleId: string,
+    version: number,
+    radiusMeters?: number,
+  ): Promise<unknown>;
   expireOffers(bookingId: string, version: number): Promise<unknown>;
 }
 export class CashMatchingError extends Error {
@@ -210,20 +223,29 @@ class MatchingAdapter {
         return result("awaitingDriver");
       }
       if (b.version !== expectedVersion) throw new CashMatchingError("conflict");
-      await guard();
-      const raw = await this.port.candidates(bookingId, Number(b.version));
-      await guard();
-      if (!Array.isArray(raw) || raw.length > 3) throw new CashMatchingError("invalid_state");
-      const candidates = raw.map(row);
-      const seen = new Set<string>();
-      for (const c of candidates) {
-        if (
-          !uuid.test(String(c.driver_id)) || !uuid.test(String(c.vehicle_id)) ||
-          seen.has(String(c.driver_id))
-        ) {
-          throw new CashMatchingError("invalid_state");
+      let candidates: Row[] = [];
+      let matchedRadiusMeters: number = MATCHING_RADIUS_TIERS_METERS[0];
+      for (const radiusMeters of MATCHING_RADIUS_TIERS_METERS) {
+        await guard();
+        const raw = await this.port.candidates(bookingId, Number(b.version), radiusMeters);
+        await guard();
+        if (!Array.isArray(raw) || raw.length > 3) throw new CashMatchingError("invalid_state");
+        const tierCandidates = raw.map(row);
+        const seen = new Set<string>();
+        for (const c of tierCandidates) {
+          if (
+            !uuid.test(String(c.driver_id)) || !uuid.test(String(c.vehicle_id)) ||
+            seen.has(String(c.driver_id))
+          ) {
+            throw new CashMatchingError("invalid_state");
+          }
+          seen.add(String(c.driver_id));
         }
-        seen.add(String(c.driver_id));
+        if (tierCandidates.length > 0) {
+          candidates = tierCandidates;
+          matchedRadiusMeters = radiusMeters;
+          break;
+        }
       }
       if (!candidates.length) return result("noCandidates");
       for (const c of candidates) {
@@ -237,6 +259,7 @@ class MatchingAdapter {
             String(c.driver_id),
             String(c.vehicle_id),
             Number(b.version),
+            matchedRadiusMeters,
           ),
         );
         await guard();
@@ -382,20 +405,26 @@ export class SupabaseCashMatchingPort implements CashMatchingPort {
     if (!Array.isArray(value) || value.length > 1) throw new CashMatchingError("invalid_state");
     return value.length ? row(value[0]) : null;
   }
-  candidates(id: string, version: number): Promise<unknown> {
+  candidates(id: string, version: number, radiusMeters = 3000): Promise<unknown> {
     return this.call("/rest/v1/rpc/backend_find_nearby_driver_candidates", true, {
       target_booking_request_id: id,
       expected_booking_version: version,
-      requested_radius_meters: 3000,
+      requested_radius_meters: radiusMeters,
       requested_limit: 3,
     });
   }
-  offer(id: string, driver: string, vehicle: string, version: number): Promise<unknown> {
+  offer(
+    id: string,
+    driver: string,
+    vehicle: string,
+    version: number,
+    radiusMeters = 3000,
+  ): Promise<unknown> {
     return this.call("/rest/v1/rpc/backend_create_driver_match_offer", true, {
       target_booking_request_id: id,
       target_driver_id: driver,
       target_vehicle_id: vehicle,
-      requested_radius_meters: 3000,
+      requested_radius_meters: radiusMeters,
       expected_booking_version: version,
     });
   }

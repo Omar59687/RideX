@@ -7,6 +7,7 @@ import 'package:ridex/core/models/location_point.dart';
 import 'package:ridex/core/models/rider_live_map_marker.dart';
 import 'package:ridex/core/models/rider_live_map_state.dart';
 import 'package:ridex/core/widgets/google_maps_attribution.dart';
+import 'package:ridex/core/widgets/heritage_map_markers.dart';
 
 /// Camera command boundary. Test fakes can observe requests without creating a
 /// platform GoogleMap.
@@ -66,17 +67,22 @@ Set<Marker> googleRiderDriverMarkers(RiderLiveMapState state) {
   return marker == null ? const {} : _googleMarkers(marker);
 }
 
-Set<Marker> _googleMarkers(RiderLiveMapMarkerData marker) {
+Set<Marker> _googleMarkers(
+  RiderLiveMapMarkerData marker, {
+  HeritageMapMarkerBundle? bundle,
+}) {
+  final icon = bundle == null
+      ? BitmapDescriptor.defaultMarker
+      : (marker.isLive ? bundle.driverCar : bundle.driverIdleCar);
   return {
     Marker(
       markerId: const MarkerId('ridex-authorized-driver'),
       position: LatLng(marker.point.latitude, marker.point.longitude),
-      icon: BitmapDescriptor.defaultMarkerWithHue(
-        marker.isLive ? BitmapDescriptor.hueAzure : BitmapDescriptor.hueOrange,
-      ),
+      icon: icon,
+      anchor: const Offset(0.5, 0.5),
+      flat: bundle != null,
       infoWindow: InfoWindow(title: marker.accessibleLabel),
       draggable: false,
-      flat: false,
     ),
   };
 }
@@ -86,39 +92,88 @@ Widget _googleMapSurface(
   required RiderLiveMapMarkerData marker,
   required ValueChanged<RiderLiveMapCameraPort> onMapCreated,
 }) {
-  final target = LatLng(marker.point.latitude, marker.point.longitude);
-  return Stack(
-    fit: StackFit.expand,
-    children: [
-      GoogleMap(
-        key: const ValueKey('google-rider-live-map'),
-        initialCameraPosition: CameraPosition(target: target, zoom: 15),
-        markers: _googleMarkers(marker),
-        polylines: const {},
-        onMapCreated: (controller) =>
-            onMapCreated(_GoogleMapsCameraPort(controller)),
-        myLocationButtonEnabled: false,
-        myLocationEnabled: false,
-        compassEnabled: false,
-        mapToolbarEnabled: false,
-        zoomControlsEnabled: false,
-      ),
-      const Positioned(
-        right: AppSpacing.xs,
-        bottom: AppSpacing.xs,
-        child: Material(
-          color: Colors.white,
-          child: Padding(
-            padding: EdgeInsets.symmetric(
-              horizontal: AppSpacing.xs,
-              vertical: AppSpacing.xxs,
+  return _HeritageRiderLiveGoogleMap(
+    marker: marker,
+    onMapCreated: onMapCreated,
+  );
+}
+
+class _HeritageRiderLiveGoogleMap extends StatefulWidget {
+  const _HeritageRiderLiveGoogleMap({
+    required this.marker,
+    required this.onMapCreated,
+  });
+
+  final RiderLiveMapMarkerData marker;
+  final ValueChanged<RiderLiveMapCameraPort> onMapCreated;
+
+  @override
+  State<_HeritageRiderLiveGoogleMap> createState() =>
+      _HeritageRiderLiveGoogleMapState();
+}
+
+class _HeritageRiderLiveGoogleMapState
+    extends State<_HeritageRiderLiveGoogleMap> {
+  HeritageMapMarkerBundle? _markerBundle;
+  double? _loadedDpr;
+  bool? _loadedIsDark;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final dpr = MediaQuery.devicePixelRatioOf(context).clamp(2.0, 4.0);
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    if (_loadedDpr != dpr || _loadedIsDark != isDark) {
+      _loadedDpr = dpr;
+      _loadedIsDark = isDark;
+      _markerBundle = HeritageMapMarkers.cached(dpr, isDark: isDark);
+      unawaited(_loadMarkers(dpr, isDark: isDark));
+    }
+  }
+
+  Future<void> _loadMarkers(double dpr, {required bool isDark}) async {
+    final bundle = await HeritageMapMarkers.load(dpr, isDark: isDark);
+    if (!mounted || _loadedDpr != dpr || _loadedIsDark != isDark) return;
+    setState(() => _markerBundle = bundle);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final marker = widget.marker;
+    final target = LatLng(marker.point.latitude, marker.point.longitude);
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        GoogleMap(
+          key: const ValueKey('google-rider-live-map'),
+          initialCameraPosition: CameraPosition(target: target, zoom: 15),
+          markers: _googleMarkers(marker, bundle: _markerBundle),
+          polylines: const {},
+          onMapCreated: (controller) =>
+              widget.onMapCreated(_GoogleMapsCameraPort(controller)),
+          myLocationButtonEnabled: false,
+          myLocationEnabled: false,
+          compassEnabled: false,
+          mapToolbarEnabled: false,
+          zoomControlsEnabled: false,
+        ),
+        const Positioned(
+          right: AppSpacing.xs,
+          bottom: AppSpacing.xs,
+          child: Material(
+            color: Colors.white,
+            child: Padding(
+              padding: EdgeInsets.symmetric(
+                horizontal: AppSpacing.xs,
+                vertical: AppSpacing.xxs,
+              ),
+              child: GoogleMapsAttribution(),
             ),
-            child: GoogleMapsAttribution(),
           ),
         ),
-      ),
-    ],
-  );
+      ],
+    );
+  }
 }
 
 class _AuthorizedGoogleMapSurface extends StatefulWidget {

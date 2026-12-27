@@ -4,7 +4,7 @@ import 'helpers/test_app.dart';
 import 'package:ridex/features/rider_home/presentation/screens/rider_home_screen.dart';
 
 void main() {
-  for (final entry in ['Where to?', 'View all', 'Abdali Mall']) {
+  for (final entry in ['Where to?', 'See all', 'Abdali Mall']) {
     testWidgets('system Back from $entry booking entry returns to Rider home',
         (tester) async {
       await tester.binding.setSurfaceSize(const Size(430, 932));
@@ -13,6 +13,9 @@ void main() {
       await tester.pump(const Duration(milliseconds: 950));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Skip'));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Sign in'));
+      await tester.tap(find.text('Sign in'));
       await tester.pumpAndSettle();
       await tester.ensureVisible(find.text('Continue as Demo Rider'));
       await tester.tap(find.text('Continue as Demo Rider'));
@@ -23,7 +26,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(
           find.text(
-              entry == 'Abdali Mall' ? 'Choose pickup' : 'Choose destination'),
+              entry == 'Abdali Mall' ? 'Pickup location' : 'Plan your ride'),
           findsOneWidget);
       expect(await tester.binding.handlePopRoute(), isTrue);
       await tester.pumpAndSettle();
@@ -39,6 +42,9 @@ void main() {
 
     await tester.tap(find.text('Skip'));
     await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Sign in'));
+    await tester.tap(find.text('Sign in'));
+    await tester.pumpAndSettle();
     final demo = find.text('Continue as Demo Rider');
     await tester.ensureVisible(demo);
     await tester.tap(demo);
@@ -47,7 +53,7 @@ void main() {
     expect(find.text('Where to?'), findsOneWidget);
     await tester.tap(find.text('Where to?'));
     await tester.pumpAndSettle();
-    expect(find.text('Choose destination'), findsOneWidget);
+    expect(find.text('Plan your ride'), findsOneWidget);
     await tester.enterText(
       find.byKey(const ValueKey('destination-search-field')),
       'Abdali',
@@ -55,14 +61,11 @@ void main() {
     await tester.pump(const Duration(milliseconds: 400));
     await tester.tap(find.text('Abdali Mall').first);
     await tester.pumpAndSettle();
-    await tester.scrollUntilVisible(
-      find.text('Choose pickup'),
-      250,
-      scrollable: find.byType(Scrollable).first,
-    );
-    await tester.tap(find.text('Choose pickup'));
+    await tester.tap(find.text('Continue'));
     await tester.pumpAndSettle();
-    expect(find.text('Choose pickup'), findsOneWidget);
+    expect(find.text('Pickup location'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('pickup-open-search')));
+    await tester.pumpAndSettle();
     await tester.enterText(
       find.byKey(const ValueKey('pickup-search-field')),
       'Hashemite',
@@ -70,24 +73,15 @@ void main() {
     await tester.pump(const Duration(milliseconds: 400));
     await tester.tap(find.text('Hashemite University').first);
     await tester.pumpAndSettle();
-    await tester.scrollUntilVisible(
-      find.text('Confirm pickup point'),
-      250,
-      scrollable: find.byType(Scrollable).first,
-    );
-    await tester.tap(find.text('Confirm pickup point'));
+    await tester.tap(find.text('Confirm pickup'));
     await tester.pumpAndSettle();
     expect(find.text('Economy'), findsOneWidget);
     expect(find.text('Standard'), findsOneWidget);
     expect(find.text('Premium'), findsOneWidget);
     await tester.tap(find.text('Standard'));
     await tester.pumpAndSettle();
-    await tester.scrollUntilVisible(
-      find.text('Choose Standard'),
-      250,
-      scrollable: find.byType(Scrollable).first,
-    );
-    await tester.tap(find.text('Choose Standard'));
+    await tester.ensureVisible(find.text('Confirm Standard'));
+    await tester.tap(find.text('Confirm Standard'));
     await tester.pumpAndSettle();
     expect(find.text('Review booking'), findsOneWidget);
     expect(find.text('Standard'), findsOneWidget);
@@ -95,15 +89,17 @@ void main() {
     await tester.scrollUntilVisible(
       find.text('Confirm & find a driver'),
       300,
-      scrollable: find.byType(Scrollable).first,
+      scrollable: find.byType(Scrollable).last,
     );
+    await tester.ensureVisible(find.text('Confirm & find a driver'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Confirm & find a driver'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 1000));
-    expect(find.text('Matching you with a nearby driver'), findsOneWidget);
-    await tester.tap(find.text('Demo: Driver found'));
+    expect(find.text('Finding your driver'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('driver-found-button')));
     await tester.pumpAndSettle();
 
-    expect(find.text('Driver found'), findsOneWidget);
+    expect(find.text('Driver assigned'), findsOneWidget);
   });
 }

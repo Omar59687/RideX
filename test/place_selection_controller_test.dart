@@ -394,11 +394,12 @@ void main() {
       ),
     );
 
-    ElevatedButton chooseButton() => tester.widget<ElevatedButton>(
-          find.widgetWithText(ElevatedButton, 'Choose ${vehicle.name}'),
-        );
+    InkWell chooseButton() => tester.widget<InkWell>(find.descendant(
+          of: find.byKey(const ValueKey('confirm-vehicle-button')),
+          matching: find.byType(InkWell),
+        ));
 
-    expect(chooseButton().onPressed, isNull);
+    expect(chooseButton().onTap, isNull);
 
     reverse.complete(testLocation(
       latitude: point.latitude,
@@ -409,7 +410,7 @@ void main() {
     booking.setVehicleType(vehicle);
     await tester.pump();
 
-    expect(chooseButton().onPressed, isNotNull);
+    expect(chooseButton().onTap, isNotNull);
   });
 
   for (final endpoint in LocationEndpoint.values) {
@@ -536,11 +537,12 @@ void main() {
         ),
       );
 
-      ElevatedButton chooseButton() => tester.widget<ElevatedButton>(
-            find.widgetWithText(ElevatedButton, 'Choose ${vehicle.name}'),
-          );
+      InkWell chooseButton() => tester.widget<InkWell>(find.descendant(
+            of: find.byKey(const ValueKey('confirm-vehicle-button')),
+            matching: find.byType(InkWell),
+          ));
 
-      expect(chooseButton().onPressed, isNull);
+      expect(chooseButton().onTap, isNull);
 
       final replacement = testLocation(latitude: 31.97, longitude: 35.93);
       if (usePrediction) {
@@ -552,7 +554,7 @@ void main() {
       booking.setVehicleType(vehicle);
       await tester.pump();
 
-      expect(chooseButton().onPressed, isNotNull);
+      expect(chooseButton().onTap, isNotNull);
     });
   }
 

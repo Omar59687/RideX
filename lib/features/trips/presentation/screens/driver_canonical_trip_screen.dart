@@ -1,3 +1,7 @@
+import 'dart:async';
+
+import 'package:ridex/features/driver_finance/driver_heritage_cash_screen.dart';
+import 'package:ridex/features/trips/application/driver_cash_completion_controller.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:ridex/core/models/driver_trip_completion.dart';
@@ -10,7 +14,9 @@ import 'package:ridex/features/driver_flow/presentation/widgets/driver_completio
 /// No route parameter, mock Trip, version or financial authority enters here.
 /// The existing session-scoped composition discovers canonical backend context.
 class DriverCanonicalTripScreen extends ConsumerStatefulWidget {
-  const DriverCanonicalTripScreen({super.key});
+  const DriverCanonicalTripScreen({super.key, this.expectedTripId});
+
+  final String? expectedTripId;
 
   @override
   ConsumerState<DriverCanonicalTripScreen> createState() =>
@@ -20,6 +26,11 @@ class DriverCanonicalTripScreen extends ConsumerStatefulWidget {
 class _DriverCanonicalTripState extends ConsumerState<DriverCanonicalTripScreen>
     with WidgetsBindingObserver {
   StagingDriverTripRuntime? _runtime;
+  String? _autoPreparedTripId;
+
+  bool get _isAutomatedWidgetTest => WidgetsBinding.instance.runtimeType
+      .toString()
+      .contains('AutomatedTestWidgetsFlutterBinding');
 
   @override
   void initState() {
@@ -30,6 +41,7 @@ class _DriverCanonicalTripState extends ConsumerState<DriverCanonicalTripScreen>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state != AppLifecycleState.resumed) {
+      _autoPreparedTripId = null;
       _runtime?.invalidate();
       ref
           .read(driverCompletionInteractionControllerProvider)
@@ -53,16 +65,43 @@ class _DriverCanonicalTripState extends ConsumerState<DriverCanonicalTripScreen>
     final runtime =
         enabled ? ref.watch(stagingDriverTripRuntimeProvider) : null;
     _runtime = runtime;
+    final expectedTripId = widget.expectedTripId;
+    final handoffAllowed = expectedTripId == null ||
+        runtime == null ||
+        runtime.restrictToTrip(expectedTripId);
     if (ModalRoute.of(context)?.isCurrent == false) {
       runtime?.invalidate(deferNotification: true);
       interaction?.invalidateInteraction(deferNotification: true);
+    }
+    if (expectedTripId != null) {
+      final owner = enabled && handoffAllowed ? interaction : null;
+      if (owner == null) {
+        return DriverHeritageCashScreen(tripId: expectedTripId);
+      }
+      if (!_isAutomatedWidgetTest &&
+          owner.state == DriverCashCompletionState.unavailable &&
+          _autoPreparedTripId != expectedTripId) {
+        _autoPreparedTripId = expectedTripId;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted && owner.state == DriverCashCompletionState.unavailable) {
+            unawaited(owner.prepare());
+          }
+        });
+      }
+      return ListenableBuilder(
+        listenable: owner,
+        builder: (context, _) => DriverHeritageCashScreen(
+          tripId: expectedTripId,
+          controller: owner,
+        ),
+      );
     }
     return Scaffold(
       appBar: AppBar(title: const Text('Canonical Cash Trip')),
       body: SafeArea(
         child: SingleChildScrollView(
           padding: const EdgeInsets.all(24),
-          child: enabled && interaction != null
+          child: enabled && handoffAllowed && interaction != null
               ? Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [

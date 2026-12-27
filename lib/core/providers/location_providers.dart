@@ -32,6 +32,13 @@ typedef LocationSelectionMapBuilder = Widget Function(
   required LocationPoint? currentLocation,
   required List<LocationPoint> routeGeometry,
   required ValueChanged<LocationPoint> onPointSelected,
+  List<RideLocation> stops,
+  bool selectOnCameraIdle,
+  VoidCallback? onCameraDragStart,
+  VoidCallback? onCameraDragEnd,
+  Color? routeColor,
+  bool interactive,
+  EdgeInsets mapPadding,
 });
 
 final locationServiceProvider = Provider<LocationService>((ref) {
@@ -89,6 +96,13 @@ final locationSelectionMapBuilderProvider =
     required currentLocation,
     required routeGeometry,
     required onPointSelected,
+    stops = const [],
+    selectOnCameraIdle = false,
+    onCameraDragStart,
+    onCameraDragEnd,
+    routeColor,
+    interactive = true,
+    mapPadding = EdgeInsets.zero,
   }) {
     return GoogleLocationSelectionMap(
       activeEndpoint: activeEndpoint,
@@ -96,8 +110,15 @@ final locationSelectionMapBuilderProvider =
       destination: destination,
       currentLocation: currentLocation,
       routeGeometry: routeGeometry,
+      stops: stops,
       onPointSelected: onPointSelected,
       errorReporter: errorReporter,
+      selectOnCameraIdle: selectOnCameraIdle,
+      onCameraDragStart: onCameraDragStart,
+      onCameraDragEnd: onCameraDragEnd,
+      routeColor: routeColor,
+      interactive: interactive,
+      mapPadding: mapPadding,
     );
   };
 });

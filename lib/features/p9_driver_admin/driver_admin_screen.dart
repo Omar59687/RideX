@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:ridex/core/models/driver_approval_status.dart';
 import 'package:ridex/features/auth/presentation/widgets/admin_sanitized_payment_card.dart';
+import 'package:ridex/core/services/supabase/supabase_client_provider.dart';
 
 import 'driver_admin_contract.dart';
 import 'driver_admin_controller.dart';
@@ -57,7 +58,7 @@ class DriverAdminWorkspaceScreen extends ConsumerWidget {
                 ),
                 const SizedBox(height: 16),
                 if (state.isAdmin)
-                  ..._adminContent(state, controller, context)
+                  ..._adminContent(state, controller, context, ref)
                 else
                   ..._driverContent(state, context),
                 const SizedBox(height: 24),
@@ -77,7 +78,11 @@ class DriverAdminWorkspaceScreen extends ConsumerWidget {
                       key: Key('p9-m-trip-${trip.id}'),
                       title: Text('Trip ${trip.id}'),
                       subtitle: Text(trip.status.name),
-                      trailing: const Icon(Icons.chevron_right),
+                      trailing: Icon(
+                        Directionality.of(context) == TextDirection.rtl
+                            ? Icons.chevron_left
+                            : Icons.chevron_right,
+                      ),
                       onTap: state.isBusy
                           ? null
                           : () => controller.openTrip(trip.id),
@@ -193,6 +198,7 @@ class DriverAdminWorkspaceScreen extends ConsumerWidget {
     DriverAdminController state,
     DriverAdminController controller,
     BuildContext context,
+    WidgetRef ref,
   ) {
     return [
       Text('Admin dashboard', style: Theme.of(context).textTheme.titleLarge),
@@ -234,6 +240,9 @@ class DriverAdminWorkspaceScreen extends ConsumerWidget {
                   '${application.status?.label ?? 'Unavailable'} · '
                   'Version ${application.version}',
                 ),
+                onTap: state.isAdmin
+                    ? () => _showApplicationDetails(context, ref, application)
+                    : null,
               ),
               if (application.rejectionReason?.isNotEmpty == true)
                 Text('Rejection reason: ${application.rejectionReason}'),
@@ -340,6 +349,71 @@ class DriverAdminWorkspaceScreen extends ConsumerWidget {
       // frame so the transition cannot attach a listener to a disposed value.
       WidgetsBinding.instance.addPostFrameCallback((_) => reason.dispose());
     }
+  }
+
+  Future<void> _showApplicationDetails(
+    BuildContext context,
+    WidgetRef ref,
+    DriverApplicationView application,
+  ) async {
+    final details = application.applicationDetails;
+    final vehicle = details['vehicle'] is Map
+        ? (details['vehicle'] as Map).cast<String, dynamic>()
+        : const <String, dynamic>{};
+    final client = ref.read(supabaseClientProvider);
+    var licenseUrl = 'Unavailable';
+    var registrationUrl = 'Unavailable';
+    try {
+      if (client != null) {
+        final licenseKey = details['license_object_key'];
+        final registrationKey = details['registration_object_key'];
+        if (licenseKey is String) {
+          licenseUrl = await client.storage
+              .from('driver-applications')
+              .createSignedUrl(licenseKey, 60);
+        }
+        if (registrationKey is String) {
+          registrationUrl = await client.storage
+              .from('driver-applications')
+              .createSignedUrl(registrationKey, 60);
+        }
+      }
+    } catch (_) {
+      licenseUrl = registrationUrl = 'Document preview unavailable';
+    }
+    if (!context.mounted) return;
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text('Application details · ${application.driver.name}'),
+        content: SingleChildScrollView(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                  'License number: ${details['driver_license_number'] ?? 'Unavailable'}'),
+              Text(
+                  'Vehicle: ${vehicle['make'] ?? 'Unavailable'} ${vehicle['model'] ?? ''}'),
+              Text('Color: ${vehicle['color'] ?? 'Unavailable'}'),
+              Text('Plate: ${vehicle['registration_plate'] ?? 'Unavailable'}'),
+              Text('Category: ${vehicle['type'] ?? 'Unavailable'}'),
+              const SizedBox(height: 12),
+              const Text(
+                  'Private document previews (links expire after 60 seconds):'),
+              SelectableText('Driver license: $licenseUrl'),
+              SelectableText('Vehicle registration: $registrationUrl'),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: const Text('Close'),
+          ),
+        ],
+      ),
+    );
   }
 }
 

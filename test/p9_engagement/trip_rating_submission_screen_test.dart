@@ -75,18 +75,67 @@ void main() {
     expect(history.single.comment, 'Excellent driver');
   });
 
-  testWidgets('Already-rated trip cannot be submitted again', (tester) async {
+  testWidgets('Already-rated trip replaces submit with Back to Home',
+      (tester) async {
     await controller.submit(tripId: 'trip-1', stars: 4);
 
     await openScreen(tester);
 
-    final button = tester.widget<ElevatedButton>(
-      find.byKey(const Key('p9-rating-submit')),
-    );
-    expect(button.onPressed, isNull);
+    expect(find.byKey(const Key('p9-rating-submit')), findsNothing);
+    expect(find.byKey(const Key('p9-rating-done')), findsOneWidget);
+    expect(find.byKey(const Key('p9-rating-success')), findsOneWidget);
 
     final history = await repository.listMyRatings();
     expect(history, hasLength(1));
+  });
+
+  testWidgets('Tapping disabled submit with 0 stars shows inline hint',
+      (tester) async {
+    await openScreen(tester);
+
+    expect(find.byKey(const Key('p9-rating-star-hint')), findsNothing);
+    await tester.tap(find.byKey(const Key('p9-rating-submit')));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('p9-rating-star-hint')), findsOneWidget);
+    expect(
+      find.text('Select a star rating first, or tap Skip.'),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets(
+      'Renders fare summary card, receipt row, and preserves tags plus comment',
+      (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: TripRatingSubmissionScreen(
+          controller: controller,
+          tripId: 'trip-1',
+          driverName: 'Ahmad K.',
+          fareDisplay: '4.50 JOD',
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('p9-rating-summary-card')), findsOneWidget);
+    expect(find.text('4.50 JOD'), findsOneWidget);
+    expect(find.byKey(const Key('p9-rating-receipt-row')), findsOneWidget);
+    expect(find.text('View trip receipt'), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('p9-rating-star-5')));
+    await tester.tap(find.text('Professional'));
+    await tester.enterText(
+      find.byKey(const Key('p9-rating-comment')),
+      'Very polite driver',
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('p9-rating-submit')));
+    await tester.pumpAndSettle();
+
+    final history = await repository.listMyRatings();
+    expect(history.single.comment, 'professional, Very polite driver');
   });
 
   testWidgets('Submission error is visible and retry succeeds', (tester) async {

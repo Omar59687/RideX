@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:ridex/app/l10n/l10n_extensions.dart';
+import 'package:ridex/app/theme/app_radii.dart';
+import 'package:ridex/app/theme/app_spacing.dart';
 
 import 'rider_profile_help_contract.dart';
 import 'rider_workspace_controller.dart';
@@ -62,34 +65,84 @@ class _RiderProfileHelpScreenState
                     onPressed: controller.load, child: const Text('Retry')),
               ]),
             ),
-          RiderWorkspacePhase.ready => ListView(
+          RiderWorkspacePhase.ready => SingleChildScrollView(
               padding: const EdgeInsets.all(20),
-              children: [
-                Text(state.profile!.name,
-                    key: const Key('p9-profile-name'),
-                    style: Theme.of(context).textTheme.headlineSmall),
-                Text(state.profile!.email),
-                TextButton(
-                  onPressed: widget.onSignOut,
-                  child: const Text('Sign out'),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                Text(
+                  context.l10n.howCanWeHelp,
+                  style: Theme.of(context).textTheme.headlineMedium?.copyWith(
+                        fontWeight: FontWeight.w800,
+                      ),
                 ),
-                const SizedBox(height: 20),
-                Text('Edit profile',
-                    style: Theme.of(context).textTheme.titleLarge),
-                TextField(
-                  key: const Key('p9-name'),
-                  controller: _name,
-                  decoration: const InputDecoration(labelText: 'Name'),
-                  textCapitalization: TextCapitalization.words,
+                const SizedBox(height: 4),
+                Text(
+                  context.l10n.helpSubtitle,
+                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      ),
                 ),
-                ElevatedButton(
-                  onPressed: state.isBusy
-                      ? null
-                      : () => controller
-                          .editProfile(RiderProfileEdit(name: _name.text)),
-                  child: const Text('Save name'),
+                const SizedBox(height: AppSpacing.md),
+                Card(
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(AppRadii.card),
+                    side: BorderSide(
+                      color: Theme.of(context).colorScheme.outline,
+                    ),
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.all(AppSpacing.md),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    state.profile!.name,
+                                    key: const Key('p9-profile-name'),
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .headlineSmall,
+                                  ),
+                                  Text(state.profile!.email),
+                                ],
+                              ),
+                            ),
+                            TextButton(
+                              onPressed: widget.onSignOut,
+                              child: const Text('Sign out'),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: AppSpacing.md),
+                        Text('Edit profile',
+                            style: Theme.of(context).textTheme.titleMedium),
+                        const SizedBox(height: AppSpacing.xs),
+                        TextField(
+                          key: const Key('p9-name'),
+                          controller: _name,
+                          decoration: const InputDecoration(labelText: 'Name'),
+                          textCapitalization: TextCapitalization.words,
+                        ),
+                        const SizedBox(height: AppSpacing.sm),
+                        ElevatedButton(
+                          onPressed: state.isBusy
+                              ? null
+                              : () => controller.editProfile(
+                                    RiderProfileEdit(name: _name.text),
+                                  ),
+                          child: const Text('Save name'),
+                        ),
+                      ],
+                    ),
+                  ),
                 ),
-                const SizedBox(height: 20),
+                const SizedBox(height: AppSpacing.md),
                 Text('Help requests',
                     style: Theme.of(context).textTheme.titleLarge),
                 for (final request in state.requests)
@@ -136,6 +189,41 @@ class _RiderProfileHelpScreenState
                     ),
                   ),
                 const SizedBox(height: 20),
+                Text(
+                  context.l10n.helpTopics,
+                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
+                ),
+                const SizedBox(height: AppSpacing.xs),
+                Wrap(
+                  spacing: AppSpacing.xs,
+                  runSpacing: AppSpacing.xs,
+                  children: [
+                    ActionChip(
+                      avatar: const Icon(Icons.directions_car_outlined, size: 16),
+                      label: Text(context.l10n.topicTripIssues),
+                      onPressed: () => setState(
+                        () => _category = RiderHelpCategory.trip,
+                      ),
+                    ),
+                    ActionChip(
+                      avatar: const Icon(Icons.payments_outlined, size: 16),
+                      label: Text(context.l10n.topicPaymentsFares),
+                      onPressed: () => setState(
+                        () => _category = RiderHelpCategory.payment,
+                      ),
+                    ),
+                    ActionChip(
+                      avatar: const Icon(Icons.person_outline_rounded, size: 16),
+                      label: Text(context.l10n.topicAccountSecurity),
+                      onPressed: () => setState(
+                        () => _category = RiderHelpCategory.account,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: AppSpacing.md),
                 Text('Request help',
                     style: Theme.of(context).textTheme.titleLarge),
                 DropdownButtonFormField<RiderHelpCategory>(
@@ -232,6 +320,7 @@ class _RiderProfileHelpScreenState
                 const Text(
                     'Offline preview only. Local requests are not sent to support.'),
               ],
+              ),
             ),
         },
       ),

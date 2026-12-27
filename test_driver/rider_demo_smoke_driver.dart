@@ -9,10 +9,19 @@ Future<void> main() async {
       ? await Directory.systemTemp.createTemp('ridex-rider-demo-smoke-')
       : Directory(configuredOutput).absolute;
   final checkout = Directory.current.absolute.uri.normalizePath().toString();
-  if (output.absolute.uri.normalizePath().toString().toLowerCase().startsWith(
-        checkout.toLowerCase(),
-      )) {
-    throw ArgumentError('RIDEX_SMOKE_OUTPUT_DIR must be outside the checkout.');
+  final outputUri = output.absolute.uri.normalizePath().toString().toLowerCase();
+  final allowedLocal =
+      Directory('${Directory.current.path}${Platform.pathSeparator}.local')
+          .absolute
+          .uri
+          .normalizePath()
+          .toString()
+          .toLowerCase();
+  if (outputUri.startsWith(checkout.toLowerCase()) &&
+      !outputUri.startsWith(allowedLocal)) {
+    throw ArgumentError(
+      'RIDEX_SMOKE_OUTPUT_DIR must be outside the checkout or under .local/.',
+    );
   }
   await output.create(recursive: true);
   stdout.writeln('Smoke artifacts: ${output.path}');

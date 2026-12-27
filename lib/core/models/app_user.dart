@@ -11,6 +11,7 @@ class AppUser extends Equatable {
     this.isBlocked = false,
     this.driverApprovalStatus,
     this.avatarUrl,
+    this.createdAt,
   });
 
   final String id;
@@ -20,6 +21,7 @@ class AppUser extends Equatable {
   final bool isBlocked;
   final DriverApprovalStatus? driverApprovalStatus;
   final String? avatarUrl;
+  final DateTime? createdAt;
 
   bool get isDriverApproved =>
       role == RideRole.driver &&
@@ -34,5 +36,6 @@ class AppUser extends Equatable {
         isBlocked,
         driverApprovalStatus,
         avatarUrl,
+        createdAt,
       ];
 }

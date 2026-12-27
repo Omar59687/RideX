@@ -55,6 +55,7 @@ final class DriverApplicationView {
     required this.updatedAt,
     required this.version,
     this.rejectionReason,
+    this.applicationDetails = const {},
   }) {
     if (version < 1 ||
         !createdAt.isUtc ||
@@ -70,6 +71,7 @@ final class DriverApplicationView {
   final DateTime updatedAt;
   final int version;
   final String? rejectionReason;
+  final Map<String, dynamic> applicationDetails;
   DriverApprovalStatus? get status => driver.driverApprovalStatus;
 }
 

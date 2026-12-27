@@ -127,6 +127,7 @@ class RiderSearchController extends ChangeNotifier {
   RiderSearchViewState get state => _state;
 
   Future<void>? _pending;
+  bool _pendingIsSilent = false;
   Timer? _timeout;
   bool _searchTimedOut = false;
   Timer? _readTimer;
@@ -209,7 +210,11 @@ class RiderSearchController extends ChangeNotifier {
   /// Authorizes only the single cancellation retained after the last verified
   /// read; an uncertain outcome permanently blocks a second dispatch.
   bool get canCancel {
-    if (_disposed || _sessionInvalidated || _pending != null) return false;
+    if (_disposed ||
+        _sessionInvalidated ||
+        (_pending != null && !_pendingIsSilent)) {
+      return false;
+    }
     if (_clientRejection != null || _acceptedContradiction) return false;
     final attempt = _attempt;
     if (attempt != null &&
@@ -240,13 +245,13 @@ class RiderSearchController extends ChangeNotifier {
   }
 
   /// Rechecks the *same* booking. Repeated calls share one in-flight read.
-  Future<void> refresh({bool allowMatching = true}) {
+  Future<void> refresh({bool allowMatching = true, bool silent = false}) {
     if (_disposed ||
         _sessionInvalidated ||
         _attempt?.phase == RiderCancellationAttemptPhase.pending) {
       return Future<void>.value();
     }
-    return _requestRefresh(allowMatching: allowMatching);
+    return _requestRefresh(allowMatching: allowMatching, silent: silent);
   }
 
   /// Explicit retry always starts with a canonical read. The matching endpoint
@@ -263,13 +268,21 @@ class RiderSearchController extends ChangeNotifier {
     return _requestRefresh();
   }
 
-  Future<void> _requestRefresh({bool allowMatching = true}) {
+  Future<void> _requestRefresh({
+    bool allowMatching = true,
+    bool silent = false,
+  }) {
     if (_disposed || _sessionInvalidated) return Future<void>.value();
     final pending = _pending;
     if (pending != null) return pending;
-    final operation =
-        Future<void>.microtask(() => _load(allowMatching: allowMatching));
-    return _pending = operation.whenComplete(() => _pending = null);
+    _pendingIsSilent = silent;
+    final operation = Future<void>.microtask(
+      () => _load(allowMatching: allowMatching, silent: silent),
+    );
+    return _pending = operation.whenComplete(() {
+      _pending = null;
+      _pendingIsSilent = false;
+    });
   }
 
   /// Dispatches at most one cancellation for the last verified snapshot.
@@ -292,7 +305,16 @@ class RiderSearchController extends ChangeNotifier {
         reasonCode: reasonCode,
       );
     }
-    if (_pending != null || !canCancel) return Future<void>.value();
+    final pending = _pending;
+    if (pending != null) {
+      if (!_pendingIsSilent) return Future<void>.value();
+      return _cancelAfterSilentRefresh(
+        pending: pending,
+        riderId: riderId,
+        reasonCode: reasonCode,
+      );
+    }
+    if (!canCancel) return Future<void>.value();
     final reason = reasonCode.trim();
     if (!isValidCancellationReason(reason)) {
       _clientRejection = RiderCancellationRejection.reasonInvalid;
@@ -302,6 +324,45 @@ class RiderSearchController extends ChangeNotifier {
     final booking = _state.booking!;
     if (!isCancellableBookingStatus(booking.status)) {
       return Future<void>.value();
+    }
+    _timeout?.cancel();
+    _timeout = null;
+    return _cancellationCoordinator.cancel(
+      riderId: riderId,
+      bookingRequestId: bookingRequestId,
+      expectedVersion: booking.version,
+      observedStatus: booking.status,
+      reasonCode: reason,
+    );
+  }
+
+  Future<void> _cancelAfterSilentRefresh({
+    required Future<void> pending,
+    required String riderId,
+    required String reasonCode,
+  }) async {
+    await pending;
+    if (_disposed || _sessionInvalidated) return;
+    final afterReadAttempt = _attempt;
+    if (afterReadAttempt?.phase == RiderCancellationAttemptPhase.pending) {
+      return _cancellationCoordinator.cancel(
+        riderId: riderId,
+        bookingRequestId: bookingRequestId,
+        expectedVersion: afterReadAttempt!.expectedVersion,
+        observedStatus: afterReadAttempt.observedStatus,
+        reasonCode: reasonCode,
+      );
+    }
+    if (_pending != null || !canCancel) return;
+    final reason = reasonCode.trim();
+    if (!isValidCancellationReason(reason)) {
+      _clientRejection = RiderCancellationRejection.reasonInvalid;
+      _set(_currentView(_state.phase, booking: _state.booking));
+      return;
+    }
+    final booking = _state.booking!;
+    if (!isCancellableBookingStatus(booking.status)) {
+      return;
     }
     _timeout?.cancel();
     _timeout = null;
@@ -345,7 +406,7 @@ class RiderSearchController extends ChangeNotifier {
     _set(_currentView(RiderSearchPhase.unresolved));
   }
 
-  Future<void> _load({bool allowMatching = true}) async {
+  Future<void> _load({bool allowMatching = true, bool silent = false}) async {
     final generation = ++_generation;
     if (allowMatching) {
       _timeout?.cancel();
@@ -358,7 +419,9 @@ class RiderSearchController extends ChangeNotifier {
       _set(_currentView(RiderSearchPhase.unresolved));
       return;
     }
-    _set(_currentView(RiderSearchPhase.loading));
+    if (!(silent && _lastVerified != null)) {
+      _set(_currentView(RiderSearchPhase.loading));
+    }
     try {
       final booking = await _readWithDeadline();
       if (!_isCurrent(generation)) return;
@@ -421,13 +484,17 @@ class RiderSearchController extends ChangeNotifier {
                       phase == RiderSearchPhase.searching)
               ? RiderSearchPhase.noCandidates
               : phase;
-      _set(_currentView(
-          _searchTimedOut &&
-                  (visiblePhase == RiderSearchPhase.waiting ||
-                      visiblePhase == RiderSearchPhase.searching)
-              ? RiderSearchPhase.timedOut
-              : visiblePhase,
-          booking: booking));
+      final nextState = _currentView(
+        _searchTimedOut &&
+                (visiblePhase == RiderSearchPhase.waiting ||
+                    visiblePhase == RiderSearchPhase.searching)
+            ? RiderSearchPhase.timedOut
+            : visiblePhase,
+        booking: booking,
+      );
+      if (!silent || _hasMeaningfulChange(_state, nextState)) {
+        _set(nextState);
+      }
       if (booking.status == RiderBookingSearchStatus.cancelled) {
         _cancellationCoordinator.reconcileTerminalBooking(
           riderId: _ownerSession.user!.id,
@@ -865,6 +932,31 @@ class RiderSearchController extends ChangeNotifier {
     if (_disposed) return;
     _state = value;
     notifyListeners();
+  }
+
+  bool _hasMeaningfulChange(
+    RiderSearchViewState previous,
+    RiderSearchViewState next,
+  ) {
+    final prevBooking = previous.booking;
+    final nextBooking = next.booking;
+    final bookingChanged =
+        prevBooking?.bookingRequestId != nextBooking?.bookingRequestId ||
+            prevBooking?.version != nextBooking?.version ||
+            prevBooking?.status != nextBooking?.status ||
+            prevBooking?.riderId != nextBooking?.riderId ||
+            prevBooking?.paymentMethod != nextBooking?.paymentMethod;
+    return previous.phase != next.phase ||
+        bookingChanged ||
+        previous.cancellation != next.cancellation ||
+        previous.rejection != next.rejection ||
+        previous.assignment != next.assignment ||
+        previous.matchingResult?.state != next.matchingResult?.state ||
+        previous.matchingFailure != next.matchingFailure ||
+        previous.matchingInProgress != next.matchingInProgress ||
+        previous.verifiedTrip?.tripId != next.verifiedTrip?.tripId ||
+        previous.verifiedTrip?.version != next.verifiedTrip?.version ||
+        previous.verifiedTrip?.status != next.verifiedTrip?.status;
   }
 
   @override

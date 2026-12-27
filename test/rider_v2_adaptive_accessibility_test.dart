@@ -1,3 +1,4 @@
+import 'package:ridex/features/rider_home/data/saved_places_repository.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -92,6 +93,9 @@ void main() {
     await tester.ensureVisible(find.text('Skip'));
     await tester.tap(find.text('Skip'));
     await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Sign in'));
+    await tester.tap(find.text('Sign in'));
+    await tester.pumpAndSettle();
     await tester.ensureVisible(find.text('Continue as Demo Rider'));
     await tester.tap(find.text('Continue as Demo Rider'));
     await tester.pumpAndSettle();
@@ -101,7 +105,7 @@ void main() {
 
     await tester.tap(find.text('Where to?'));
     await tester.pumpAndSettle();
-    expect(find.text('Choose destination'), findsOneWidget);
+    expect(find.text('Plan your ride'), findsOneWidget);
     expect(tester.takeException(), isNull);
 
     await tester.enterText(
@@ -111,14 +115,11 @@ void main() {
     await tester.pump(const Duration(milliseconds: 400));
     await tester.tap(find.text('Abdali Mall').first);
     await tester.pumpAndSettle();
-    await tester.scrollUntilVisible(
-      find.text('Choose pickup'),
-      250,
-      scrollable: find.byType(Scrollable).first,
-    );
-    await tester.tap(find.text('Choose pickup'));
+    await tester.tap(find.text('Continue'));
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull, reason: 'pickup screen');
+    await tester.tap(find.byKey(const ValueKey('pickup-open-search')));
+    await tester.pumpAndSettle();
     await tester.enterText(
       find.byKey(const ValueKey('pickup-search-field')),
       'Hashemite',
@@ -129,12 +130,7 @@ void main() {
     );
     await tester.tap(find.byKey(const ValueKey('pickup-prediction-0')));
     await tester.pumpAndSettle();
-    await tester.scrollUntilVisible(
-      find.text('Confirm pickup point'),
-      250,
-      scrollable: find.byType(Scrollable).first,
-    );
-    await tester.tap(find.text('Confirm pickup point'));
+    await tester.tap(find.text('Confirm pickup'));
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull, reason: 'vehicle screen');
     await tester.ensureVisible(find.text('Standard'));
@@ -145,17 +141,17 @@ void main() {
       containsSemantics(isSelected: true),
     );
     await tester.scrollUntilVisible(
-      find.text('Choose Standard'),
+      find.text('Confirm Standard'),
       250,
       scrollable: find.byType(Scrollable).first,
     );
-    await tester.ensureVisible(find.text('Choose Standard'));
+    await tester.ensureVisible(find.text('Confirm Standard'));
     await tester.drag(
       find.byType(Scrollable).first,
       const Offset(0, -80),
     );
     await tester.pump();
-    await tester.tap(find.text('Choose Standard'));
+    await tester.tap(find.text('Confirm Standard'));
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull, reason: 'fare screen');
     await tester.scrollUntilVisible(
@@ -172,7 +168,7 @@ void main() {
     await tester.tap(find.text('Demo: Driver found'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Driver found'), findsOneWidget);
+    expect(find.text('Driver assigned'), findsOneWidget);
     expect(tester.takeException(), isNull, reason: 'active trip screen');
   });
 
@@ -194,6 +190,9 @@ void main() {
 
       await tester.ensureVisible(find.text('Skip'));
       await tester.tap(find.text('Skip'));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Sign in'));
+      await tester.tap(find.text('Sign in'));
       await tester.pumpAndSettle();
       await tester.ensureVisible(find.text('Continue as Demo Rider'));
       await tester.tap(find.text('Continue as Demo Rider'));
@@ -219,6 +218,9 @@ void main() {
     await tester.ensureVisible(find.text('Skip'));
     await tester.tap(find.text('Skip'));
     await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Sign in'));
+    await tester.tap(find.text('Sign in'));
+    await tester.pumpAndSettle();
     await tester.ensureVisible(find.widgetWithText(ElevatedButton, 'Sign in'));
     expect(tester.takeException(), isNull, reason: 'authentication at 2x text');
 
@@ -231,7 +233,7 @@ void main() {
       find.byKey(const ValueKey('rider-destination-search-card')),
     );
     await tester.pumpAndSettle();
-    expect(find.text('Choose destination'), findsOneWidget);
+    expect(find.text('Plan your ride'), findsOneWidget);
     expect(tester.takeException(), isNull, reason: 'destination at 2x text');
   });
 
@@ -248,6 +250,9 @@ void main() {
 
       await tester.ensureVisible(find.text('Skip'));
       await tester.tap(find.text('Skip'));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Sign in'));
+      await tester.tap(find.text('Sign in'));
       await tester.pumpAndSettle();
       await tester.ensureVisible(find.text('Continue as Demo Rider'));
       await tester.tap(find.text('Continue as Demo Rider'));
@@ -273,19 +278,24 @@ void main() {
     addTearDown(
       tester.platformDispatcher.clearPlatformBrightnessTestValue,
     );
-    await tester.pumpWidget(buildTestApp());
+    await tester.pumpWidget(buildTestApp(overrides: [
+      savedPlacesStorageProvider.overrideWithValue(MemorySavedPlacesStorage()),
+    ]));
     await tester.pump(const Duration(milliseconds: 950));
     await tester.pumpAndSettle();
 
     await tester.ensureVisible(find.text('Skip'));
     await tester.tap(find.text('Skip'));
     await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Sign in'));
+    await tester.tap(find.text('Sign in'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Continue as Demo Rider'));
     await tester.pumpAndSettle();
 
     expect(Theme.of(tester.element(find.text('Where to?'))).brightness,
         Brightness.dark);
-    for (final label in ['History', 'Profile', 'Settings', 'Home']) {
+    for (final label in ['Activity', 'Saved', 'Account', 'Home']) {
       await tester.tap(
         find.widgetWithText(NavigationDestination, label),
       );
@@ -326,7 +336,7 @@ void main() {
           '/rider/home',
           '/history',
           '/rider/profile',
-          '/settings',
+          '/rider/saved-places',
         ])
           GoRoute(path: path, builder: (_, __) => Text(path)),
       ],
@@ -338,9 +348,9 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    final semantics = tester.getSemantics(find.text('History'));
+    final semantics = tester.getSemantics(find.text('Activity'));
     expect(semantics, containsSemantics(isSelected: true));
-    for (final label in ['Home', 'History', 'Profile', 'Settings']) {
+    for (final label in ['Home', 'Activity', 'Saved', 'Account']) {
       final destination = find.ancestor(
         of: find.text(label),
         matching: find.byType(NavigationDestination),
@@ -351,9 +361,9 @@ void main() {
       expect(target.height, greaterThanOrEqualTo(44), reason: label);
     }
 
-    await tester.tap(find.text('Settings'));
+    await tester.tap(find.text('Account'));
     await tester.pumpAndSettle();
-    expect(find.text('/settings'), findsOneWidget);
+    expect(find.text('/rider/profile'), findsOneWidget);
   });
 }
 

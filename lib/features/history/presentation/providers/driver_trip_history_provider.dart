@@ -28,10 +28,18 @@ final driverTripHistoryRepositoryProvider =
     return null;
   }
 
+  final driverId = driver!.id;
   var disposed = false;
   ref.onDispose(() => disposed = true);
+  bool hasMatchingSession() {
+    final current = client.auth.currentSession;
+    return current != null &&
+        !current.isExpired &&
+        current.user.id.toLowerCase() == driverId.toLowerCase();
+  }
+
   final subscription = client.auth.onAuthStateChange.listen((_) {
-    if (!identical(client.auth.currentSession, sdkSession)) {
+    if (!hasMatchingSession()) {
       ref.invalidateSelf();
     }
   });
@@ -40,13 +48,13 @@ final driverTripHistoryRepositoryProvider =
       !disposed &&
       identical(ref.read(sessionControllerProvider), appSession) &&
       identical(ref.read(supabaseClientProvider), client) &&
-      identical(client.auth.currentSession, sdkSession) &&
+      hasMatchingSession() &&
       provenance.snapshot.state == SupabaseProvenanceState.trusted &&
       provenance.snapshot.endpoint == snapshot.endpoint;
 
   return SupabaseDriverTripHistoryRepository(
     client: client,
-    driverId: driver!.id,
+    driverId: driverId,
     readSession: () => ref.read(sessionControllerProvider),
     isCurrent: isCurrent,
   );

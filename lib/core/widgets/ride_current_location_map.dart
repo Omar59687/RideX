@@ -3,7 +3,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:ridex/app/theme/app_radii.dart';
 import 'package:ridex/app/theme/app_spacing.dart';
 import 'package:ridex/core/models/current_location_state.dart';
+import 'package:ridex/core/models/location_point.dart';
 import 'package:ridex/core/providers/location_providers.dart';
+import 'package:ridex/core/widgets/google_current_location_map.dart';
 import 'package:ridex/core/widgets/map_placeholder.dart';
 
 class RideCurrentLocationMap extends ConsumerStatefulWidget {
@@ -12,11 +14,17 @@ class RideCurrentLocationMap extends ConsumerStatefulWidget {
     this.height,
     this.borderRadius = AppRadii.card,
     required this.semanticLabel,
+    this.fallbackBuilder,
+    this.showConfigurationFallbackNotice = true,
+    this.recenterTrigger = 0,
   });
 
   final double? height;
   final double borderRadius;
   final String semanticLabel;
+  final WidgetBuilder? fallbackBuilder;
+  final bool showConfigurationFallbackNotice;
+  final int recenterTrigger;
 
   @override
   ConsumerState<RideCurrentLocationMap> createState() =>
@@ -62,34 +70,51 @@ class _RideCurrentLocationMapState
             fit: StackFit.expand,
             children: [
               if (showGoogleMap)
-                ref.watch(currentLocationMapBuilderProvider)(
-                  context,
-                  location.point,
-                )
+                _buildCurrentLocationMap(context, location.point)
+              else if (widget.fallbackBuilder != null)
+                widget.fallbackBuilder!(context)
               else
                 MapPlaceholder(
                   borderRadius: 0,
                   semanticLabel: widget.semanticLabel,
                 ),
-              if (checkingConfiguration)
+              if (checkingConfiguration &&
+                  widget.showConfigurationFallbackNotice)
                 const _MapNotice(
                   key: ValueKey('map-configuration-loading'),
                   message: 'Preparing Google Maps...',
                   loading: true,
                 )
-              else if (!showGoogleMap)
+              else if (!showGoogleMap && widget.showConfigurationFallbackNotice)
                 const _MapNotice(
                   key: ValueKey('map-configuration-fallback'),
                   message:
                       'Google Maps is unavailable. You can continue using RideX.',
                 )
-              else if (location.status != CurrentLocationStatus.available)
+              else if (showGoogleMap &&
+                  location.status != CurrentLocationStatus.available)
                 _LocationNotice(location: location),
             ],
           ),
         ),
       ),
     );
+  }
+
+  Widget _buildCurrentLocationMap(
+    BuildContext context,
+    LocationPoint? point,
+  ) {
+    final built = ref.watch(currentLocationMapBuilderProvider)(context, point);
+    if (built is GoogleCurrentLocationMap) {
+      return GoogleCurrentLocationMap(
+        key: built.key,
+        point: built.point,
+        errorReporter: built.errorReporter,
+        recenterTrigger: widget.recenterTrigger,
+      );
+    }
+    return built;
   }
 
   void _refreshAfterSettings() {
@@ -199,30 +224,50 @@ class _MapNotice extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Align(
-      alignment: Alignment.center,
-      child: Card(
-        margin: const EdgeInsets.all(AppSpacing.sm),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(
-            horizontal: AppSpacing.md,
-            vertical: AppSpacing.sm,
-          ),
-          child: Row(
-            children: [
-              if (loading) ...[
-                const SizedBox.square(
-                  dimension: 18,
-                  child: CircularProgressIndicator(strokeWidth: 2),
+      alignment: AlignmentDirectional.bottomStart,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 260),
+        child: Card(
+          margin: const EdgeInsets.all(AppSpacing.sm),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(
+              horizontal: AppSpacing.md,
+              vertical: AppSpacing.sm,
+            ),
+            child: Row(
+              children: [
+                if (loading) ...[
+                  const SizedBox.square(
+                    dimension: 18,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  ),
+                  const SizedBox(width: AppSpacing.sm),
+                ],
+                Expanded(
+                  child: Text(
+                    message,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
                 ),
-                const SizedBox(width: AppSpacing.sm),
+                if (actionLabel != null)
+                  TextButton(
+                    onPressed: onAction,
+                    style: TextButton.styleFrom(
+                      minimumSize: const Size(0, 32),
+                      padding: EdgeInsets.zero,
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    ),
+                    child: Text(
+                      actionLabel!,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: Theme.of(context).textTheme.labelSmall,
+                    ),
+                  ),
               ],
-              Expanded(
-                child:
-                    Text(message, style: Theme.of(context).textTheme.bodySmall),
-              ),
-              if (actionLabel != null)
-                TextButton(onPressed: onAction, child: Text(actionLabel!)),
-            ],
+            ),
           ),
         ),
       ),

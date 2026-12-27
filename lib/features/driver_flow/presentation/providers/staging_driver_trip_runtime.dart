@@ -51,6 +51,7 @@ final stagingDriverTripRuntimeProvider =
   );
   final connected = ValueNotifier(false);
   var ownerCurrent = true;
+  String? expectedHandoffTripId;
   bool sessionCurrent() =>
       ownerCurrent &&
       identical(ref.read(sessionControllerProvider), session) &&
@@ -83,6 +84,7 @@ final stagingDriverTripRuntimeProvider =
     loadContext: () async {
       final displayed = progression.trip;
       if (displayed == null ||
+          (expectedHandoffTripId != null && displayed.id != expectedHandoffTripId) ||
           displayed.status != DriverTripLifecycleStatus.inProgress ||
           progression.unverified) {
         return null;
@@ -103,6 +105,7 @@ final stagingDriverTripRuntimeProvider =
     connected: connected,
     connection: connection,
     revokeAuthority: () => ownerCurrent = false,
+    restrictTrip: (tripId) => expectedHandoffTripId ??= tripId,
     releaseReads: () {
       repository.dispose();
       unawaited(port.dispose());
@@ -133,9 +136,11 @@ final class StagingDriverTripRuntime {
     required this.connected,
     required DriverTrackingConnection connection,
     required VoidCallback revokeAuthority,
+    required String Function(String) restrictTrip,
     required VoidCallback releaseReads,
   })  : _connection = connection,
         _revokeAuthority = revokeAuthority,
+        _restrictTrip = restrictTrip,
         _releaseReads = releaseReads;
 
   final CanonicalDriverProgression progression;
@@ -143,6 +148,9 @@ final class StagingDriverTripRuntime {
   final ValueNotifier<bool> connected;
   final DriverTrackingConnection _connection;
   final VoidCallback _revokeAuthority;
+  final String Function(String) _restrictTrip;
+
+  bool restrictToTrip(String id) => !_retired && _restrictTrip(id) == id;
   final VoidCallback _releaseReads;
   StreamSubscription<DriverTrackingConnectionEvent>? _subscription;
   bool _retired = false;

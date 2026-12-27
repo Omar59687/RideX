@@ -53,6 +53,7 @@ final class DriverTripHistoryTrip {
     required this.updatedAt,
     required this.pickup,
     required this.destination,
+    this.cashFareFils,
     List<DriverTripHistoryStop> stops = const [],
   }) : stops = List.unmodifiable(stops) {
     if (!isCanonicalTripId(tripId) ||
@@ -74,6 +75,7 @@ final class DriverTripHistoryTrip {
     }
   }
 
+  final int? cashFareFils;
   final String tripId;
   final String driverId;
   final int version;

@@ -3,14 +3,17 @@ class RouteNames {
 
   static const splash = 'splash';
   static const onboarding = 'onboarding';
+  static const welcome = 'welcome';
   static const signIn = 'signIn';
   static const signUp = 'signUp';
   static const forgotPassword = 'forgotPassword';
+  static const resetPassword = 'resetPassword';
   static const verifyOtp = 'verifyOtp';
   static const accountBlocked = 'accountBlocked';
   static const profileError = 'profileError';
   static const admin = 'admin';
   static const riderHome = 'riderHome';
+  static const riderSavedPlaces = 'riderSavedPlaces';
   static const riderCanonicalPayment = 'riderCanonicalPayment';
   static const riderPaymentStatus = 'riderPaymentStatus';
   static const pickup = 'pickup';
