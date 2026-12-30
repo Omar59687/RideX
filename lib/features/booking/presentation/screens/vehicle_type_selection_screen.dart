@@ -153,6 +153,8 @@ class _VehicleTypeSelectionScreenState
   String? _inlineErrorEn;
   String? _inlineErrorAr;
   bool _inlineErrorRecoveryHint = false;
+  bool _hasLockedQuoteFare = false;
+  String? _lastSyncedRouteFareKey;
 
   bool get _isAutomatedWidgetTest => WidgetsBinding.instance.runtimeType
       .toString()
@@ -180,6 +182,22 @@ class _VehicleTypeSelectionScreenState
   void dispose() {
     _sheetController.dispose();
     super.dispose();
+  }
+
+  void _setAuthoritativeVehicleFare(VehicleType vehicle, double fareJod) {
+    // Preserve vehicle metadata while syncing BookingDraft.estimatedFare
+    // through the existing BookingController API.
+    ref.read(bookingControllerProvider.notifier).setVehicleType(
+          VehicleType(
+            id: vehicle.id,
+            name: vehicle.name,
+            capacity: vehicle.capacity,
+            arrivalMinutes: vehicle.arrivalMinutes,
+            baseFare: fareJod,
+            description: vehicle.description,
+            isPopular: vehicle.isPopular,
+          ),
+        );
   }
 
   void _clearInlineError() {
@@ -379,6 +397,8 @@ class _VehicleTypeSelectionScreenState
         _resetSubmitting();
         return;
       }
+      _hasLockedQuoteFare = true;
+      _setAuthoritativeVehicleFare(vehicle, quote.fixedFareFils / 1000.0);
 
       // Stage PendingFareLock BEFORE dispatching lockQuote for crash safety.
       final command = PendingFareLock(
@@ -561,6 +581,26 @@ class _VehicleTypeSelectionScreenState
     final estimatedFare = vehicle != null
         ? _estimatedFare(vehicle, routeResult, stopCount: stopCount)
         : null;
+    if (!_hasLockedQuoteFare &&
+        routeResult != null &&
+        vehicle != null &&
+        estimatedFare != null) {
+      final syncKey =
+          '${vehicle.id}:${routeResult.distanceMeters}:${routeResult.durationSeconds}:$stopCount';
+      if (_lastSyncedRouteFareKey != syncKey &&
+          (draft.estimatedFare - estimatedFare).abs() > 0.001) {
+        _lastSyncedRouteFareKey = syncKey;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted || _hasLockedQuoteFare) return;
+          final currentDraft = ref.read(bookingControllerProvider);
+          final currentVehicle = currentDraft.vehicleType;
+          if (currentVehicle == null || currentVehicle.id != vehicle.id) {
+            return;
+          }
+          _setAuthoritativeVehicleFare(currentVehicle, estimatedFare);
+        });
+      }
+    }
 
     return Scaffold(
       backgroundColor: palette.bg,
@@ -732,9 +772,23 @@ class _VehicleTypeSelectionScreenState
                                 ),
                                 onTap: () {
                                   if (_submitting) return;
-                                  ref
-                                      .read(bookingControllerProvider.notifier)
-                                      .setVehicleType(item);
+                                  _hasLockedQuoteFare = false;
+                                  if (routeResult != null) {
+                                    final fare = _estimatedFare(
+                                      item,
+                                      routeResult,
+                                      stopCount: stopCount,
+                                    );
+                                    _lastSyncedRouteFareKey =
+                                        '${item.id}:${routeResult.distanceMeters}:${routeResult.durationSeconds}:$stopCount';
+                                    _setAuthoritativeVehicleFare(item, fare);
+                                  } else {
+                                    _lastSyncedRouteFareKey = null;
+                                    ref
+                                        .read(
+                                            bookingControllerProvider.notifier)
+                                        .setVehicleType(item);
+                                  }
                                   _clearInlineError();
                                 },
                               ),

@@ -363,9 +363,13 @@ class _CanonicalRiderTripScreenState
   }
 
   Future<void> _callPhone(String phone, {required bool isArabic}) async {
-    final uri = Uri(scheme: 'tel', path: phone);
+    final normalized = phone.replaceAll(RegExp(r'\s+'), '');
+    final uri = Uri(scheme: 'tel', path: normalized);
     try {
-      final launched = await launchUrl(uri);
+      final launched = await launchUrl(
+        uri,
+        mode: LaunchMode.externalApplication,
+      );
       if (!launched && mounted) {
         ScaffoldMessenger.of(context)
           ..hideCurrentSnackBar()
@@ -1302,22 +1306,114 @@ class _CanonicalRiderTripScreenState
                                     Row(
                                       children: [
                                         if (driverPhone != null) ...[
-                                          Expanded(
-                                            child: Text(
-                                              driverPhone,
-                                              textDirection: TextDirection.ltr,
-                                              maxLines: 1,
-                                              overflow: TextOverflow.ellipsis,
-                                              style: TextStyle(
-                                                fontSize: 14,
-                                                fontWeight: FontWeight.w700,
-                                                color: palette.ink,
-                                                fontFeatures: const [
-                                                  FontFeature.tabularFigures(),
-                                                ],
+                                          if (!isMinimized)
+                                            Expanded(
+                                              child: Semantics(
+                                                button: true,
+                                                label: isArabic
+                                                    ? 'الاتصال بالسائق'
+                                                    : 'Call driver',
+                                                child: Material(
+                                                  color:
+                                                      palette.iris.withValues(
+                                                    alpha: isDark ? 0.18 : 0.08,
+                                                  ),
+                                                  borderRadius:
+                                                      BorderRadius.circular(12),
+                                                  child: InkWell(
+                                                    key: const ValueKey(
+                                                      'canonical-trip-driver-phone-dial',
+                                                    ),
+                                                    borderRadius:
+                                                        BorderRadius.circular(
+                                                            12),
+                                                    onTap: () => unawaited(
+                                                      _callPhone(
+                                                        driverPhone,
+                                                        isArabic: isArabic,
+                                                      ),
+                                                    ),
+                                                    child: Container(
+                                                      padding: const EdgeInsets
+                                                          .symmetric(
+                                                        horizontal: 10,
+                                                        vertical: 8,
+                                                      ),
+                                                      decoration: BoxDecoration(
+                                                        borderRadius:
+                                                            BorderRadius
+                                                                .circular(12),
+                                                        border: Border.all(
+                                                          color: palette.iris
+                                                              .withValues(
+                                                            alpha: isDark
+                                                                ? 0.34
+                                                                : 0.20,
+                                                          ),
+                                                        ),
+                                                      ),
+                                                      child: Row(
+                                                        mainAxisSize:
+                                                            MainAxisSize.min,
+                                                        children: [
+                                                          Icon(
+                                                            Icons
+                                                                .phone_outlined,
+                                                            size: 16,
+                                                            color: palette.iris,
+                                                          ),
+                                                          const SizedBox(
+                                                              width: 7),
+                                                          Flexible(
+                                                            child: Text(
+                                                              driverPhone,
+                                                              textDirection:
+                                                                  TextDirection
+                                                                      .ltr,
+                                                              maxLines: 1,
+                                                              overflow:
+                                                                  TextOverflow
+                                                                      .ellipsis,
+                                                              style: TextStyle(
+                                                                fontSize: 14,
+                                                                fontWeight:
+                                                                    FontWeight
+                                                                        .w700,
+                                                                color: palette
+                                                                    .iris,
+                                                                fontFeatures: const [
+                                                                  FontFeature
+                                                                      .tabularFigures(),
+                                                                ],
+                                                              ),
+                                                            ),
+                                                          ),
+                                                        ],
+                                                      ),
+                                                    ),
+                                                  ),
+                                                ),
+                                              ),
+                                            )
+                                          else
+                                            Expanded(
+                                              child: Text(
+                                                driverPhone,
+                                                textDirection:
+                                                    TextDirection.ltr,
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                                style: TextStyle(
+                                                  fontSize: 14,
+                                                  fontWeight: FontWeight.w700,
+                                                  color: palette.ink,
+                                                  fontFeatures: const [
+                                                    FontFeature
+                                                        .tabularFigures(),
+                                                  ],
+                                                ),
                                               ),
                                             ),
-                                          ),
                                           const SizedBox(width: 8),
                                           Tooltip(
                                             message: isArabic

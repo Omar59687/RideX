@@ -12,6 +12,7 @@ import 'package:ridex/core/providers/driver_tracking_providers.dart';
 import 'package:ridex/core/providers/location_providers.dart';
 import 'package:ridex/core/providers/session_providers.dart';
 import 'package:ridex/features/driver_flow/data/canonical_driver_repository.dart';
+import 'package:ridex/features/driver_flow/data/driver_trip_journey_port.dart';
 import 'package:ridex/features/driver_flow/presentation/providers/driver_home_runtime.dart';
 import 'package:ridex/features/driver_flow/presentation/providers/driver_trip_journey_provider.dart';
 import 'package:ridex/features/driver_flow/presentation/screens/driver_trip_journey_screen.dart';
@@ -23,6 +24,27 @@ import 'helpers/fake_canonical_driver_port.dart' as fixture;
 
 const _action = ValueKey('driver-journey-primary');
 const _confirmStop = ValueKey('driver-journey-confirm-stop');
+
+class _PhoneJourneyPort extends JourneyPort {
+  _PhoneJourneyPort(this.passengerPhone);
+  final String passengerPhone;
+
+  @override
+  Future<DriverJourneyDetails?> readJourney(CanonicalDriverTrip trip) async =>
+      DriverJourneyDetails(
+        pickup: DriverJourneyPlace('Rainbow Street',
+            LocationPoint(latitude: 31.9504, longitude: 35.9282)),
+        destination: DriverJourneyPlace('Abdali Mall',
+            LocationPoint(latitude: 31.9632, longitude: 35.9082)),
+        stops: [
+          DriverJourneyPlace('First Circle',
+              LocationPoint(latitude: 31.9535, longitude: 35.9219)),
+        ],
+        passengerName: 'Omar A.',
+        passengerPhone: passengerPhone,
+        arrivedAt: DateTime.now().toUtc().subtract(const Duration(seconds: 84)),
+      );
+}
 
 class _StopJourneyPort extends JourneyPort
     implements CanonicalTripStopCommandPort {
@@ -476,6 +498,25 @@ void main() {
     await _withJourney(tester, port, (_) async {
       expect(find.text('ألغيتَ الرحلة'), findsOneWidget);
     }, locale: const Locale('ar'), path: '/driver/arrival');
+  });
+
+  testWidgets(
+      'rider phone dial pill is tappable when expanded and hidden when collapsed',
+      (tester) async {
+    final port = _PhoneJourneyPort('+962 79 123 4567')
+      ..assign(DriverTripLifecycleStatus.driverArriving);
+    await _withJourney(tester, port, (_) async {
+      final phoneDial = find.byKey(const ValueKey('driver-journey-phone-dial'));
+      expect(phoneDial, findsOneWidget);
+      expect(find.text('+962 79 123 4567'), findsOneWidget);
+
+      await tester.tap(find.text('Hide details'));
+      await _frames(tester);
+
+      expect(phoneDial, findsNothing);
+      expect(find.byKey(const ValueKey('driver-journey-call-rider')),
+          findsNothing);
+    });
   });
 
   for (final locale in [const Locale('en'), const Locale('ar')]) {

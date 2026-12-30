@@ -354,16 +354,6 @@ class _CanonicalRideSearchingScreenState
 
     final confirmedRef = widget.readConfirmedReference?.call() ??
         _confirmedReferenceFor(ref, widget.bookingRequestId);
-    final fareFils = confirmedRef?.quote.fixedFareFils;
-    final fareText = fareFils != null
-        ? (isArabic
-            ? '${(fareFils / 1000).toStringAsFixed(2)} د.أ'
-            : formatFareFils(fareFils))
-        : (draft.estimatedFare > 0
-            ? (isArabic
-                ? '${draft.estimatedFare.toStringAsFixed(2)} د.أ'
-                : '${draft.estimatedFare.toStringAsFixed(2)} JOD')
-            : null);
 
     return Scaffold(
       backgroundColor: palette.bg,
@@ -371,6 +361,17 @@ class _CanonicalRideSearchingScreenState
         animation: _controller,
         builder: (context, _) {
           final state = _controller.state;
+          final fareFils = confirmedRef?.quote.fixedFareFils ??
+              state.booking?.lockedFareFils;
+          final fareText = fareFils != null
+              ? (isArabic
+                  ? '${(fareFils / 1000).toStringAsFixed(2)} د.أ'
+                  : formatFareFils(fareFils))
+              : (draft.estimatedFare > 0 && routeResult != null
+                  ? (isArabic
+                      ? '${draft.estimatedFare.toStringAsFixed(2)} د.أ'
+                      : '${draft.estimatedFare.toStringAsFixed(2)} JOD')
+                  : null);
           _scheduleVerifiedNavigation(state);
           final (rawTitle, rawMessage) = _copyFor(
             state.phase,

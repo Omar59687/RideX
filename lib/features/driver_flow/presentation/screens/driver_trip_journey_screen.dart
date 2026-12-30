@@ -1958,19 +1958,83 @@ class _JourneyState extends ConsumerState<DriverTripJourneyScreen>
       Row(
         children: [
           Expanded(
-            child: Text(
-              value,
-              textDirection: TextDirection.ltr,
-              style: TextStyle(
-                fontFamily: _fontFamily,
-                fontFamilyFallback: AppTextStyles.fontFamilyFallback,
-                color: palette.ink,
-                fontSize: 14.5,
-                fontWeight: FontWeight.w600,
-                fontFeatures: const [FontFeature.tabularFigures()],
-              ),
-              overflow: TextOverflow.ellipsis,
-            ),
+            child: callPhone != null
+                ? Semantics(
+                    button: true,
+                    label:
+                        callTooltip ?? _t('Call passenger', 'الاتصال بالراكب'),
+                    child: Material(
+                      color: palette.aqua.withValues(
+                        alpha: isDark ? 0.16 : 0.10,
+                      ),
+                      borderRadius: BorderRadius.circular(12),
+                      child: InkWell(
+                        key: const ValueKey('driver-journey-phone-dial'),
+                        borderRadius: BorderRadius.circular(12),
+                        onTap: () => unawaited(_callContact(callPhone)),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 8,
+                          ),
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(
+                              color: palette.aqua.withValues(
+                                alpha: isDark ? 0.32 : 0.24,
+                              ),
+                            ),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                Icons.phone_outlined,
+                                size: 16,
+                                color: isDark
+                                    ? palette.aqua
+                                    : const Color(0xFF146B70),
+                              ),
+                              const SizedBox(width: 7),
+                              Flexible(
+                                child: Text(
+                                  value,
+                                  textDirection: TextDirection.ltr,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontFamily: _fontFamily,
+                                    fontFamilyFallback:
+                                        AppTextStyles.fontFamilyFallback,
+                                    color: isDark
+                                        ? palette.aqua
+                                        : const Color(0xFF146B70),
+                                    fontSize: 14.5,
+                                    fontWeight: FontWeight.w700,
+                                    fontFeatures: const [
+                                      FontFeature.tabularFigures(),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  )
+                : Text(
+                    value,
+                    textDirection: TextDirection.ltr,
+                    style: TextStyle(
+                      fontFamily: _fontFamily,
+                      fontFamilyFallback: AppTextStyles.fontFamilyFallback,
+                      color: palette.ink,
+                      fontSize: 14.5,
+                      fontWeight: FontWeight.w600,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                    overflow: TextOverflow.ellipsis,
+                  ),
           ),
           const SizedBox(width: 8),
           IconButton(
@@ -2054,9 +2118,13 @@ class _JourneyState extends ConsumerState<DriverTripJourneyScreen>
   }
 
   Future<void> _callContact(String phone) async {
-    final uri = Uri(scheme: 'tel', path: phone);
+    final normalized = phone.replaceAll(RegExp(r'\s+'), '');
+    final uri = Uri(scheme: 'tel', path: normalized);
     try {
-      final launched = await launchUrl(uri);
+      final launched = await launchUrl(
+        uri,
+        mode: LaunchMode.externalApplication,
+      );
       if (!launched && mounted) {
         ScaffoldMessenger.of(context)
           ..hideCurrentSnackBar()

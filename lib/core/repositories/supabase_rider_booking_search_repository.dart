@@ -50,8 +50,10 @@ final class SupabaseRiderBookingSearchRepository
           RiderBookingSearchReadFailure.invalidResponse,
         );
       }
+      final bookingId = row['id'] as String;
+      final lockedFareFils = await _readLockedFareFils(bookingId, owner);
       return RiderBookingSearchSnapshot(
-        bookingRequestId: row['id'] as String,
+        bookingRequestId: bookingId,
         riderId: row['rider_id'] as String,
         version: row['version'] as int,
         status: RiderBookingSearchStatus.fromBackendValue(
@@ -60,6 +62,7 @@ final class SupabaseRiderBookingSearchRepository
         paymentMethod: PaymentMethod.fromBackendValue(
           row['payment_method'] as String,
         ),
+        lockedFareFils: lockedFareFils,
       );
     } on RiderBookingSearchReadException {
       rethrow;
@@ -99,8 +102,10 @@ final class SupabaseRiderBookingSearchRepository
           RiderBookingSearchReadFailure.invalidResponse,
         );
       }
+      final bookingId = row['id'] as String;
+      final lockedFareFils = await _readLockedFareFils(bookingId, owner);
       return RiderBookingSearchSnapshot(
-        bookingRequestId: row['id'] as String,
+        bookingRequestId: bookingId,
         riderId: row['rider_id'] as String,
         version: row['version'] as int,
         status: RiderBookingSearchStatus.fromBackendValue(
@@ -109,6 +114,7 @@ final class SupabaseRiderBookingSearchRepository
         paymentMethod: PaymentMethod.fromBackendValue(
           row['payment_method'] as String,
         ),
+        lockedFareFils: lockedFareFils,
       );
     } on RiderBookingSearchReadException {
       rethrow;
@@ -117,6 +123,28 @@ final class SupabaseRiderBookingSearchRepository
       throw const RiderBookingSearchReadException(
         RiderBookingSearchReadFailure.unavailable,
       );
+    }
+  }
+
+  Future<int?> _readLockedFareFils(
+    String bookingRequestId,
+    _RiderReadOwner owner,
+  ) async {
+    try {
+      final quoteRow = await _client
+          .from('fare_quotes')
+          .select('fixed_fare_fils')
+          .eq('booking_request_id', bookingRequestId)
+          .eq('rider_id', owner.riderId)
+          .eq('status', 'locked')
+          .order('quote_version', ascending: false)
+          .limit(1)
+          .maybeSingle();
+      final value = quoteRow?['fixed_fare_fils'];
+      if (value is int && value >= 0) return value;
+      return null;
+    } on Object {
+      return null;
     }
   }
 

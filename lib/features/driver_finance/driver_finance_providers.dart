@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:ridex/core/models/driver_trip_completion.dart';
 import 'package:ridex/core/providers/session_providers.dart';
+import 'package:ridex/core/services/supabase/supabase_client_provider.dart';
 import 'package:ridex/features/history/data/driver_cash_records.dart';
 import 'package:ridex/features/history/data/driver_trip_history_contract.dart';
 import 'package:ridex/features/history/presentation/providers/driver_trip_history_provider.dart';
@@ -168,3 +169,45 @@ final driverPeriodCancelledTripsProvider = FutureProvider.autoDispose
     }
   },
 );
+
+/// Lightweight rider contact details for an active trip on the Driver Pay /
+/// Cash screen. Returned from `driver_active_trip_rider_contact`.
+final class DriverActiveRiderContact {
+  const DriverActiveRiderContact({this.displayName, this.phone});
+
+  final String? displayName;
+  final String? phone;
+
+  static String? _clean(Object? raw) {
+    if (raw is! String) return null;
+    final trimmed = raw.trim();
+    return trimmed.isEmpty ? null : trimmed;
+  }
+
+  static DriverActiveRiderContact? fromJson(Object? payload) {
+    if (payload is! Map) return null;
+    final displayName = _clean(payload['display_name']);
+    final phone = _clean(payload['phone']);
+    if (displayName == null && phone == null) return null;
+    return DriverActiveRiderContact(
+      displayName: displayName,
+      phone: phone,
+    );
+  }
+}
+
+final driverActiveTripRiderContactProvider = FutureProvider.autoDispose
+    .family<DriverActiveRiderContact?, String>((ref, tripId) async {
+  if (!isCanonicalTripId(tripId)) return null;
+  final supabaseClient = ref.watch(supabaseClientProvider);
+  if (supabaseClient == null) return null;
+  try {
+    final result = await supabaseClient.rpc(
+      'driver_active_trip_rider_contact',
+      params: {'target_trip_id': tripId},
+    );
+    return DriverActiveRiderContact.fromJson(result);
+  } on Object {
+    return null;
+  }
+});
