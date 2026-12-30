@@ -11,6 +11,7 @@ import 'package:ridex/core/models/app_user.dart';
 import 'package:ridex/core/models/booking_draft.dart';
 import 'package:ridex/core/models/booking_handoff.dart';
 import 'package:ridex/core/models/fare_quote.dart';
+import 'package:ridex/core/models/payment_method.dart';
 import 'package:ridex/core/models/pending_fare_lock.dart';
 import 'package:ridex/core/models/ride_role.dart';
 import 'package:ridex/core/models/rider_booking_search.dart';
@@ -92,6 +93,15 @@ RiderMatchingRequestResult _result(RiderMatchingState state) =>
       fareQuoteId: _quoteId,
       state: state,
     );
+
+class _SessionForTest extends SessionController {
+  _SessionForTest(this.initial);
+
+  final SessionState initial;
+
+  @override
+  SessionState build() => initial;
+}
 
 void main() {
   test(
@@ -318,6 +328,90 @@ void main() {
         findsOneWidget);
     expect(find.descendant(of: summary, matching: find.text(stop2.label)),
         findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+      'displays snapshot.lockedFareFils when confirmedRef is null and draft has stale mock fare',
+      (tester) async {
+    final bookingRepo = FakeRiderBookingSearchRepository(
+      authenticatedRiderId: riderIdFixture,
+      booking: RiderBookingSearchSnapshot(
+        bookingRequestId: riderBookingIdFixture,
+        riderId: riderIdFixture,
+        version: 3,
+        status: RiderBookingSearchStatus.searching,
+        paymentMethod: PaymentMethod.cash,
+        lockedFareFils: 3500,
+      ),
+    );
+    final container = ProviderContainer(
+      overrides: [
+        sessionControllerProvider.overrideWith(
+          () => _SessionForTest(SessionState.fromUser(_rider)),
+        ),
+        authRepositoryProvider.overrideWith((ref) => MockAuthRepository()),
+        bookingRepositoryProvider
+            .overrideWith((ref) => MockBookingRepository()),
+        routeRepositoryProvider.overrideWithValue(const MockRouteRepository()),
+        mapConfigurationProvider.overrideWith((ref) async => true),
+        mapPlatformSupportedProvider.overrideWithValue(true),
+        locationSelectionMapBuilderProvider.overrideWithValue(
+          (
+            context, {
+            required activeEndpoint,
+            required pickup,
+            required destination,
+            required currentLocation,
+            required routeGeometry,
+            required onPointSelected,
+            stops = const [],
+            selectOnCameraIdle = false,
+            onCameraDragStart,
+            onCameraDragEnd,
+            routeColor,
+            interactive = true,
+            mapPadding = EdgeInsets.zero,
+          }) =>
+              const SizedBox.shrink(),
+        ),
+      ],
+    );
+    addTearDown(container.dispose);
+
+    final booking = container.read(bookingControllerProvider.notifier);
+    booking.setPickup(MockData.locations[0]);
+    booking.setDestination(MockData.locations[1]);
+    // MockData.vehicleTypes.first has hardcoded estimatedFare/baseFare 4.20.
+    booking.setVehicleType(MockData.vehicleTypes.first);
+    expect(container.read(bookingControllerProvider).estimatedFare, 4.20);
+
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: MaterialApp(
+          theme: AppTheme.light(),
+          supportedLocales: AppLocalizations.supportedLocales,
+          localizationsDelegates: const [
+            AppLocalizations.delegate,
+            GlobalMaterialLocalizations.delegate,
+            GlobalWidgetsLocalizations.delegate,
+            GlobalCupertinoLocalizations.delegate,
+          ],
+          home: CanonicalRideSearchingScreen(
+            bookingRequestId: riderBookingIdFixture,
+            repository: bookingRepo,
+            readConfirmedReference: () => null,
+            allowAutomaticMatching: false,
+            assignmentPollInterval: null,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('JOD 3.50'), findsOneWidget);
+    expect(find.textContaining('4.20'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 }

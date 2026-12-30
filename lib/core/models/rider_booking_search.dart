@@ -37,6 +37,7 @@ class RiderBookingSearchSnapshot extends Equatable {
     required this.version,
     required this.status,
     required this.paymentMethod,
+    this.lockedFareFils,
   })  : bookingRequestId = _canonicalId(bookingRequestId, 'bookingRequestId'),
         riderId = _canonicalId(riderId, 'riderId') {
     if (version <= 0) {
@@ -49,6 +50,13 @@ class RiderBookingSearchSnapshot extends Equatable {
         'Rider booking search is Cash-only.',
       );
     }
+    if (lockedFareFils != null && lockedFareFils! < 0) {
+      throw ArgumentError.value(
+        lockedFareFils,
+        'lockedFareFils',
+        'Must be non-negative.',
+      );
+    }
   }
 
   final String bookingRequestId;
@@ -56,6 +64,7 @@ class RiderBookingSearchSnapshot extends Equatable {
   final int version;
   final RiderBookingSearchStatus status;
   final PaymentMethod paymentMethod;
+  final int? lockedFareFils;
 
   @override
   List<Object?> get props => [
@@ -64,7 +73,14 @@ class RiderBookingSearchSnapshot extends Equatable {
         version,
         status,
         paymentMethod,
+        lockedFareFils,
       ];
+
+  @override
+  String toString() =>
+      'RiderBookingSearchSnapshot(bookingRequestId: $bookingRequestId, '
+      'riderId: $riderId, version: $version, status: $status, '
+      'paymentMethod: $paymentMethod, lockedFareFils: $lockedFareFils)';
 }
 
 String _canonicalId(String value, String name) {

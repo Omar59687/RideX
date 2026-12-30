@@ -1,8 +1,10 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:url_launcher/url_launcher.dart';
 import 'package:ridex/app/theme/app_text_styles.dart';
 import 'package:ridex/core/models/driver_trip_completion.dart';
 import 'package:ridex/core/services/supabase/supabase_client_provider.dart';
@@ -30,6 +32,56 @@ class DriverHeritageCashScreen extends ConsumerStatefulWidget {
 class _DriverHeritageCashScreenState
     extends ConsumerState<DriverHeritageCashScreen> {
   final Set<String> _awaitingCashSignaledTripIds = <String>{};
+  bool _detailsExpanded = false;
+
+  Future<void> _callRider(String phone, {required bool isArabic}) async {
+    final normalized = phone.replaceAll(RegExp(r'\s+'), '');
+    final uri = Uri(scheme: 'tel', path: normalized);
+    try {
+      final launched = await launchUrl(
+        uri,
+        mode: LaunchMode.externalApplication,
+      );
+      if (!launched && mounted) {
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(
+            SnackBar(
+              content: Text(
+                isArabic
+                    ? 'تعذّر فتح تطبيق الهاتف'
+                    : 'Unable to open phone dialer',
+              ),
+            ),
+          );
+      }
+    } on Object {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            content: Text(
+              isArabic
+                  ? 'تعذّر فتح تطبيق الهاتف'
+                  : 'Unable to open phone dialer',
+            ),
+          ),
+        );
+    }
+  }
+
+  Future<void> _copyRiderPhone(String phone, {required bool isArabic}) async {
+    await Clipboard.setData(ClipboardData(text: phone));
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(isArabic ? 'تم نسخ رقم الهاتف' : 'Phone copied'),
+        ),
+      );
+  }
 
   void _signalAwaitingCashIfNeeded() {
     final tripId = widget.tripId;
@@ -58,6 +110,10 @@ class _DriverHeritageCashScreenState
     final tripRead = ref.watch(driverFinanceTripProvider(tripId));
     final trip = tripRead.isLoading ? null : tripRead.valueOrNull;
     final completed = trip?.status == DriverTripLifecycleStatus.completed;
+    final riderContactRead = !completed
+        ? ref.watch(driverActiveTripRiderContactProvider(tripId))
+        : null;
+    final riderContact = riderContactRead?.valueOrNull;
     final receipt =
         completed ? ref.watch(driverCashReceiptProvider(tripId)) : null;
     final evidence = receipt?.isLoading == false ? receipt?.valueOrNull : null;
@@ -325,6 +381,37 @@ class _DriverHeritageCashScreenState
                           ),
                           child: _TripRouteRail(trip: trip, palette: palette),
                         ),
+                        if (!completed) ...[
+                          const SizedBox(height: 12),
+                          _CashPassengerDetailsSheet(
+                            expanded: _detailsExpanded,
+                            onToggle: () => setState(
+                              () => _detailsExpanded = !_detailsExpanded,
+                            ),
+                            onExpand: () {
+                              if (!_detailsExpanded) {
+                                setState(() => _detailsExpanded = true);
+                              }
+                            },
+                            onCollapse: () {
+                              if (_detailsExpanded) {
+                                setState(() => _detailsExpanded = false);
+                              }
+                            },
+                            contact: riderContact,
+                            isLoading: riderContactRead?.isLoading == true,
+                            palette: palette,
+                            isDark: isDark,
+                            aquaText: aquaText,
+                            cardShadow: cardShadow,
+                            onCall: (phone) => unawaited(
+                              _callRider(phone, isArabic: isArabic),
+                            ),
+                            onCopy: (phone) => unawaited(
+                              _copyRiderPhone(phone, isArabic: isArabic),
+                            ),
+                          ),
+                        ],
                       ],
                       if (!completed && controller?.canComplete == true) ...[
                         const SizedBox(height: 14),
@@ -565,6 +652,258 @@ class _DriverHeritageCashScreenState
             );
           },
         ),
+      ),
+    );
+  }
+}
+
+class _CashPassengerDetailsSheet extends StatelessWidget {
+  const _CashPassengerDetailsSheet({
+    required this.expanded,
+    required this.onToggle,
+    required this.onExpand,
+    required this.onCollapse,
+    required this.contact,
+    required this.isLoading,
+    required this.palette,
+    required this.isDark,
+    required this.aquaText,
+    required this.cardShadow,
+    required this.onCall,
+    required this.onCopy,
+  });
+
+  final bool expanded;
+  final VoidCallback onToggle;
+  final VoidCallback onExpand;
+  final VoidCallback onCollapse;
+  final DriverActiveRiderContact? contact;
+  final bool isLoading;
+  final HeritageHomePalette palette;
+  final bool isDark;
+  final Color aquaText;
+  final List<BoxShadow> cardShadow;
+  final ValueChanged<String> onCall;
+  final ValueChanged<String> onCopy;
+
+  @override
+  Widget build(BuildContext context) {
+    final isArabic = Localizations.localeOf(context).languageCode == 'ar';
+    final fontFamily =
+        isArabic ? AppTextStyles.arabicFontFamily : AppTextStyles.fontFamily;
+    final phone = contact?.phone;
+    final name = contact?.displayName;
+
+    return Container(
+      decoration: BoxDecoration(
+        color: palette.surface,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: palette.line),
+        boxShadow: cardShadow,
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          GestureDetector(
+            key: const ValueKey('driver-cash-details-toggle'),
+            behavior: HitTestBehavior.opaque,
+            onTap: onToggle,
+            onVerticalDragEnd: (details) {
+              final velocity = details.primaryVelocity ?? 0;
+              if (velocity < -150) {
+                onExpand();
+              } else if (velocity > 150) {
+                onCollapse();
+              }
+            },
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    width: 36,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: palette.line,
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      Icon(
+                        Icons.person_outline_rounded,
+                        size: 18,
+                        color: palette.iris,
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          driverText(
+                            context,
+                            'Trip & passenger details',
+                            'تفاصيل الرحلة والراكب',
+                          ),
+                          style: TextStyle(
+                            fontFamily: fontFamily,
+                            fontFamilyFallback:
+                                AppTextStyles.fontFamilyFallback,
+                            fontSize: 14,
+                            fontWeight: FontWeight.w700,
+                            color: palette.ink,
+                          ),
+                        ),
+                      ),
+                      Icon(
+                        expanded
+                            ? Icons.keyboard_arrow_down_rounded
+                            : Icons.keyboard_arrow_up_rounded,
+                        size: 20,
+                        color: palette.secondary,
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+          if (expanded)
+            Container(
+              key: const ValueKey('driver-cash-details-content'),
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
+              decoration: BoxDecoration(
+                border: Border(top: BorderSide(color: palette.line)),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    name ?? driverText(context, 'Passenger', 'الراكب'),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontFamily: fontFamily,
+                      fontFamilyFallback: AppTextStyles.fontFamilyFallback,
+                      fontSize: 15,
+                      fontWeight: FontWeight.w800,
+                      color: palette.ink,
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  if (phone != null)
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Semantics(
+                            button: true,
+                            label: driverText(
+                              context,
+                              'Call passenger',
+                              'الاتصال بالراكب',
+                            ),
+                            child: Material(
+                              color: palette.aqua.withValues(
+                                alpha: isDark ? 0.16 : 0.11,
+                              ),
+                              borderRadius: BorderRadius.circular(12),
+                              child: InkWell(
+                                key: const ValueKey('driver-cash-call-rider'),
+                                borderRadius: BorderRadius.circular(12),
+                                onTap: () => onCall(phone),
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 12,
+                                    vertical: 11,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    borderRadius: BorderRadius.circular(12),
+                                    border: Border.all(
+                                      color: palette.aqua.withValues(
+                                        alpha: isDark ? 0.34 : 0.26,
+                                      ),
+                                    ),
+                                  ),
+                                  child: Row(
+                                    children: [
+                                      Icon(
+                                        Icons.call_rounded,
+                                        size: 18,
+                                        color: aquaText,
+                                      ),
+                                      const SizedBox(width: 8),
+                                      Flexible(
+                                        child: Text(
+                                          phone,
+                                          textDirection: TextDirection.ltr,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(
+                                            fontFamily: fontFamily,
+                                            fontFamilyFallback: AppTextStyles
+                                                .fontFamilyFallback,
+                                            fontSize: 14.5,
+                                            fontWeight: FontWeight.w700,
+                                            color: aquaText,
+                                            fontFeatures: const [
+                                              FontFeature.tabularFigures(),
+                                            ],
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        IconButton(
+                          key: const ValueKey('driver-cash-copy-rider-phone'),
+                          style: IconButton.styleFrom(
+                            backgroundColor: palette.soft,
+                            foregroundColor: palette.iris,
+                            minimumSize: const Size(44, 44),
+                            fixedSize: const Size(44, 44),
+                            shape: const CircleBorder(),
+                            padding: EdgeInsets.zero,
+                          ),
+                          tooltip: driverText(
+                            context,
+                            'Copy phone',
+                            'نسخ رقم الهاتف',
+                          ),
+                          onPressed: () => onCopy(phone),
+                          icon: const Icon(Icons.copy_rounded, size: 19),
+                        ),
+                      ],
+                    )
+                  else
+                    Text(
+                      isLoading
+                          ? driverText(
+                              context,
+                              'Loading passenger contact…',
+                              'جارٍ تحميل بيانات الراكب…',
+                            )
+                          : driverText(
+                              context,
+                              'Phone number unavailable',
+                              'رقم الهاتف غير متاح',
+                            ),
+                      style: TextStyle(
+                        fontFamily: fontFamily,
+                        fontFamilyFallback: AppTextStyles.fontFamilyFallback,
+                        fontSize: 13,
+                        color: palette.secondary,
+                      ),
+                    ),
+                ],
+              ),
+            ),
+        ],
       ),
     );
   }

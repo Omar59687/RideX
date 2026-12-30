@@ -339,6 +339,32 @@ void main() {
   });
 
   testWidgets(
+      '1-tap Cash request updates draft.estimatedFare to locked quote fare',
+      (tester) async {
+    final fareRepo = _OneTapFareRepository();
+    final lockStore = _MemoryLockStore();
+    final container = await _createSignedInRiderContainer(
+      fareRepo: fareRepo,
+      lockStore: lockStore,
+    );
+    addTearDown(container.dispose);
+
+    final navigated = <String>[];
+    await tester.pumpWidget(
+      _buildRoutedApp(container, navigatedLocations: navigated),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const ValueKey('confirm-vehicle-button')));
+    await tester.pumpAndSettle();
+
+    final draft = container.read(bookingControllerProvider);
+    expect(draft.estimatedFare, closeTo(3.00, 0.0001));
+    expect(draft.estimatedFare, isNot(closeTo(4.20, 0.0001)));
+    expect(navigated, ['/rider/cash-searching?booking=booking-101']);
+  });
+
+  testWidgets(
       'quote failure shows inline error banner and retry reuses draft cleanly',
       (tester) async {
     final fareRepo = _OneTapFareRepository()

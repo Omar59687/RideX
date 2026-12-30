@@ -198,4 +198,90 @@ void main() {
       expect(find.text('7 min'), findsOneWidget);
     },
   );
+
+  testWidgets(
+    'driver phone dial chip is tappable when expanded and hidden when minimized',
+    (tester) async {
+      final now = DateTime.utc(2026, 12, 27, 18);
+      final base = _inProgressTripWithStops(
+        version: 3,
+        stop1Reached: false,
+        stop2Reached: false,
+      );
+      final tripWithPhone = RiderAssignedTrip(
+        tripId: base.tripId,
+        bookingRequestId: base.bookingRequestId,
+        riderId: base.riderId,
+        version: base.version,
+        status: base.status,
+        paymentMethod: base.paymentMethod,
+        pickup: base.pickup,
+        destination: base.destination,
+        stops: base.stops,
+        driver: RiderDriverSummary(
+          driverId: base.driver.driverId,
+          displayName: base.driver.displayName,
+          phone: '+962 79 888 1234',
+          ratingAverage: base.driver.ratingAverage,
+          ratingCount: base.driver.ratingCount,
+        ),
+        vehicle: base.vehicle,
+        originalFareFils: base.originalFareFils,
+        currentFareFils: base.currentFareFils,
+        currency: base.currency,
+        routeDistanceMeters: base.routeDistanceMeters,
+        routeDurationSeconds: base.routeDurationSeconds,
+        routeGeometryReference: base.routeGeometryReference,
+        acceptedAt: base.acceptedAt,
+        updatedAt: base.updatedAt,
+      );
+      final repository = FakeRiderTripTrackingRepository(
+        trip: tripWithPhone,
+        clock: () => now,
+      );
+      addTearDown(repository.close);
+      final routeRepo = _ControllableRouteRepository();
+
+      final container = ProviderContainer(
+        overrides: [
+          sessionControllerProvider.overrideWith(_TestSessionController.new),
+          riderTripTrackingRepositoryProvider.overrideWithValue(repository),
+          riderTripLocationAdapterProvider.overrideWithValue(null),
+          routeRepositoryProvider.overrideWithValue(routeRepo),
+        ],
+      );
+      addTearDown(container.dispose);
+
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: MaterialApp(
+            theme: AppTheme.light(locale: const Locale('en')),
+            locale: const Locale('en'),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: CanonicalRiderTripScreen(
+              tripId: riderTripIdFixture,
+              bookingRequestId: riderBookingIdFixture,
+              clock: () => now,
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Expanded by default: driver phone dial chip is rendered.
+      final phoneDial =
+          find.byKey(const ValueKey('canonical-trip-driver-phone-dial'));
+      expect(phoneDial, findsOneWidget);
+      expect(find.text('+962 79 888 1234'), findsOneWidget);
+
+      // Minimize the sheet: driver phone dial chip is removed.
+      await tester
+          .tap(find.byKey(const ValueKey('canonical-trip-sheet-toggle')));
+      await tester.pumpAndSettle();
+
+      expect(phoneDial, findsNothing);
+    },
+  );
 }

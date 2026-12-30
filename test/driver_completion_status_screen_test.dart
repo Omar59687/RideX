@@ -270,4 +270,79 @@ void main() {
       expect(find.text('تم تحصيل النقد · أنت متصل الآن'), findsNothing);
     });
   }
+
+  testWidgets(
+      'DriverHeritageCashScreen reveals rider dial button strictly inside expandable details',
+      (tester) async {
+    final now = DateTime.utc(2026, 12, 27, 18);
+    final activeTrip = DriverTripHistoryTrip(
+      tripId: f.tripId,
+      driverId: f.driverId,
+      version: 3,
+      status: DriverTripLifecycleStatus.inProgress,
+      createdAt: now.subtract(const Duration(minutes: 15)),
+      updatedAt: now,
+      pickup: const DriverHistoryLocation(
+        latitude: 31.95,
+        longitude: 35.92,
+        label: 'Rainbow Street',
+      ),
+      destination: const DriverHistoryLocation(
+        latitude: 31.9632,
+        longitude: 35.9082,
+        label: 'Abdali Mall',
+      ),
+      cashFareFils: 5200,
+    );
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          sessionControllerProvider.overrideWith(_ApprovedDriverSession.new),
+          driverFinanceTripProvider(f.tripId)
+              .overrideWith((_) async => activeTrip),
+          driverActiveTripRiderContactProvider(f.tripId).overrideWith(
+            (_) async => const DriverActiveRiderContact(
+              displayName: 'Lina Haddad',
+              phone: '+962 79 555 0199',
+            ),
+          ),
+        ],
+        child: MaterialApp(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: DriverHeritageCashScreen(tripId: f.tripId),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // Collapsed by default: call button and phone number must NOT be rendered.
+    expect(find.byKey(const ValueKey('driver-cash-details-toggle')),
+        findsOneWidget);
+    expect(find.byKey(const ValueKey('driver-cash-details-content')),
+        findsNothing);
+    expect(find.byKey(const ValueKey('driver-cash-call-rider')), findsNothing);
+    expect(find.text('+962 79 555 0199'), findsNothing);
+
+    // Swipe up / tap toggle expands details panel and reveals dial button.
+    final toggle = find.byKey(const ValueKey('driver-cash-details-toggle'));
+    await tester.ensureVisible(toggle);
+    await tester.tap(toggle);
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const ValueKey('driver-cash-details-content')),
+        findsOneWidget);
+    expect(find.text('Lina Haddad'), findsOneWidget);
+    expect(
+        find.byKey(const ValueKey('driver-cash-call-rider')), findsOneWidget);
+    expect(find.text('+962 79 555 0199'), findsOneWidget);
+    expect(find.byKey(const ValueKey('driver-cash-copy-rider-phone')),
+        findsOneWidget);
+
+    // Tap again collapses and hides the dial button.
+    await tester.ensureVisible(toggle);
+    await tester.tap(toggle);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('driver-cash-call-rider')), findsNothing);
+  });
 }
